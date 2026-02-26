@@ -554,7 +554,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           setShowScribble(false)
           return
         }
-        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleGuess', 'scribbleCorrect', 'scribbleNextRound']
+        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound']
         if (gameMsgTypes.includes(msg.type)) {
           if (gameMessageHandlerRef.current) {
             gameMessageHandlerRef.current(msg)
