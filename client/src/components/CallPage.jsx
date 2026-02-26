@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Video, VideoOff, Mic, MicOff, MessageSquare, MessageSquareX, Phone, SkipForward, Send, Smile, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Maximize, Minimize, Gamepad2 } from 'lucide-react'
 import TicTacToeInCall from './TicTacToeInCall'
+import ScribbleInCall from './ScribbleInCall'
 
 // ChatMessages component with auto-scroll
 function ChatMessages({ messages }) {
@@ -119,9 +120,11 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
   const gameMessageHandlerRef = useRef(null)
 
   const [showTicTacToe, setShowTicTacToe] = useState(false)
+  const [showScribble, setShowScribble] = useState(false)
+  const [gameType, setGameType] = useState('tictactoe') // 'tictactoe' | 'scribble'
   const [gameRounds, setGameRounds] = useState(3)
   const [gameInitiator, setGameInitiator] = useState(false)
-  const [gameInvitePending, setGameInvitePending] = useState(null) // { rounds } when peer sent invite
+  const [gameInvitePending, setGameInvitePending] = useState(null) // { game, rounds } when peer sent invite
   const [gameInviteSent, setGameInviteSent] = useState(false) // we sent invite, waiting for response
   const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
 
@@ -294,6 +297,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
         setPeerUsername(null)
         peerUsernameRef.current = null
         setShowTicTacToe(false)
+        setShowScribble(false)
         setGameInvitePending(null)
         setGameInviteSent(false)
         setInitiator(false)
@@ -516,8 +520,10 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           return
         }
         if (msg.type === 'gameInvite') {
+          const game = msg.game === 'scribble' ? 'scribble' : 'tictactoe'
+          setGameType(game)
           setGameRounds(msg.rounds ?? 3)
-          setGameInvitePending({ rounds: msg.rounds ?? 3 })
+          setGameInvitePending({ game, rounds: msg.rounds ?? 3 })
           setSidePanelTab('game')
           setShowChat(true)
           return
@@ -525,9 +531,12 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
         if (msg.type === 'gameInviteAccept') {
           setGameInvitePending(null)
           setGameInviteSent(false)
+          const game = msg.game === 'scribble' ? 'scribble' : 'tictactoe'
+          setGameType(game)
           setGameRounds(msg.rounds ?? 3)
           setGameInitiator(true)
-          setShowTicTacToe(true)
+          setShowTicTacToe(game === 'tictactoe')
+          setShowScribble(game === 'scribble')
           setSidePanelTab('game')
           return
         }
@@ -542,9 +551,11 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
         }
         if (msg.type === 'gameEnd') {
           setShowTicTacToe(false)
+          setShowScribble(false)
           return
         }
-        if (msg.type === 'gameMove' || msg.type === 'gameOver' || msg.type === 'gameNextRound') {
+        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleGuess', 'scribbleCorrect', 'scribbleNextRound']
+        if (gameMsgTypes.includes(msg.type)) {
           if (gameMessageHandlerRef.current) {
             gameMessageHandlerRef.current(msg)
           }
@@ -726,6 +737,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
     setPeerAudioMuted(false)
     setPeerVideoEnabled(true)
     setShowTicTacToe(false)
+    setShowScribble(false)
     setGameInvitePending(null)
     setGameInviteSent(false)
     // Reset local audio and video to enabled (unmuted and video on)
@@ -1547,22 +1559,25 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
 
             {sidePanelTab === 'game' && (
               <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-                {!showTicTacToe ? (
+                {!showTicTacToe && !showScribble ? (
                   <div className="p-3 flex flex-col gap-3">
                     {gameInvitePending ? (
                       <>
                         <p className="text-gray-300 text-sm">
-                          {peerUsername || 'Partner'} wants to play Tic Tac Toe — {gameInvitePending.rounds} round{gameInvitePending.rounds !== 1 ? 's' : ''}.
+                          {peerUsername || 'Partner'} wants to play {gameInvitePending.game === 'scribble' ? 'Scribble' : 'Tic Tac Toe'} — {gameInvitePending.rounds} round{gameInvitePending.rounds !== 1 ? 's' : ''}.
                         </p>
                         <div className="flex gap-2">
                           <button
                             type="button"
                             onClick={() => {
-                              sendGameMessage({ type: 'gameInviteAccept', rounds: gameInvitePending.rounds })
+                              const game = gameInvitePending.game === 'scribble' ? 'scribble' : 'tictactoe'
+                              sendGameMessage({ type: 'gameInviteAccept', game, rounds: gameInvitePending.rounds })
                               setGameRounds(gameInvitePending.rounds)
+                              setGameType(game)
                               setGameInvitePending(null)
                               setGameInitiator(false)
-                              setShowTicTacToe(true)
+                              setShowTicTacToe(game === 'tictactoe')
+                              setShowScribble(game === 'scribble')
                             }}
                             className="flex-1 py-2 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 text-sm"
                           >
@@ -1596,8 +1611,29 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                       </>
                     ) : (
                       <>
-                        <p className="text-gray-400 text-sm">Play Tic Tac Toe with your partner. Choose rounds and send an invite.</p>
-                        <p className="text-xs text-gray-500">Rounds:</p>
+                        <p className="text-gray-400 text-sm">Play a game with your partner. Choose game, rounds, then send an invite.</p>
+                        <p className="text-xs text-gray-500">Game:</p>
+                        <div className="flex gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => setGameType('tictactoe')}
+                            className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
+                              gameType === 'tictactoe' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                            }`}
+                          >
+                            Tic Tac Toe
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGameType('scribble')}
+                            className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
+                              gameType === 'scribble' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                            }`}
+                          >
+                            Scribble
+                          </button>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-1">Rounds:</p>
                         <div className="flex gap-2 flex-wrap">
                           {ROUND_OPTIONS.map((r) => (
                             <button
@@ -1615,7 +1651,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                         <button
                           type="button"
                           onClick={() => {
-                            sendGameMessage({ type: 'gameInvite', rounds: gameRounds })
+                            sendGameMessage({ type: 'gameInvite', game: gameType, rounds: gameRounds })
                             setGameInitiator(true)
                             setGameInviteSent(true)
                           }}
@@ -1626,7 +1662,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                       </>
                     )}
                   </div>
-                ) : (
+                ) : showTicTacToe ? (
                   <TicTacToeInCall
                     sendGameMessage={sendGameMessage}
                     registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
@@ -1637,6 +1673,20 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                     onClose={() => {
                       sendGameMessage({ type: 'gameEnd' })
                       setShowTicTacToe(false)
+                    }}
+                    embedded
+                  />
+                ) : (
+                  <ScribbleInCall
+                    sendGameMessage={sendGameMessage}
+                    registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                    initiator={gameInitiator}
+                    roundsTotal={gameRounds}
+                    myName={userName}
+                    peerName={peerUsername}
+                    onClose={() => {
+                      sendGameMessage({ type: 'gameEnd' })
+                      setShowScribble(false)
                     }}
                     embedded
                   />
@@ -1703,7 +1753,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                 setSidePanelTab('game')
               }}
               className="p-2 md:p-3 bg-gray-700 hover:bg-gray-600 rounded-full transition-all"
-              title="Chat & Game panel (play Tic Tac Toe with partner)"
+              title="Chat & Game panel (play Tic Tac Toe or Scribble with partner)"
             >
               <Gamepad2 className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
             </button>
