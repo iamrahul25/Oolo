@@ -72,7 +72,6 @@ export default function App() {
   }, [])
 
   const handleStartCall = () => {
-    // Send username to server before starting call
     if (ws && ws.readyState === WebSocket.OPEN && userName) {
       ws.send(JSON.stringify({ type: 'setUsername', username: userName }))
     }
@@ -91,27 +90,31 @@ export default function App() {
     }
   }
 
-  return (
-    <div className="app">
-      {!isInCall ? (
-        <HomePage 
-          onlineCount={onlineCount}
-          queueCount={queueCount}
-          onStartCall={handleStartCall}
-          ws={ws}
-          userId={userId}
-          userName={userName}
-          onUserNameChange={handleUserNameChange}
-        />
-      ) : (
-        <CallPage 
+  if (isInCall) {
+    return (
+      <div className="app">
+        <CallPage
           ws={ws}
           userId={userId}
           userName={userName}
           queueCount={queueCount}
           onEndCall={handleEndCall}
         />
-      )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="app">
+      <HomePage
+        onlineCount={onlineCount}
+        queueCount={queueCount}
+        onStartCall={handleStartCall}
+        ws={ws}
+        userId={userId}
+        userName={userName}
+        onUserNameChange={handleUserNameChange}
+      />
     </div>
   )
 }

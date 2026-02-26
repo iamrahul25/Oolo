@@ -217,7 +217,6 @@ wss.on('connection', (ws) => {
         pairs.delete(id);
         if (peer) {
           pairs.delete(peer);
-          // Notify the peer that they've been unpaired
           const pws = clients.get(peer);
           if (pws && pws.readyState === WebSocket.OPEN) {
             pws.send(JSON.stringify({ type: 'partner_left' }));
@@ -225,16 +224,14 @@ wss.on('connection', (ws) => {
           }
         }
       }
-      
-      // Remove from queue if already there (to avoid duplicates and ensure fresh state)
+
       const queueIdx = waitingQueue.indexOf(id);
       if (queueIdx !== -1) {
         waitingQueue.splice(queueIdx, 1);
         log(`🗑️  Removed User ${id.substring(0, 8)}... (${id}) from queue (was already there)`, 'info');
         logWaitingQueue();
       }
-      
-      // Double-check: Add to queue only if not paired and still connected
+
       if (!pairs.has(id) && clients.has(id)) {
         waitingQueue.push(id);
         log(`📋 User ${id.substring(0, 8)}... (${id}) added to waiting queue`, 'info');
@@ -253,16 +250,9 @@ wss.on('connection', (ws) => {
     }
 
     if (type === 'next') {
-      // user wants a new partner
       const peer = pairs.get(id);
       log(`⏭️  NEXT REQUEST: User ${id.substring(0, 8)}... wants new partner`, 'warning');
-      
-      // Ensure user is removed from pairs first
-      if (pairs.has(id)) {
-        pairs.delete(id);
-      }
-      
-      // unpair both
+      if (pairs.has(id)) pairs.delete(id);
       if (peer) {
         pairs.delete(peer);
         log(`   ✂️  Unpaired: User ${id.substring(0, 8)}... ↔ User ${peer.substring(0, 8)}...`, 'info');
@@ -323,7 +313,6 @@ wss.on('connection', (ws) => {
     }
 
     if (type === 'leave') {
-      // client voluntarily leaves a room
       log(`🚪 LEAVE: User ${id.substring(0, 8)}... is leaving`, 'warning');
       const peer = pairs.get(id);
       if (peer) {
@@ -358,8 +347,6 @@ wss.on('connection', (ws) => {
     clients.delete(id);
     usernames.delete(id);
     log(`   Total clients: ${clients.size}`, 'info');
-    
-    // remove from queue
     const idx = waitingQueue.indexOf(id);
     if (idx !== -1) {
       waitingQueue.splice(idx, 1);

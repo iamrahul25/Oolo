@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, MessageSquare, MessageSquareX, Phone, SkipForward, Send, Smile, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Maximize, Minimize } from 'lucide-react'
+import { Video, VideoOff, Mic, MicOff, MessageSquare, MessageSquareX, Phone, SkipForward, Send, Smile, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Maximize, Minimize, Gamepad2 } from 'lucide-react'
+import TicTacToeInCall from './TicTacToeInCall'
 
 // ChatMessages component with auto-scroll
 function ChatMessages({ messages }) {
@@ -115,8 +116,15 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
   const peerUsernameRef = useRef(null)
   const isMatchedRef = useRef(false)
   const pendingSignalsRef = useRef([]) // Queue for signals that arrive before peer connection is ready
+  const gameMessageHandlerRef = useRef(null)
+
+  const [showTicTacToe, setShowTicTacToe] = useState(false)
+  const [gameRounds, setGameRounds] = useState(3)
+  const [gameInitiator, setGameInitiator] = useState(false)
+  const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
 
   const emojis = ['😊', '😂', '❤️', '👍', '👋', '🎉', '😎', '🔥', '✨', '💯', '😍', '🤔', '😢', '😮', '👏', '🙌']
+  const ROUND_OPTIONS = [1, 3, 5, 7]
 
   // Set viewport height to account for mobile browser UI (search bar, address bar, etc.)
   useEffect(() => {
@@ -383,6 +391,14 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
 
       // Handle remote stream
       pc.ontrack = (e) => {
+        // Prefer low-latency: cap jitter buffer so delay doesn't grow over time
+        try {
+          if (e.receiver && 'jitterBufferTarget' in e.receiver) {
+            e.receiver.jitterBufferTarget = 150 // ms; lower = less delay
+          }
+        } catch (err) {
+          // Some browsers may not support jitterBufferTarget
+        }
         if (remoteVideoRef.current) {
           remoteVideoRef.current.srcObject = e.streams[0]
         }
@@ -483,8 +499,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
     
     dc.onmessage = (e) => {
       console.log('Received message:', e.data)
-      
-      // Try to parse as JSON for control messages
+
       try {
         const msg = JSON.parse(e.data)
         if (msg.type === 'muteStatus') {
@@ -495,11 +510,27 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           setPeerVideoEnabled(msg.enabled)
           return
         }
-        // If it's JSON but not a control message, treat as chat
+        if (msg.type === 'gameStart') {
+          setGameRounds(msg.rounds ?? 3)
+          setGameInitiator(false)
+          setShowTicTacToe(true)
+          setSidePanelTab('game')
+          setShowChat(true)
+          return
+        }
+        if (msg.type === 'gameEnd') {
+          setShowTicTacToe(false)
+          return
+        }
+        if (msg.type === 'gameMove' || msg.type === 'gameOver' || msg.type === 'gameNextRound') {
+          if (gameMessageHandlerRef.current) {
+            gameMessageHandlerRef.current(msg)
+          }
+          return
+        }
         const senderName = peerUsernameRef.current || 'Partner'
         appendMessage('partner', e.data, senderName)
       } catch {
-        // Not JSON, treat as plain text chat message
         const senderName = peerUsernameRef.current || 'Partner'
         appendMessage('partner', e.data, senderName)
       }
@@ -759,13 +790,23 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
   function sendMuteStatus(muted) {
     if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
       try {
-        const muteStatus = JSON.stringify({ 
-          type: 'muteStatus', 
-          muted: muted !== undefined ? muted : !audioEnabled 
+        const muteStatus = JSON.stringify({
+          type: 'muteStatus',
+          muted: muted !== undefined ? muted : !audioEnabled
         })
         dataChannelRef.current.send(muteStatus)
       } catch (err) {
         console.error('Error sending mute status:', err)
+      }
+    }
+  }
+
+  function sendGameMessage(msg) {
+    if (dataChannelRef.current?.readyState === 'open') {
+      try {
+        dataChannelRef.current.send(JSON.stringify(msg))
+      } catch (err) {
+        console.error('Error sending game message:', err)
       }
     }
   }
@@ -1421,7 +1462,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           </div>
         )}
 
-        {/* Chat Section */}
+        {/* Side panel: Chat + Game (Tic Tac Toe) */}
         {showChat && (
           <div 
             className={`bg-gray-800 flex flex-col border-t md:border-t-0 md:border-l border-gray-700 ${
@@ -1438,25 +1479,96 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
               }),
             }}
           >
-            {/* Chat Header */}
-            <div className="p-2 md:p-3 bg-gray-900 border-b border-gray-700 flex-shrink-0">
-              <h2 className="text-white flex items-center gap-1.5 text-sm md:text-base">
-                <MessageSquare className="w-3.5 h-3.5 md:w-4 md:h-4" />
+            {/* Tabs: Chat | Game */}
+            <div className="flex border-b border-gray-700 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setSidePanelTab('chat')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 text-sm font-medium transition-colors ${
+                  sidePanelTab === 'chat'
+                    ? 'bg-gray-900 text-white border-b-2 border-blue-500'
+                    : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
+                }`}
+              >
+                <MessageSquare className="w-4 h-4" />
                 Chat
-              </h2>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSidePanelTab('game')}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 text-sm font-medium transition-colors ${
+                  sidePanelTab === 'game'
+                    ? 'bg-gray-900 text-white border-b-2 border-[#e94560]'
+                    : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
+                }`}
+              >
+                <Gamepad2 className="w-4 h-4" />
+                Game
+              </button>
             </div>
 
-            {/* Messages Area */}
-            <ChatMessages messages={messages} />
+            {sidePanelTab === 'chat' && (
+              <>
+                <ChatMessages messages={messages} />
+                <ChatInput 
+                  onSend={sendChat} 
+                  disabled={!matched}
+                  showEmojiPicker={showEmojiPicker}
+                  setShowEmojiPicker={setShowEmojiPicker}
+                  emojis={emojis}
+                />
+              </>
+            )}
 
-            {/* Message Input */}
-            <ChatInput 
-              onSend={sendChat} 
-              disabled={!matched}
-              showEmojiPicker={showEmojiPicker}
-              setShowEmojiPicker={setShowEmojiPicker}
-              emojis={emojis}
-            />
+            {sidePanelTab === 'game' && (
+              <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+                {!showTicTacToe ? (
+                  <div className="p-3 flex flex-col gap-3">
+                    <p className="text-gray-400 text-sm">Play Tic Tac Toe with your partner. Choose rounds and start.</p>
+                    <p className="text-xs text-gray-500">Rounds:</p>
+                    <div className="flex gap-2 flex-wrap">
+                      {ROUND_OPTIONS.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setGameRounds(r)}
+                          className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
+                            gameRounds === r ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                          }`}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sendGameMessage({ type: 'gameStart', rounds: gameRounds })
+                        setGameInitiator(true)
+                        setShowTicTacToe(true)
+                      }}
+                      className="py-2 rounded-lg bg-[#e94560] text-white font-medium hover:bg-[#c73e54] text-sm"
+                    >
+                      Start game
+                    </button>
+                  </div>
+                ) : (
+                  <TicTacToeInCall
+                    sendGameMessage={sendGameMessage}
+                    registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                    initiator={gameInitiator}
+                    roundsTotal={gameRounds}
+                    myName={userName}
+                    peerName={peerUsername}
+                    onClose={() => {
+                      sendGameMessage({ type: 'gameEnd' })
+                      setShowTicTacToe(false)
+                    }}
+                    embedded
+                  />
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1494,13 +1606,13 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
             )}
           </button>
 
-          {/* Toggle Chat */}
+          {/* Toggle Chat & Game panel */}
           <button
             onClick={() => setShowChat(!showChat)}
             className={`p-2 md:p-3 rounded-full transition-all ${
               !showChat ? 'bg-red-600 hover:bg-red-700' : 'bg-gray-700 hover:bg-gray-600'
             }`}
-            title={showChat ? 'Hide chat' : 'Show chat'}
+            title={showChat ? 'Hide panel' : 'Show chat & game panel'}
           >
             {!showChat ? (
               <MessageSquareX className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
@@ -1508,6 +1620,20 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
               <MessageSquare className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
             )}
           </button>
+
+          {/* Open side panel on Game tab - only when connected */}
+          {isConnected && (
+            <button
+              onClick={() => {
+                setShowChat(true)
+                setSidePanelTab('game')
+              }}
+              className="p-2 md:p-3 bg-gray-700 hover:bg-gray-600 rounded-full transition-all"
+              title="Chat & Game panel (play Tic Tac Toe with partner)"
+            >
+              <Gamepad2 className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
+            </button>
+          )}
 
           {/* Next */}
           <button
