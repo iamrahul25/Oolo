@@ -3,6 +3,7 @@ import { Video, VideoOff, Mic, MicOff, MessageSquare, MessageSquareX, Phone, Ski
 import TicTacToeInCall from './TicTacToeInCall'
 import ScribbleInCall from './ScribbleInCall'
 import TypingRaceInCall from './TypingRaceInCall'
+import IdentifyPictureInCall from './IdentifyPictureInCall'
 
 // ChatMessages component with auto-scroll
 function ChatMessages({ messages }) {
@@ -123,8 +124,10 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
   const [showTicTacToe, setShowTicTacToe] = useState(false)
   const [showScribble, setShowScribble] = useState(false)
   const [showTypingRace, setShowTypingRace] = useState(false)
-  const [gameType, setGameType] = useState('tictactoe') // 'tictactoe' | 'scribble' | 'typingrace'
+  const [showIdentifyPicture, setShowIdentifyPicture] = useState(false)
+  const [gameType, setGameType] = useState('tictactoe') // 'tictactoe' | 'scribble' | 'typingrace' | 'identifypicture'
   const [gameRounds, setGameRounds] = useState(3)
+  const [gamePictureCount, setGamePictureCount] = useState(10) // 10 | 20 | 30 | 40 for Identify Picture
   const [gameTimeLimit, setGameTimeLimit] = useState(60) // 30 | 45 | 60 | 120 for typing race
   const [gameInitiator, setGameInitiator] = useState(false)
   const [gameInvitePending, setGameInvitePending] = useState(null) // { game, rounds } when peer sent invite
@@ -302,6 +305,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
         setShowTicTacToe(false)
         setShowScribble(false)
         setShowTypingRace(false)
+        setShowIdentifyPicture(false)
         setGameInvitePending(null)
         setGameInviteSent(false)
         setInitiator(false)
@@ -524,12 +528,16 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           return
         }
         if (msg.type === 'gameInvite') {
-          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : 'tictactoe'
+          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : 'tictactoe'
           setGameType(game)
           if (game === 'typingrace') {
             const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
             setGameTimeLimit(limit)
             setGameInvitePending({ game, timeLimit: limit })
+          } else if (game === 'identifypicture') {
+            const count = [10, 20, 30, 40].includes(msg.pictureCount) ? msg.pictureCount : 10
+            setGamePictureCount(count)
+            setGameInvitePending({ game, pictureCount: count })
           } else {
             setGameRounds(msg.rounds ?? 3)
             setGameInvitePending({ game, rounds: msg.rounds ?? 3 })
@@ -541,13 +549,18 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
         if (msg.type === 'gameInviteAccept') {
           setGameInvitePending(null)
           setGameInviteSent(false)
-          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : 'tictactoe'
+          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : 'tictactoe'
           setGameType(game)
           if (game === 'typingrace') {
             const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
             setGameTimeLimit(limit)
             setGameInitiator(true)
             setShowTypingRace(true)
+          } else if (game === 'identifypicture') {
+            const count = [10, 20, 30, 40].includes(msg.pictureCount) ? msg.pictureCount : 10
+            setGamePictureCount(count)
+            setGameInitiator(true)
+            setShowIdentifyPicture(true)
           } else {
             setGameRounds(msg.rounds ?? 3)
             setGameInitiator(true)
@@ -570,9 +583,10 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           setShowTicTacToe(false)
           setShowScribble(false)
           setShowTypingRace(false)
+          setShowIdentifyPicture(false)
           return
         }
-        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout']
+        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'identifyPictureEnd']
         if (gameMsgTypes.includes(msg.type)) {
           if (gameMessageHandlerRef.current) {
             gameMessageHandlerRef.current(msg)
@@ -754,14 +768,15 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
     setIsConnecting(true)
     setPeerAudioMuted(false)
     setPeerVideoEnabled(true)
-    setShowTicTacToe(false)
-    setShowScribble(false)
-    setShowTypingRace(false)
-    setGameInvitePending(null)
-    setGameInviteSent(false)
-    // Reset local audio and video to enabled (unmuted and video on)
-    setAudioEnabled(true)
-    setVideoEnabled(true)
+setShowTicTacToe(false)
+        setShowScribble(false)
+        setShowTypingRace(false)
+        setShowIdentifyPicture(false)
+        setGameInvitePending(null)
+        setGameInviteSent(false)
+        // Reset local audio and video to enabled (unmuted and video on)
+        setAudioEnabled(true)
+        setVideoEnabled(true)
 
     // Update media tracks immediately if stream exists
     if (localStreamRef.current) {
@@ -1578,7 +1593,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
 
             {sidePanelTab === 'game' && (
               <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-                {!showTicTacToe && !showScribble && !showTypingRace ? (
+                {!showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture ? (
                   <div className="p-3 flex flex-col gap-3">
                     {gameInvitePending ? (
                       <>
@@ -1586,9 +1601,11 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                           {peerUsername || 'Partner'} wants to play{' '}
                           {gameInvitePending.game === 'typingrace'
                             ? `Typing Race — ${gameInvitePending.timeLimit}s`
-                            : gameInvitePending.game === 'scribble'
-                              ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
-                              : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
+                            : gameInvitePending.game === 'identifypicture'
+                              ? `Identify the Picture — ${gameInvitePending.pictureCount} pictures`
+                              : gameInvitePending.game === 'scribble'
+                                ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
+                                : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
                         </p>
                         <div className="flex gap-2">
                           <button
@@ -1602,6 +1619,13 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                                 setGameInvitePending(null)
                                 setGameInitiator(false)
                                 setShowTypingRace(true)
+                              } else if (game === 'identifypicture') {
+                                sendGameMessage({ type: 'gameInviteAccept', game, pictureCount: gameInvitePending.pictureCount })
+                                setGamePictureCount(gameInvitePending.pictureCount)
+                                setGameType(game)
+                                setGameInvitePending(null)
+                                setGameInitiator(false)
+                                setShowIdentifyPicture(true)
                               } else {
                                 sendGameMessage({ type: 'gameInviteAccept', game, rounds: gameInvitePending.rounds })
                                 setGameRounds(gameInvitePending.rounds)
@@ -1674,6 +1698,15 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                           >
                             Typing Race
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setGameType('identifypicture')}
+                            className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
+                              gameType === 'identifypicture' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                            }`}
+                          >
+                            Identify Picture
+                          </button>
                         </div>
                         {gameType === 'typingrace' ? (
                           <>
@@ -1689,6 +1722,24 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                                   }`}
                                 >
                                   {sec}s
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        ) : gameType === 'identifypicture' ? (
+                          <>
+                            <p className="text-xs text-gray-500 mt-1">Number of pictures:</p>
+                            <div className="flex gap-2 flex-wrap">
+                              {[10, 20, 30, 40].map((n) => (
+                                <button
+                                  key={n}
+                                  type="button"
+                                  onClick={() => setGamePictureCount(n)}
+                                  className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
+                                    gamePictureCount === n ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                                  }`}
+                                >
+                                  {n}
                                 </button>
                               ))}
                             </div>
@@ -1717,6 +1768,8 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                           onClick={() => {
                             if (gameType === 'typingrace') {
                               sendGameMessage({ type: 'gameInvite', game: gameType, timeLimit: gameTimeLimit })
+                            } else if (gameType === 'identifypicture') {
+                              sendGameMessage({ type: 'gameInvite', game: gameType, pictureCount: gamePictureCount })
                             } else {
                               sendGameMessage({ type: 'gameInvite', game: gameType, rounds: gameRounds })
                             }
@@ -1755,6 +1808,20 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
                     onClose={() => {
                       sendGameMessage({ type: 'gameEnd' })
                       setShowTypingRace(false)
+                    }}
+                    embedded
+                  />
+                ) : showIdentifyPicture ? (
+                  <IdentifyPictureInCall
+                    sendGameMessage={sendGameMessage}
+                    registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                    initiator={gameInitiator}
+                    roundsTotal={gamePictureCount}
+                    myName={userName}
+                    peerName={peerUsername}
+                    onClose={() => {
+                      sendGameMessage({ type: 'gameEnd' })
+                      setShowIdentifyPicture(false)
                     }}
                     embedded
                   />
