@@ -121,6 +121,8 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
   const [showTicTacToe, setShowTicTacToe] = useState(false)
   const [gameRounds, setGameRounds] = useState(3)
   const [gameInitiator, setGameInitiator] = useState(false)
+  const [gameInvitePending, setGameInvitePending] = useState(null) // { rounds } when peer sent invite
+  const [gameInviteSent, setGameInviteSent] = useState(false) // we sent invite, waiting for response
   const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
 
   const emojis = ['😊', '😂', '❤️', '👍', '👋', '🎉', '😎', '🔥', '✨', '💯', '😍', '🤔', '😢', '😮', '👏', '🙌']
@@ -291,6 +293,9 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
         setPeerId(null)
         setPeerUsername(null)
         peerUsernameRef.current = null
+        setShowTicTacToe(false)
+        setGameInvitePending(null)
+        setGameInviteSent(false)
         setInitiator(false)
         setIsConnecting(true)
         setPeerAudioMuted(false)
@@ -510,12 +515,29 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           setPeerVideoEnabled(msg.enabled)
           return
         }
-        if (msg.type === 'gameStart') {
+        if (msg.type === 'gameInvite') {
           setGameRounds(msg.rounds ?? 3)
-          setGameInitiator(false)
-          setShowTicTacToe(true)
+          setGameInvitePending({ rounds: msg.rounds ?? 3 })
           setSidePanelTab('game')
           setShowChat(true)
+          return
+        }
+        if (msg.type === 'gameInviteAccept') {
+          setGameInvitePending(null)
+          setGameInviteSent(false)
+          setGameRounds(msg.rounds ?? 3)
+          setGameInitiator(true)
+          setShowTicTacToe(true)
+          setSidePanelTab('game')
+          return
+        }
+        if (msg.type === 'gameInviteDecline') {
+          setGameInviteSent(false)
+          appendSystem('Partner declined to play.')
+          return
+        }
+        if (msg.type === 'gameInviteCancel') {
+          setGameInvitePending(null)
           return
         }
         if (msg.type === 'gameEnd') {
@@ -703,10 +725,13 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
     setIsConnecting(true)
     setPeerAudioMuted(false)
     setPeerVideoEnabled(true)
+    setShowTicTacToe(false)
+    setGameInvitePending(null)
+    setGameInviteSent(false)
     // Reset local audio and video to enabled (unmuted and video on)
     setAudioEnabled(true)
     setVideoEnabled(true)
-    
+
     // Update media tracks immediately if stream exists
     if (localStreamRef.current) {
       const videoTrack = localStreamRef.current.getVideoTracks()[0]
@@ -1524,33 +1549,82 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
               <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
                 {!showTicTacToe ? (
                   <div className="p-3 flex flex-col gap-3">
-                    <p className="text-gray-400 text-sm">Play Tic Tac Toe with your partner. Choose rounds and start.</p>
-                    <p className="text-xs text-gray-500">Rounds:</p>
-                    <div className="flex gap-2 flex-wrap">
-                      {ROUND_OPTIONS.map((r) => (
+                    {gameInvitePending ? (
+                      <>
+                        <p className="text-gray-300 text-sm">
+                          {peerUsername || 'Partner'} wants to play Tic Tac Toe — {gameInvitePending.rounds} round{gameInvitePending.rounds !== 1 ? 's' : ''}.
+                        </p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sendGameMessage({ type: 'gameInviteAccept', rounds: gameInvitePending.rounds })
+                              setGameRounds(gameInvitePending.rounds)
+                              setGameInvitePending(null)
+                              setGameInitiator(false)
+                              setShowTicTacToe(true)
+                            }}
+                            className="flex-1 py-2 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 text-sm"
+                          >
+                            Accept
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sendGameMessage({ type: 'gameInviteDecline' })
+                              setGameInvitePending(null)
+                            }}
+                            className="flex-1 py-2 rounded-lg bg-gray-600 text-white font-medium hover:bg-gray-500 text-sm"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </>
+                    ) : gameInviteSent ? (
+                      <>
+                        <p className="text-gray-400 text-sm">Waiting for partner to accept...</p>
                         <button
-                          key={r}
                           type="button"
-                          onClick={() => setGameRounds(r)}
-                          className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                            gameRounds === r ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                          }`}
+                          onClick={() => {
+                            sendGameMessage({ type: 'gameInviteCancel' })
+                            setGameInviteSent(false)
+                          }}
+                          className="py-2 rounded-lg bg-gray-600 text-white font-medium hover:bg-gray-500 text-sm"
                         >
-                          {r}
+                          Cancel invite
                         </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sendGameMessage({ type: 'gameStart', rounds: gameRounds })
-                        setGameInitiator(true)
-                        setShowTicTacToe(true)
-                      }}
-                      className="py-2 rounded-lg bg-[#e94560] text-white font-medium hover:bg-[#c73e54] text-sm"
-                    >
-                      Start game
-                    </button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-gray-400 text-sm">Play Tic Tac Toe with your partner. Choose rounds and send an invite.</p>
+                        <p className="text-xs text-gray-500">Rounds:</p>
+                        <div className="flex gap-2 flex-wrap">
+                          {ROUND_OPTIONS.map((r) => (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() => setGameRounds(r)}
+                              className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
+                                gameRounds === r ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                              }`}
+                            >
+                              {r}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sendGameMessage({ type: 'gameInvite', rounds: gameRounds })
+                            setGameInitiator(true)
+                            setGameInviteSent(true)
+                          }}
+                          className="py-2 rounded-lg bg-[#e94560] text-white font-medium hover:bg-[#c73e54] text-sm"
+                        >
+                          Start game
+                        </button>
+                      </>
+                    )}
                   </div>
                 ) : (
                   <TicTacToeInCall
