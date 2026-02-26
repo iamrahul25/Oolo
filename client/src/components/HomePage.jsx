@@ -118,6 +118,7 @@ export default function HomePage({ onlineCount, queueCount, onStartCall, ws, use
         <div className="text-gray-600 text-[0.7125rem] leading-[1.8]">
           <p className="my-[6px]">• Video and audio calling</p>
           <p className="my-[6px]">• Real-time chat support</p>
+          <p className="my-[6px]">• Play Tic Tac Toe with your call partner</p>
           <p className="my-[6px]">• Connect with random people</p>
           <p className="my-[6px]">• Click "Next" to meet someone new</p>
         </div>
