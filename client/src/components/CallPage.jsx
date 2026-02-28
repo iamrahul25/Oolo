@@ -1,9 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Video, VideoOff, Mic, MicOff, MessageSquare, MessageSquareX, Phone, SkipForward, Send, Smile, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Maximize, Minimize, Gamepad2 } from 'lucide-react'
-import TicTacToeInCall from './TicTacToeInCall'
-import ScribbleInCall from './ScribbleInCall'
-import TypingRaceInCall from './TypingRaceInCall'
-import IdentifyPictureInCall from './IdentifyPictureInCall'
+import GameTabContent from './GameTabContent'
 
 // ChatMessages component with auto-scroll
 function ChatMessages({ messages }) {
@@ -121,21 +118,11 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
   const pendingSignalsRef = useRef([]) // Queue for signals that arrive before peer connection is ready
   const gameMessageHandlerRef = useRef(null)
 
-  const [showTicTacToe, setShowTicTacToe] = useState(false)
-  const [showScribble, setShowScribble] = useState(false)
-  const [showTypingRace, setShowTypingRace] = useState(false)
-  const [showIdentifyPicture, setShowIdentifyPicture] = useState(false)
-  const [gameType, setGameType] = useState('tictactoe') // 'tictactoe' | 'scribble' | 'typingrace' | 'identifypicture'
-  const [gameRounds, setGameRounds] = useState(3)
-  const [gamePictureCount, setGamePictureCount] = useState(10) // 10 | 20 | 30 | 40 for Identify Picture
-  const [gameTimeLimit, setGameTimeLimit] = useState(60) // 30 | 45 | 60 | 120 for typing race
-  const [gameInitiator, setGameInitiator] = useState(false)
-  const [gameInvitePending, setGameInvitePending] = useState(null) // { game, rounds } when peer sent invite
-  const [gameInviteSent, setGameInviteSent] = useState(false) // we sent invite, waiting for response
+  const [gameInvitePending, setGameInvitePending] = useState(null) // when peer sent game invite (set in CallPage so dc can update it)
   const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
+  const gameTabHandlersRef = useRef(null) // ref to GameTabContent for invite accept/decline/end/reset
 
   const emojis = ['😊', '😂', '❤️', '👍', '👋', '🎉', '😎', '🔥', '✨', '💯', '😍', '🤔', '😢', '😮', '👏', '🙌']
-  const ROUND_OPTIONS = [1, 3, 5, 7]
 
   // Set viewport height to account for mobile browser UI (search bar, address bar, etc.)
   useEffect(() => {
@@ -302,12 +289,8 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
         setPeerId(null)
         setPeerUsername(null)
         peerUsernameRef.current = null
-        setShowTicTacToe(false)
-        setShowScribble(false)
-        setShowTypingRace(false)
-        setShowIdentifyPicture(false)
+        gameTabHandlersRef.current?.reset?.()
         setGameInvitePending(null)
-        setGameInviteSent(false)
         setInitiator(false)
         setIsConnecting(true)
         setPeerAudioMuted(false)
@@ -528,18 +511,19 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           return
         }
         if (msg.type === 'gameInvite') {
-          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : 'tictactoe'
-          setGameType(game)
+          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : 'tictactoe'
           if (game === 'typingrace') {
             const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
-            setGameTimeLimit(limit)
             setGameInvitePending({ game, timeLimit: limit })
           } else if (game === 'identifypicture') {
             const count = [10, 20, 30, 40].includes(msg.pictureCount) ? msg.pictureCount : 10
-            setGamePictureCount(count)
             setGameInvitePending({ game, pictureCount: count })
+          } else if (game === 'whackamole') {
+            const limit = [30, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
+            const grid = [3, 5, 7].includes(msg.gridSize) ? msg.gridSize : 5
+            const diffLevel = typeof msg.difficultyLevel === 'number' && msg.difficultyLevel >= 1 && msg.difficultyLevel <= 10 ? msg.difficultyLevel : 6
+            setGameInvitePending({ game, timeLimit: limit, gridSize: grid, difficultyLevel: diffLevel })
           } else {
-            setGameRounds(msg.rounds ?? 3)
             setGameInvitePending({ game, rounds: msg.rounds ?? 3 })
           }
           setSidePanelTab('game')
@@ -548,30 +532,12 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
         }
         if (msg.type === 'gameInviteAccept') {
           setGameInvitePending(null)
-          setGameInviteSent(false)
-          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : 'tictactoe'
-          setGameType(game)
-          if (game === 'typingrace') {
-            const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
-            setGameTimeLimit(limit)
-            setGameInitiator(true)
-            setShowTypingRace(true)
-          } else if (game === 'identifypicture') {
-            const count = [10, 20, 30, 40].includes(msg.pictureCount) ? msg.pictureCount : 10
-            setGamePictureCount(count)
-            setGameInitiator(true)
-            setShowIdentifyPicture(true)
-          } else {
-            setGameRounds(msg.rounds ?? 3)
-            setGameInitiator(true)
-            setShowTicTacToe(game === 'tictactoe')
-            setShowScribble(game === 'scribble')
-          }
+          gameTabHandlersRef.current?.onGameInviteAccept?.(msg)
           setSidePanelTab('game')
           return
         }
         if (msg.type === 'gameInviteDecline') {
-          setGameInviteSent(false)
+          gameTabHandlersRef.current?.onGameInviteDecline?.()
           appendSystem('Partner declined to play.')
           return
         }
@@ -580,13 +546,10 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           return
         }
         if (msg.type === 'gameEnd') {
-          setShowTicTacToe(false)
-          setShowScribble(false)
-          setShowTypingRace(false)
-          setShowIdentifyPicture(false)
+          gameTabHandlersRef.current?.onGameEnd?.()
           return
         }
-        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'identifyPictureEnd']
+        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'identifyPictureEnd', 'whackAMoleStart', 'whackAMoleWhack', 'whackAMoleEndGame']
         if (gameMsgTypes.includes(msg.type)) {
           if (gameMessageHandlerRef.current) {
             gameMessageHandlerRef.current(msg)
@@ -768,12 +731,8 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
     setIsConnecting(true)
     setPeerAudioMuted(false)
     setPeerVideoEnabled(true)
-setShowTicTacToe(false)
-        setShowScribble(false)
-        setShowTypingRace(false)
-        setShowIdentifyPicture(false)
+gameTabHandlersRef.current?.reset?.()
         setGameInvitePending(null)
-        setGameInviteSent(false)
         // Reset local audio and video to enabled (unmuted and video on)
         setAudioEnabled(true)
         setVideoEnabled(true)
@@ -1581,8 +1540,8 @@ setShowTicTacToe(false)
             {sidePanelTab === 'chat' && (
               <>
                 <ChatMessages messages={messages} />
-                <ChatInput 
-                  onSend={sendChat} 
+                <ChatInput
+                  onSend={sendChat}
                   disabled={!matched}
                   showEmojiPicker={showEmojiPicker}
                   setShowEmojiPicker={setShowEmojiPicker}
@@ -1590,256 +1549,25 @@ setShowTicTacToe(false)
                 />
               </>
             )}
-
-            {sidePanelTab === 'game' && (
-              <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-                {!showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture ? (
-                  <div className="p-3 flex flex-col gap-3">
-                    {gameInvitePending ? (
-                      <>
-                        <p className="text-gray-300 text-sm">
-                          {peerUsername || 'Partner'} wants to play{' '}
-                          {gameInvitePending.game === 'typingrace'
-                            ? `Typing Race — ${gameInvitePending.timeLimit}s`
-                            : gameInvitePending.game === 'identifypicture'
-                              ? `Identify the Picture — ${gameInvitePending.pictureCount} pictures`
-                              : gameInvitePending.game === 'scribble'
-                                ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
-                                : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
-                        </p>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const game = gameInvitePending.game
-                              if (game === 'typingrace') {
-                                sendGameMessage({ type: 'gameInviteAccept', game, timeLimit: gameInvitePending.timeLimit })
-                                setGameTimeLimit(gameInvitePending.timeLimit)
-                                setGameType(game)
-                                setGameInvitePending(null)
-                                setGameInitiator(false)
-                                setShowTypingRace(true)
-                              } else if (game === 'identifypicture') {
-                                sendGameMessage({ type: 'gameInviteAccept', game, pictureCount: gameInvitePending.pictureCount })
-                                setGamePictureCount(gameInvitePending.pictureCount)
-                                setGameType(game)
-                                setGameInvitePending(null)
-                                setGameInitiator(false)
-                                setShowIdentifyPicture(true)
-                              } else {
-                                sendGameMessage({ type: 'gameInviteAccept', game, rounds: gameInvitePending.rounds })
-                                setGameRounds(gameInvitePending.rounds)
-                                setGameType(game)
-                                setGameInvitePending(null)
-                                setGameInitiator(false)
-                                setShowTicTacToe(game === 'tictactoe')
-                                setShowScribble(game === 'scribble')
-                              }
-                            }}
-                            className="flex-1 py-2 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 text-sm"
-                          >
-                            Accept
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              sendGameMessage({ type: 'gameInviteDecline' })
-                              setGameInvitePending(null)
-                            }}
-                            className="flex-1 py-2 rounded-lg bg-gray-600 text-white font-medium hover:bg-gray-500 text-sm"
-                          >
-                            Decline
-                          </button>
-                        </div>
-                      </>
-                    ) : gameInviteSent ? (
-                      <>
-                        <p className="text-gray-400 text-sm">Waiting for partner to accept...</p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            sendGameMessage({ type: 'gameInviteCancel' })
-                            setGameInviteSent(false)
-                          }}
-                          className="py-2 rounded-lg bg-gray-600 text-white font-medium hover:bg-gray-500 text-sm"
-                        >
-                          Cancel invite
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <p className="text-gray-400 text-sm">Play a game with your partner. Choose game, then send an invite.</p>
-                        <p className="text-xs text-gray-500">Game:</p>
-                        <div className="flex gap-2 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => setGameType('tictactoe')}
-                            className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                              gameType === 'tictactoe' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                            }`}
-                          >
-                            Tic Tac Toe
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setGameType('scribble')}
-                            className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                              gameType === 'scribble' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                            }`}
-                          >
-                            Scribble
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setGameType('typingrace')}
-                            className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                              gameType === 'typingrace' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                            }`}
-                          >
-                            Typing Race
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setGameType('identifypicture')}
-                            className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                              gameType === 'identifypicture' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                            }`}
-                          >
-                            Identify Picture
-                          </button>
-                        </div>
-                        {gameType === 'typingrace' ? (
-                          <>
-                            <p className="text-xs text-gray-500 mt-1">Time limit:</p>
-                            <div className="flex gap-2 flex-wrap">
-                              {[30, 45, 60, 120].map((sec) => (
-                                <button
-                                  key={sec}
-                                  type="button"
-                                  onClick={() => setGameTimeLimit(sec)}
-                                  className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                                    gameTimeLimit === sec ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                                  }`}
-                                >
-                                  {sec}s
-                                </button>
-                              ))}
-                            </div>
-                          </>
-                        ) : gameType === 'identifypicture' ? (
-                          <>
-                            <p className="text-xs text-gray-500 mt-1">Number of pictures:</p>
-                            <div className="flex gap-2 flex-wrap">
-                              {[10, 20, 30, 40].map((n) => (
-                                <button
-                                  key={n}
-                                  type="button"
-                                  onClick={() => setGamePictureCount(n)}
-                                  className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                                    gamePictureCount === n ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                                  }`}
-                                >
-                                  {n}
-                                </button>
-                              ))}
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <p className="text-xs text-gray-500 mt-1">Rounds:</p>
-                            <div className="flex gap-2 flex-wrap">
-                              {ROUND_OPTIONS.map((r) => (
-                                <button
-                                  key={r}
-                                  type="button"
-                                  onClick={() => setGameRounds(r)}
-                                  className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                                    gameRounds === r ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                                  }`}
-                                >
-                                  {r}
-                                </button>
-                              ))}
-                            </div>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (gameType === 'typingrace') {
-                              sendGameMessage({ type: 'gameInvite', game: gameType, timeLimit: gameTimeLimit })
-                            } else if (gameType === 'identifypicture') {
-                              sendGameMessage({ type: 'gameInvite', game: gameType, pictureCount: gamePictureCount })
-                            } else {
-                              sendGameMessage({ type: 'gameInvite', game: gameType, rounds: gameRounds })
-                            }
-                            setGameInitiator(true)
-                            setGameInviteSent(true)
-                          }}
-                          className="py-2 rounded-lg bg-[#e94560] text-white font-medium hover:bg-[#c73e54] text-sm"
-                        >
-                          Start game
-                        </button>
-                      </>
-                    )}
-                  </div>
-                ) : showTicTacToe ? (
-                  <TicTacToeInCall
-                    sendGameMessage={sendGameMessage}
-                    registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                    initiator={gameInitiator}
-                    roundsTotal={gameRounds}
-                    myName={userName}
-                    peerName={peerUsername}
-                    onClose={() => {
-                      sendGameMessage({ type: 'gameEnd' })
-                      setShowTicTacToe(false)
-                    }}
-                    embedded
-                  />
-                ) : showTypingRace ? (
-                  <TypingRaceInCall
-                    sendGameMessage={sendGameMessage}
-                    registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                    initiator={gameInitiator}
-                    timeLimit={gameTimeLimit}
-                    myName={userName}
-                    peerName={peerUsername}
-                    onClose={() => {
-                      sendGameMessage({ type: 'gameEnd' })
-                      setShowTypingRace(false)
-                    }}
-                    embedded
-                  />
-                ) : showIdentifyPicture ? (
-                  <IdentifyPictureInCall
-                    sendGameMessage={sendGameMessage}
-                    registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                    initiator={gameInitiator}
-                    roundsTotal={gamePictureCount}
-                    myName={userName}
-                    peerName={peerUsername}
-                    onClose={() => {
-                      sendGameMessage({ type: 'gameEnd' })
-                      setShowIdentifyPicture(false)
-                    }}
-                    embedded
-                  />
-                ) : (
-                  <ScribbleInCall
-                    sendGameMessage={sendGameMessage}
-                    registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                    initiator={gameInitiator}
-                    roundsTotal={gameRounds}
-                    myName={userName}
-                    peerName={peerUsername}
-                    onClose={() => {
-                      sendGameMessage({ type: 'gameEnd' })
-                      setShowScribble(false)
-                    }}
-                    embedded
-                  />
-                )}
+            {sidePanelTab === 'game' && !matched && (
+              <div className="flex-1 flex items-center justify-center p-3">
+                <p className="text-gray-400 text-sm text-center">Connect to a partner to play games.</p>
+              </div>
+            )}
+            {matched && (
+              <div
+                className="flex-1 flex flex-col min-h-0 overflow-hidden"
+                style={{ display: sidePanelTab === 'game' ? 'flex' : 'none' }}
+              >
+                <GameTabContent
+                  ref={gameTabHandlersRef}
+                  peerUsername={peerUsername}
+                  userName={userName}
+                  sendGameMessage={sendGameMessage}
+                  gameMessageHandlerRef={gameMessageHandlerRef}
+                  gameInvitePending={gameInvitePending}
+                  setGameInvitePending={setGameInvitePending}
+                />
               </div>
             )}
           </div>
