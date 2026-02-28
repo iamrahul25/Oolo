@@ -4,6 +4,7 @@ import TicTacToeInCall from './TicTacToeInCall'
 import ScribbleInCall from './ScribbleInCall'
 import TypingRaceInCall from './TypingRaceInCall'
 import IdentifyPictureInCall from './IdentifyPictureInCall'
+import WhackAMoleInCall from './WhackAMoleInCall'
 
 // ChatMessages component with auto-scroll
 function ChatMessages({ messages }) {
@@ -125,10 +126,13 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
   const [showScribble, setShowScribble] = useState(false)
   const [showTypingRace, setShowTypingRace] = useState(false)
   const [showIdentifyPicture, setShowIdentifyPicture] = useState(false)
-  const [gameType, setGameType] = useState('tictactoe') // 'tictactoe' | 'scribble' | 'typingrace' | 'identifypicture'
+  const [showWhackAMole, setShowWhackAMole] = useState(false)
+  const [gameType, setGameType] = useState('tictactoe') // 'tictactoe' | 'scribble' | 'typingrace' | 'identifypicture' | 'whackamole'
   const [gameRounds, setGameRounds] = useState(3)
   const [gamePictureCount, setGamePictureCount] = useState(10) // 10 | 20 | 30 | 40 for Identify Picture
   const [gameTimeLimit, setGameTimeLimit] = useState(60) // 30 | 45 | 60 | 120 for typing race
+  const [gameWhackGrid, setGameWhackGrid] = useState(5) // 3 | 5 | 7 for Whack-a-Mole
+  const [gameWhackDifficultyLevel, setGameWhackDifficultyLevel] = useState(8) // 1-10, default 8
   const [gameInitiator, setGameInitiator] = useState(false)
   const [gameInvitePending, setGameInvitePending] = useState(null) // { game, rounds } when peer sent invite
   const [gameInviteSent, setGameInviteSent] = useState(false) // we sent invite, waiting for response
@@ -306,6 +310,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
         setShowScribble(false)
         setShowTypingRace(false)
         setShowIdentifyPicture(false)
+        setShowWhackAMole(false)
         setGameInvitePending(null)
         setGameInviteSent(false)
         setInitiator(false)
@@ -528,7 +533,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           return
         }
         if (msg.type === 'gameInvite') {
-          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : 'tictactoe'
+          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : 'tictactoe'
           setGameType(game)
           if (game === 'typingrace') {
             const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
@@ -538,6 +543,14 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
             const count = [10, 20, 30, 40].includes(msg.pictureCount) ? msg.pictureCount : 10
             setGamePictureCount(count)
             setGameInvitePending({ game, pictureCount: count })
+          } else if (game === 'whackamole') {
+            const limit = [30, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
+            const grid = [3, 5, 7].includes(msg.gridSize) ? msg.gridSize : 5
+            const diffLevel = typeof msg.difficultyLevel === 'number' && msg.difficultyLevel >= 1 && msg.difficultyLevel <= 10 ? msg.difficultyLevel : 8
+            setGameTimeLimit(limit)
+            setGameWhackGrid(grid)
+            setGameWhackDifficultyLevel(diffLevel)
+            setGameInvitePending({ game, timeLimit: limit, gridSize: grid, difficultyLevel: diffLevel })
           } else {
             setGameRounds(msg.rounds ?? 3)
             setGameInvitePending({ game, rounds: msg.rounds ?? 3 })
@@ -549,7 +562,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
         if (msg.type === 'gameInviteAccept') {
           setGameInvitePending(null)
           setGameInviteSent(false)
-          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : 'tictactoe'
+          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : 'tictactoe'
           setGameType(game)
           if (game === 'typingrace') {
             const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
@@ -561,6 +574,15 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
             setGamePictureCount(count)
             setGameInitiator(true)
             setShowIdentifyPicture(true)
+          } else if (game === 'whackamole') {
+            const limit = [30, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
+            const grid = [3, 5, 7].includes(msg.gridSize) ? msg.gridSize : 5
+            const diffLevel = typeof msg.difficultyLevel === 'number' && msg.difficultyLevel >= 1 && msg.difficultyLevel <= 10 ? msg.difficultyLevel : 8
+            setGameTimeLimit(limit)
+            setGameWhackGrid(grid)
+            setGameWhackDifficultyLevel(diffLevel)
+            setGameInitiator(true)
+            setShowWhackAMole(true)
           } else {
             setGameRounds(msg.rounds ?? 3)
             setGameInitiator(true)
@@ -584,9 +606,10 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           setShowScribble(false)
           setShowTypingRace(false)
           setShowIdentifyPicture(false)
+          setShowWhackAMole(false)
           return
         }
-        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'identifyPictureEnd']
+        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'identifyPictureEnd', 'whackAMoleStart', 'whackAMoleWhack', 'whackAMoleEndGame']
         if (gameMsgTypes.includes(msg.type)) {
           if (gameMessageHandlerRef.current) {
             gameMessageHandlerRef.current(msg)
@@ -772,6 +795,7 @@ setShowTicTacToe(false)
         setShowScribble(false)
         setShowTypingRace(false)
         setShowIdentifyPicture(false)
+        setShowWhackAMole(false)
         setGameInvitePending(null)
         setGameInviteSent(false)
         // Reset local audio and video to enabled (unmuted and video on)
@@ -1593,7 +1617,7 @@ setShowTicTacToe(false)
 
             {sidePanelTab === 'game' && (
               <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-                {!showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture ? (
+                {!showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole ? (
                   <div className="p-3 flex flex-col gap-3">
                     {gameInvitePending ? (
                       <>
@@ -1603,9 +1627,11 @@ setShowTicTacToe(false)
                             ? `Typing Race — ${gameInvitePending.timeLimit}s`
                             : gameInvitePending.game === 'identifypicture'
                               ? `Identify the Picture — ${gameInvitePending.pictureCount} pictures`
-                              : gameInvitePending.game === 'scribble'
-                                ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
-                                : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
+                              : gameInvitePending.game === 'whackamole'
+                                ? `Whack-a-Mole — ${gameInvitePending.timeLimit}s, ${gameInvitePending.gridSize}×${gameInvitePending.gridSize}, level ${gameInvitePending.difficultyLevel}`
+                                : gameInvitePending.game === 'scribble'
+                                  ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
+                                  : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
                         </p>
                         <div className="flex gap-2">
                           <button
@@ -1626,6 +1652,21 @@ setShowTicTacToe(false)
                                 setGameInvitePending(null)
                                 setGameInitiator(false)
                                 setShowIdentifyPicture(true)
+                              } else if (game === 'whackamole') {
+                                sendGameMessage({
+                                  type: 'gameInviteAccept',
+                                  game,
+                                  timeLimit: gameInvitePending.timeLimit,
+                                  gridSize: gameInvitePending.gridSize,
+                                  difficultyLevel: gameInvitePending.difficultyLevel,
+                                })
+                                setGameTimeLimit(gameInvitePending.timeLimit)
+                                setGameWhackGrid(gameInvitePending.gridSize)
+                                setGameWhackDifficultyLevel(gameInvitePending.difficultyLevel)
+                                setGameType(game)
+                                setGameInvitePending(null)
+                                setGameInitiator(false)
+                                setShowWhackAMole(true)
                               } else {
                                 sendGameMessage({ type: 'gameInviteAccept', game, rounds: gameInvitePending.rounds })
                                 setGameRounds(gameInvitePending.rounds)
@@ -1707,6 +1748,15 @@ setShowTicTacToe(false)
                           >
                             Identify Picture
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => setGameType('whackamole')}
+                            className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
+                              gameType === 'whackamole' ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                            }`}
+                          >
+                            Whack-a-Mole
+                          </button>
                         </div>
                         {gameType === 'typingrace' ? (
                           <>
@@ -1744,6 +1794,54 @@ setShowTicTacToe(false)
                               ))}
                             </div>
                           </>
+                        ) : gameType === 'whackamole' ? (
+                          <>
+                            <p className="text-xs text-gray-500 mt-1">Grid:</p>
+                            <div className="flex gap-2 flex-wrap">
+                              {[3, 5, 7].map((n) => (
+                                <button
+                                  key={n}
+                                  type="button"
+                                  onClick={() => setGameWhackGrid(n)}
+                                  className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
+                                    gameWhackGrid === n ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                                  }`}
+                                >
+                                  {n}×{n}
+                                </button>
+                              ))}
+                            </div>
+                            <p className="text-xs text-gray-500 mt-1">Level (1–10, speed & moles increase):</p>
+                            <div className="flex gap-1 flex-wrap">
+                              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((l) => (
+                                <button
+                                  key={l}
+                                  type="button"
+                                  onClick={() => setGameWhackDifficultyLevel(l)}
+                                  className={`py-1 px-2 rounded text-sm font-medium transition-all ${
+                                    gameWhackDifficultyLevel === l ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                                  }`}
+                                >
+                                  {l}
+                                </button>
+                              ))}
+                            </div>
+                            <p className="text-xs text-gray-500 mt-1">Time:</p>
+                            <div className="flex gap-2 flex-wrap">
+                              {[30, 60, 120].map((sec) => (
+                                <button
+                                  key={sec}
+                                  type="button"
+                                  onClick={() => setGameTimeLimit(sec)}
+                                  className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
+                                    gameTimeLimit === sec ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                                  }`}
+                                >
+                                  {sec}s
+                                </button>
+                              ))}
+                            </div>
+                          </>
                         ) : (
                           <>
                             <p className="text-xs text-gray-500 mt-1">Rounds:</p>
@@ -1770,6 +1868,17 @@ setShowTicTacToe(false)
                               sendGameMessage({ type: 'gameInvite', game: gameType, timeLimit: gameTimeLimit })
                             } else if (gameType === 'identifypicture') {
                               sendGameMessage({ type: 'gameInvite', game: gameType, pictureCount: gamePictureCount })
+                            } else if (gameType === 'whackamole') {
+                              const limit = [30, 60, 120].includes(gameTimeLimit) ? gameTimeLimit : 60
+                              const grid = [3, 5, 7].includes(gameWhackGrid) ? gameWhackGrid : 5
+                              const level = gameWhackDifficultyLevel >= 1 && gameWhackDifficultyLevel <= 10 ? gameWhackDifficultyLevel : 8
+                              sendGameMessage({
+                                type: 'gameInvite',
+                                game: gameType,
+                                timeLimit: limit,
+                                gridSize: grid,
+                                difficultyLevel: level,
+                              })
                             } else {
                               sendGameMessage({ type: 'gameInvite', game: gameType, rounds: gameRounds })
                             }
@@ -1822,6 +1931,22 @@ setShowTicTacToe(false)
                     onClose={() => {
                       sendGameMessage({ type: 'gameEnd' })
                       setShowIdentifyPicture(false)
+                    }}
+                    embedded
+                  />
+                ) : showWhackAMole ? (
+                  <WhackAMoleInCall
+                    sendGameMessage={sendGameMessage}
+                    registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                    initiator={gameInitiator}
+                    durationSec={[30, 60, 120].includes(gameTimeLimit) ? gameTimeLimit : 60}
+                    gridSize={[3, 5, 7].includes(gameWhackGrid) ? gameWhackGrid : 5}
+                    difficultyLevel={gameWhackDifficultyLevel >= 1 && gameWhackDifficultyLevel <= 10 ? gameWhackDifficultyLevel : 8}
+                    myName={userName}
+                    peerName={peerUsername}
+                    onClose={() => {
+                      sendGameMessage({ type: 'gameEnd' })
+                      setShowWhackAMole(false)
                     }}
                     embedded
                   />
