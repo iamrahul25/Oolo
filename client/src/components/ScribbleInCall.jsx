@@ -102,6 +102,10 @@ export default function ScribbleInCall({
   setWrongAttemptCountRef.current = setWrongAttemptCount
   setPartnerWrongAttemptsRef.current = setPartnerWrongAttempts
 
+  // roundsTotal = number of full rounds (each round = user1 draw+user2 guess, then user2 draw+user1 guess)
+  const totalTurns = roundsTotal * 2
+  const displayRound = Math.ceil(roundCurrent / 2) // 1-based "Round X of Y" for UI
+
   const isDrawer = initiator ? (roundCurrent % 2 === 1) : (roundCurrent % 2 === 0)
 
   const ASPECT_RATIO = 16 / 10 // width / height
@@ -181,7 +185,7 @@ export default function ScribbleInCall({
     const handler = (msg) => {
       if (msg.type === 'scribbleRoundStart') {
         const { round, wordLength: len } = msg
-        if (typeof round !== 'number' || round < 1 || round > roundsTotal) return
+        if (typeof round !== 'number' || round < 1 || round > totalTurns) return
         if (round < roundCurrentRef.current) return
         setRoundCurrent(round)
         setWordLength(len)
@@ -308,7 +312,7 @@ export default function ScribbleInCall({
         if (typeof nextRound !== 'number' || nextRound <= roundCurrentRef.current) return
         setRoundCurrent(nextRound)
         setLastRoundScore(null)
-        if (nextRound > roundsTotal) {
+        if (nextRound > totalTurns) {
           setStatus('matchOver')
           return
         }
@@ -340,7 +344,7 @@ export default function ScribbleInCall({
   }, [initiator, roundsTotal, sendGameMessage, registerMessageHandler, onClose, roundCurrent, redrawCanvas, clearCanvas])
 
   useEffect(() => {
-    if (status !== 'waiting' || roundCurrent > roundsTotal) return
+    if (status !== 'waiting' || roundCurrent > totalTurns) return
     if (initiator && roundCurrent === 1) {
       const word = pickRandomWord()
       const now = Date.now()
@@ -489,7 +493,7 @@ export default function ScribbleInCall({
   }
 
   const handleNextRound = () => {
-    if (roundCurrent >= roundsTotal) {
+    if (roundCurrent >= totalTurns) {
       setStatus('matchOver')
       return
     }
@@ -530,18 +534,16 @@ export default function ScribbleInCall({
 
   return (
     <div className={panelClass}>
-      <div className={`flex items-center justify-between ${embedded ? 'mb-2' : 'mb-3'}`}>
+      <div className={`flex items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-3'}`}>
         <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Scribble</h2>
-        {!embedded && (
-          <button
-            type="button"
-            onClick={handleClose}
-            className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors"
-            title="Close game"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={handleClose} className="py-1.5 px-3 rounded-lg bg-amber-500 text-gray-900 hover:bg-amber-400 text-sm font-medium transition-colors" title="Cancel and notify other player">Stop game</button>
+          {!embedded && (
+            <button type="button" onClick={handleClose} className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors" title="Close game">
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className={`flex justify-between items-center rounded-lg bg-white/10 px-2 py-1.5 ${embedded ? 'mb-2' : 'mb-3'}`}>
@@ -551,7 +553,7 @@ export default function ScribbleInCall({
         </div>
         <div className="text-center">
           <p className="text-[0.6rem] uppercase text-gray-400">Round</p>
-          <p className={`text-white font-mono font-bold ${embedded ? 'text-sm' : ''}`}>{roundCurrent} / {roundsTotal}</p>
+          <p className={`text-white font-mono font-bold ${embedded ? 'text-sm' : ''}`}>{displayRound} / {roundsTotal}</p>
         </div>
         <div className="text-center min-w-0">
           <p className="text-[0.6rem] uppercase text-gray-400 truncate">{peerName || 'Opponent'}</p>
@@ -733,13 +735,13 @@ export default function ScribbleInCall({
             <p className="text-white font-semibold text-sm mb-1">
               {lastRoundScore != null ? `Correct! +${lastRoundScore} points (less time & fewer tries = more points)` : 'Round over'}
             </p>
-            {roundCurrent < roundsTotal ? (
+            {roundCurrent < totalTurns ? (
               <button
                 type="button"
                 onClick={handleNextRound}
                 className="rounded-lg bg-[#e94560] text-white font-medium hover:bg-[#c73e54] transition-colors px-5 py-2 text-sm"
               >
-                Next round
+                Next
               </button>
             ) : (
               <button

@@ -154,18 +154,16 @@ export default function TicTacToeInCall({
 
   return (
     <div className={panelClass}>
-      <div className={`flex items-center justify-between ${embedded ? 'mb-2' : 'mb-3'}`}>
+      <div className={`flex items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-3'}`}>
         <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Tic Tac Toe</h2>
-        {!embedded && (
-          <button
-            type="button"
-            onClick={handleClose}
-            className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors"
-            title="Close game"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={handleClose} className="py-1.5 px-3 rounded-lg bg-amber-500 text-gray-900 hover:bg-amber-400 text-sm font-medium transition-colors" title="Cancel and notify other player">Stop game</button>
+          {!embedded && (
+            <button type="button" onClick={handleClose} className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors" title="Close game">
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className={`flex justify-between items-center rounded-lg bg-white/10 px-2 py-1.5 ${embedded ? 'mb-2' : 'mb-3'}`}>

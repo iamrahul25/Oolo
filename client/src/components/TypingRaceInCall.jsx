@@ -44,8 +44,11 @@ export default function TypingRaceInCall({
   const [winnerWpm, setWinnerWpm] = useState(null)
   const [myTimeoutIndex, setMyTimeoutIndex] = useState(null)
   const [peerTimeoutIndex, setPeerTimeoutIndex] = useState(null)
+  const [mistakeAlertEnabled, setMistakeAlertEnabled] = useState(true)
+  const [mistakeMessage, setMistakeMessage] = useState(null)
 
   const inputRef = useRef(null)
+  const mistakeClearRef = useRef(null)
   const progressThrottleRef = useRef(null)
   const startTimeRef = useRef(null)
   const timerIntervalRef = useRef(null)
@@ -57,6 +60,7 @@ export default function TypingRaceInCall({
   const peerProgress = totalChars ? Math.min(100, (peerIndex / totalChars) * 100) : 0
   const isLeading = myIndex > peerIndex
   const isTied = myIndex === peerIndex && myIndex > 0
+  const peerWpm = phase === 'racing' && elapsedMs > 0 ? calcWPM(peerIndex, elapsedMs) : 0
 
   // Elapsed timer during race
   useEffect(() => {
@@ -95,6 +99,7 @@ export default function TypingRaceInCall({
         setWinnerWpm(null)
         setMyTimeoutIndex(null)
         setPeerTimeoutIndex(null)
+        setMistakeMessage(null)
       }
       if (msg.type === 'typingRaceProgress') {
         const idx = typeof msg.index === 'number' ? msg.index : 0
@@ -118,6 +123,17 @@ export default function TypingRaceInCall({
     return () => registerMessageHandler(null)
   }, [registerMessageHandler])
 
+  // Clear mistake alert when leaving racing phase
+  useEffect(() => {
+    if (phase !== 'racing') {
+      if (mistakeClearRef.current) {
+        clearTimeout(mistakeClearRef.current)
+        mistakeClearRef.current = null
+      }
+      setMistakeMessage(null)
+    }
+  }, [phase])
+
   // Countdown 3, 2, 1, Go
   useEffect(() => {
     if (phase !== 'countdown' || countdown === null) return
@@ -127,12 +143,20 @@ export default function TypingRaceInCall({
       const now = Date.now()
       setStartTime(now)
       startTimeRef.current = now
-      inputRef.current?.focus()
       return
     }
     const t = setTimeout(() => setCountdown((c) => c - 1), 1000)
     return () => clearTimeout(t)
   }, [phase, countdown])
+
+  // Keep cursor in typing input when race starts (focus after textarea is mounted)
+  useEffect(() => {
+    if (phase !== 'racing' || !paragraph) return
+    const id = requestAnimationFrame(() => {
+      inputRef.current?.focus()
+    })
+    return () => cancelAnimationFrame(id)
+  }, [phase, paragraph])
 
   // Throttled progress broadcast
   const sendProgress = useCallback(
@@ -159,6 +183,24 @@ export default function TypingRaceInCall({
     }
     setMyIndex(correct)
     sendProgress(correct)
+
+    // Mistake alert: user typed a wrong character
+    if (mistakeClearRef.current) {
+      clearTimeout(mistakeClearRef.current)
+      mistakeClearRef.current = null
+    }
+    if (value.length > correct) {
+      if (mistakeAlertEnabled) {
+        const expected = target[correct] || ' (end of text)'
+        setMistakeMessage(`Wrong character! Expected "${expected === ' ' ? 'space' : expected}".`)
+        mistakeClearRef.current = setTimeout(() => {
+          setMistakeMessage(null)
+          mistakeClearRef.current = null
+        }, 2500)
+      }
+    } else {
+      setMistakeMessage(null)
+    }
 
     if (correct >= target.length) {
       const timeMs = Date.now() - startTimeRef.current
@@ -229,18 +271,28 @@ export default function TypingRaceInCall({
 
   return (
     <div className={panelClass}>
-      <div className={`flex items-center justify-between ${embedded ? 'mb-2' : 'mb-3'}`}>
+      <div className={`flex items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-3'}`}>
         <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Typing Race</h2>
-        {!embedded && (
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleClose}
-            className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors"
-            title="Close game"
+            className="py-1.5 px-3 rounded-lg bg-amber-500 text-gray-900 hover:bg-amber-400 text-sm font-medium transition-colors"
+            title="Cancel and notify other player"
           >
-            <X className="w-5 h-5" />
+            Stop Game
           </button>
-        )}
+          {!embedded && (
+            <button
+              type="button"
+              onClick={handleClose}
+              className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors"
+              title="Close game"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Time limit badge */}
@@ -279,17 +331,27 @@ export default function TypingRaceInCall({
         </div>
       </div>
 
-      {/* Stats when racing */}
+      {/* Stats when racing: time + both users' live WPM */}
       {phase === 'racing' && (
-        <div className="flex gap-3 text-sm mb-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm mb-2">
           <span className="text-gray-300">Time: <span className="font-mono text-white">{formatMs(elapsedMs)}</span></span>
-          <span className="text-gray-300">WPM: <span className="font-mono text-[#667eea]">{myWpm}</span></span>
+          <span className="text-gray-300">{myName || 'You'}: <span className="font-mono text-[#667eea]">{myWpm}</span> WPM</span>
+          <span className="text-gray-300">{peerName || 'Opponent'}: <span className="font-mono text-[#f5576c]">{peerWpm}</span> WPM</span>
         </div>
       )}
 
       {phase === 'lobby' && (
         <div className="flex flex-col gap-2">
           <p className="text-gray-400 text-sm">First to type the full paragraph wins. Select time, then start.</p>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={mistakeAlertEnabled}
+              onChange={(e) => setMistakeAlertEnabled(e.target.checked)}
+              className="rounded border-gray-500 bg-gray-700 text-amber-500 focus:ring-amber-500"
+            />
+            <span className="text-gray-300 text-sm">Show alert when I type a wrong character</span>
+          </label>
           {initiator && (
             <button
               type="button"
@@ -315,6 +377,12 @@ export default function TypingRaceInCall({
       {phase === 'racing' && paragraph && (
         <div className="flex-1 flex flex-col min-h-0">
           <p className="text-gray-400 text-xs mb-1">Type the paragraph below. Both cursors show live progress.</p>
+          {mistakeMessage && (
+            <div className="mb-2 px-3 py-2 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-200 text-sm flex items-center gap-2 animate-pulse">
+              <span className="font-medium">⚠</span>
+              <span>{mistakeMessage}</span>
+            </div>
+          )}
           <div className="relative rounded-lg bg-gray-900 border border-gray-600 p-3 min-h-[120px]">
             {/* Paragraph with two cursors: yours and peer's */}
             <div className="relative text-gray-300 text-sm leading-relaxed select-none">
