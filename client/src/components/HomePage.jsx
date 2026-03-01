@@ -12,8 +12,17 @@ function getRandomName() {
   return RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)]
 }
 
+// Check if running as installed PWA (standalone)
+function isStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true ||
+    document.referrer.includes('android-app://')
+}
+
 export default function HomePage({ onlineCount, queueCount, onStartCall, ws, userId, userName, onUserNameChange }) {
   const [localName, setLocalName] = useState(userName || getRandomName())
+  const [deferredPrompt, setDeferredPrompt] = useState(null)
+  const [showInstallButton, setShowInstallButton] = useState(false)
 
   useEffect(() => {
     // Update parent when name changes
@@ -21,6 +30,28 @@ export default function HomePage({ onlineCount, queueCount, onStartCall, ws, use
       onUserNameChange(localName)
     }
   }, [localName, onUserNameChange])
+
+  // PWA install prompt: capture beforeinstallprompt and show Install button when installable
+  useEffect(() => {
+    if (isStandalone()) return
+    const handler = (e) => {
+      e.preventDefault()
+      setDeferredPrompt(e)
+      setShowInstallButton(true)
+    }
+    window.addEventListener('beforeinstallprompt', handler)
+    return () => window.removeEventListener('beforeinstallprompt', handler)
+  }, [])
+
+  const handleInstallClick = async () => {
+    if (!deferredPrompt) return
+    deferredPrompt.prompt()
+    const { outcome } = await deferredPrompt.userChoice
+    if (outcome === 'accepted') {
+      setShowInstallButton(false)
+      setDeferredPrompt(null)
+    }
+  }
 
   const handleStart = () => {
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -49,6 +80,18 @@ export default function HomePage({ onlineCount, queueCount, onStartCall, ws, use
           <p className="text-[0.825rem] text-gray-600 m-0 sm:text-[0.75rem]">
             Connect with people around the world
           </p>
+
+          {showInstallButton && (
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="mt-3 w-full py-2 px-4 rounded-lg border-2 border-[#667eea] text-[#667eea] bg-white/80 text-sm font-medium hover:bg-[#667eea]/10 transition-colors inline-flex items-center justify-center gap-2"
+              aria-label="Install AnyConnect as app"
+            >
+              <span aria-hidden>📲</span>
+              Install as App
+            </button>
+          )}
           
           <div className="my-[18.75px_0_11.25px_0] text-left md:my-[15px_0_9px_0] sm:my-[11.25px_0_7.5px_0]">
             <label htmlFor="user-name-input" className="block text-[0.7125rem] text-gray-600 mb-[6px] font-medium sm:text-[0.675rem] sm:mb-[4.5px]">
