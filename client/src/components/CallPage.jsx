@@ -511,7 +511,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           return
         }
         if (msg.type === 'gameInvite') {
-          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : 'tictactoe'
+          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : 'tictactoe'
           if (game === 'typingrace') {
             const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
             setGameInvitePending({ game, timeLimit: limit })
@@ -523,6 +523,9 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
             const grid = [3, 5, 7].includes(msg.gridSize) ? msg.gridSize : 5
             const diffLevel = typeof msg.difficultyLevel === 'number' && msg.difficultyLevel >= 1 && msg.difficultyLevel <= 10 ? msg.difficultyLevel : 6
             setGameInvitePending({ game, timeLimit: limit, gridSize: grid, difficultyLevel: diffLevel })
+          } else if (game === 'guessanimalsound') {
+            const rounds = [5, 10, 15, 20].includes(msg.rounds) ? msg.rounds : 10
+            setGameInvitePending({ game, rounds })
           } else {
             setGameInvitePending({ game, rounds: msg.rounds ?? 3 })
           }
@@ -545,11 +548,13 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           setGameInvitePending(null)
           return
         }
-        if (msg.type === 'gameEnd') {
+        const gameEndTypes = ['gameEnd', 'identifyPictureEnd', 'guessAnimalSoundEnd', 'whackAMoleEndGame']
+        if (gameEndTypes.includes(msg.type)) {
+          appendSystem('Other user has stopped the game.')
           gameTabHandlersRef.current?.onGameEnd?.()
           return
         }
-        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'identifyPictureEnd', 'whackAMoleStart', 'whackAMoleWhack', 'whackAMoleEndGame']
+        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'whackAMoleStart', 'whackAMoleWhack', 'guessAnimalSoundStart', 'guessAnimalSoundAnswer', 'guessAnimalSoundNextRound']
         if (gameMsgTypes.includes(msg.type)) {
           if (gameMessageHandlerRef.current) {
             gameMessageHandlerRef.current(msg)

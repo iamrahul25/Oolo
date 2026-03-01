@@ -116,6 +116,7 @@ export default function IdentifyPictureInCall({
 
   const currentQuestion = questions[roundIndex]
   const roundDone = currentQuestion && myAnswer !== null
+  const bothAnswered = roundDone && peerAnswer !== null
   const isLastRound = roundIndex === questions.length - 1
 
   const panelClass = embedded
@@ -125,18 +126,16 @@ export default function IdentifyPictureInCall({
   if (phase === 'lobby') {
     return (
       <div className={panelClass}>
-        <div className={`flex items-center justify-between ${embedded ? 'mb-2' : 'mb-3'}`}>
+        <div className={`flex items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-3'}`}>
           <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Identify the Picture</h2>
-          {!embedded && (
-            <button
-              type="button"
-              onClick={handleClose}
-              className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors"
-              title="Close"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={handleClose} className="py-1.5 px-3 rounded-lg bg-amber-500 text-gray-900 hover:bg-amber-400 text-sm font-medium transition-colors" title="Cancel and notify other player">Stop game</button>
+            {!embedded && (
+              <button type="button" onClick={handleClose} className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors" title="Close">
+                <X className="w-5 h-5" />
+              </button>
+            )}
+          </div>
         </div>
         <p className="text-gray-400 text-sm mb-3">
           Guess the animal from the image. Choose 10, 20, 30, or 40 pictures. Correct answer = 1 point.
@@ -176,13 +175,16 @@ export default function IdentifyPictureInCall({
   if (phase === 'matchOver') {
     return (
       <div className={panelClass}>
-        <div className={`flex items-center justify-between ${embedded ? 'mb-2' : 'mb-3'}`}>
+        <div className={`flex items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-3'}`}>
           <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Identify the Picture</h2>
-          {!embedded && (
-            <button type="button" onClick={handleClose} className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20" title="Close">
-              <X className="w-5 h-5" />
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={handleClose} className="py-1.5 px-3 rounded-lg bg-amber-500 text-gray-900 hover:bg-amber-400 text-sm font-medium transition-colors" title="Cancel and notify other player">Stop game</button>
+            {!embedded && (
+              <button type="button" onClick={handleClose} className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20" title="Close">
+                <X className="w-5 h-5" />
+              </button>
+            )}
+          </div>
         </div>
         <div className="flex-1 flex flex-col items-center justify-center rounded-lg bg-white/10 p-4">
           <h3 className="text-white font-bold mb-3">Game over</h3>
@@ -215,13 +217,16 @@ export default function IdentifyPictureInCall({
   // playing
   return (
     <div className={panelClass}>
-      <div className={`flex items-center justify-between ${embedded ? 'mb-2' : 'mb-3'}`}>
+      <div className={`flex items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-3'}`}>
         <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Identify the Picture</h2>
-        {!embedded && (
-          <button type="button" onClick={handleClose} className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20" title="Close">
-            <X className="w-5 h-5" />
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={handleClose} className="py-1.5 px-3 rounded-lg bg-amber-500 text-gray-900 hover:bg-amber-400 text-sm font-medium transition-colors" title="Cancel and notify other player">Stop game</button>
+          {!embedded && (
+            <button type="button" onClick={handleClose} className="p-2 rounded-lg bg-white/10 text-white hover:bg-white/20" title="Close">
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex justify-between items-center rounded-lg bg-white/10 px-2 py-1.5 mb-3">
@@ -283,13 +288,14 @@ export default function IdentifyPictureInCall({
                 >
                   <span>{opt}</span>
                   {showResult && isMyPick && (correct ? <span className="ml-2 text-green-400">✓ Correct</span> : <span className="ml-2 text-red-400">✗ Wrong</span>)}
+                  {showResult && isMyPick && isPeerPick && <span className="ml-2 text-gray-400 text-xs">(Both chose same)</span>}
                   {showResult && isPeerPick && !isMyPick && <span className="ml-2 text-gray-400 text-xs">({peerName} chose this)</span>}
                 </button>
               )
             })}
           </div>
 
-          {roundDone && initiator && (
+          {roundDone && initiator && bothAnswered && (
             <div className="mt-4 text-center">
               <button
                 type="button"
@@ -300,8 +306,11 @@ export default function IdentifyPictureInCall({
               </button>
             </div>
           )}
+          {roundDone && initiator && !bothAnswered && (
+            <p className="mt-4 text-center text-amber-400/90 text-sm">Waiting for other user to mark their option.</p>
+          )}
           {roundDone && !initiator && (
-            <p className="mt-4 text-center text-gray-400 text-sm">Waiting for {peerName} to continue...</p>
+            <p className="mt-4 text-center text-gray-400 text-sm">Waiting for {peerName || 'host'} to continue...</p>
           )}
         </>
       )}
