@@ -10,3 +10,9 @@ node_modules/
 .env.local
 .env.*.local
 server/.env
+
+# Build output
+client/dist/
+
+# PWA: service worker is generated at build time from vite.config.js
+client/public/sw.js
