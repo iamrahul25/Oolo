@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, MessageSquare, MessageSquareX, Phone, SkipForward, Send, Smile, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Maximize, Minimize, Gamepad2 } from 'lucide-react'
+import { Video, VideoOff, Mic, MicOff, MessageSquare, MessageSquareX, Phone, SkipForward, Send, Smile, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Maximize, Minimize, Gamepad2, Bell } from 'lucide-react'
 import GameTabContent from './GameTabContent'
 
 // ChatMessages component with auto-scroll
@@ -120,9 +120,19 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
 
   const [gameInvitePending, setGameInvitePending] = useState(null) // when peer sent game invite (set in CallPage so dc can update it)
   const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
+  const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
   const gameTabHandlersRef = useRef(null) // ref to GameTabContent for invite accept/decline/end/reset
 
   const emojis = ['😊', '😂', '❤️', '👍', '👋', '🎉', '😎', '🔥', '✨', '💯', '😍', '🤔', '😢', '😮', '👏', '🙌']
+
+  // Cooldown timer for "Notify others" (1 min)
+  useEffect(() => {
+    if (notifyCooldownRemaining <= 0) return
+    const id = setInterval(() => {
+      setNotifyCooldownRemaining((s) => (s <= 1 ? 0 : s - 1))
+    }, 1000)
+    return () => clearInterval(id)
+  }, [notifyCooldownRemaining])
 
   // Set viewport height to account for mobile browser UI (search bar, address bar, etc.)
   useEffect(() => {
@@ -1661,6 +1671,31 @@ gameTabHandlersRef.current?.reset?.()
             <Phone className="w-4 h-4 md:w-[18px] md:h-[18px] text-white rotate-[135deg]" />
             <span className="text-white text-xs md:text-base">End Call</span>
           </button>
+
+          {/* Notify others - only when waiting for someone to join (1 min cooldown) */}
+          {!isConnected && (
+            <button
+              onClick={() => {
+                if (notifyCooldownRemaining > 0) return
+                if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+                  wsRef.current.send(JSON.stringify({ type: 'notifyLobbyWaiting' }))
+                  setNotifyCooldownRemaining(60)
+                }
+              }}
+              disabled={notifyCooldownRemaining > 0}
+              className={`px-3 py-2 md:px-[18px] md:py-3 rounded-full transition-all flex items-center gap-1 md:gap-1.5 ${
+                notifyCooldownRemaining > 0
+                  ? 'bg-gray-600 cursor-not-allowed'
+                  : 'bg-amber-600 hover:bg-amber-700'
+              }`}
+              title={notifyCooldownRemaining > 0 ? `Available in ${notifyCooldownRemaining}s` : 'Send push notification to everyone: someone is waiting in the lobby'}
+            >
+              <Bell className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
+              <span className="text-white text-xs md:text-base">
+                {notifyCooldownRemaining > 0 ? `${notifyCooldownRemaining}s` : 'Notify others'}
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>

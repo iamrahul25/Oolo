@@ -291,6 +291,22 @@ wss.on('connection', (ws) => {
       tryPair();
     }
 
+    if (type === 'notifyLobbyWaiting') {
+      const name = usernames.get(id) || 'Someone';
+      log(`🔔 User ${id.substring(0, 8)}... (${name}) requested to notify others: someone is waiting in lobby`, 'info');
+      const payload = JSON.stringify({
+        type: 'lobbyWaitingNotification',
+        userId: id,
+        userName: name,
+        message: `${name} is waiting in the lobby. Join the call to connect with them!`
+      });
+      for (const [clientId, clientWs] of clients.entries()) {
+        if (clientId !== id && clientWs.readyState === WebSocket.OPEN) {
+          clientWs.send(payload);
+        }
+      }
+    }
+
     if (type === 'signal') {
       // forward signaling data to target
       const { to, data } = msg;
