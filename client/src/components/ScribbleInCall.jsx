@@ -280,8 +280,8 @@ export default function ScribbleInCall({
         setLastRoundScore(score)
         setScores((s) => {
           const next = { ...s }
-          if (initiator) next.me += score
-          else next.opponent += score
+          // We're the drawer; the guesser (opponent) got the point
+          next.opponent += score
           return next
         })
         setStatus('roundOver')
@@ -301,8 +301,8 @@ export default function ScribbleInCall({
         setLastRoundScore(score)
         setScores((s) => {
           const next = { ...s }
-          if (initiator) next.opponent += score
-          else next.me += score
+          // We're the guesser who got it right; the point is ours
+          next.me += score
           return next
         })
         setStatus('roundOver')
