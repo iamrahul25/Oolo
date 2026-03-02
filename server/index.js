@@ -3,8 +3,22 @@ require('dotenv').config();
 
 const WebSocket = require('ws');
 const { v4: uuidv4 } = require('uuid');
+const webpush = require('web-push');
 
 const PORT = process.env.PORT || 4001;
+
+// VAPID keys for Web Push (required for PWA push when app is closed)
+let vapidPublicKey = process.env.VAPID_PUBLIC_KEY;
+let vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;
+if (!vapidPublicKey || !vapidPrivateKey) {
+  const keys = webpush.generateVAPIDKeys();
+  vapidPublicKey = keys.publicKey;
+  vapidPrivateKey = keys.privateKey;
+  console.warn('VAPID keys not in .env. Generated temporary keys (add to .env for production):');
+  console.warn('VAPID_PUBLIC_KEY=' + vapidPublicKey);
+  console.warn('VAPID_PRIVATE_KEY=' + vapidPrivateKey);
+}
+webpush.setVapidDetails('mailto:support@anyconnect.app', vapidPublicKey, vapidPrivateKey);
 
 // Get allowed origins from environment variable (comma-separated)
 // Supports both development and production URLs
@@ -64,6 +78,7 @@ const clients = new Map(); // id -> ws
 const usernames = new Map(); // id -> username
 const waitingQueue = []; // ids
 const pairs = new Map(); // id -> peerId
+const pushSubscriptions = new Map(); // id -> push subscription object (for Web Push when PWA is closed)
 
 function broadcastOnlineCount() {
   const count = clients.size;
@@ -193,7 +208,7 @@ wss.on('connection', (ws) => {
   usernames.set(id, 'Guest');
   log(`🟢 NEW CONNECTION: User ${id.substring(0, 8)}... connected`, 'success');
   log(`   Total clients: ${clients.size}`, 'info');
-  ws.send(JSON.stringify({ type: 'id', id }));
+  ws.send(JSON.stringify({ type: 'id', id, vapidPublicKey }));
   broadcastOnlineCount();
 
   ws.on('message', (raw) => {
@@ -206,6 +221,14 @@ wss.on('connection', (ws) => {
       if (username && username.trim()) {
         usernames.set(id, username.trim());
         log(`📝 User ${id.substring(0, 8)}... set username to: ${username.trim()}`, 'info');
+      }
+    }
+
+    if (type === 'pushSubscription') {
+      const { subscription } = msg;
+      if (subscription && subscription.endpoint) {
+        pushSubscriptions.set(id, subscription);
+        log(`📱 Push subscription registered for user ${id.substring(0, 8)}...`, 'info');
       }
     }
 
@@ -293,17 +316,31 @@ wss.on('connection', (ws) => {
 
     if (type === 'notifyLobbyWaiting') {
       const name = usernames.get(id) || 'Someone';
+      const message = `${name} is waiting in the lobby. Join the call to connect.`;
       log(`🔔 User ${id.substring(0, 8)}... (${name}) requested to notify others: someone is waiting in lobby`, 'info');
-      const payload = JSON.stringify({
+      const wsPayload = JSON.stringify({
         type: 'lobbyWaitingNotification',
         userId: id,
         userName: name,
-        message: `${name} is waiting in the lobby. Join the call to connect with them!`
+        message
       });
       for (const [clientId, clientWs] of clients.entries()) {
         if (clientId !== id && clientWs.readyState === WebSocket.OPEN) {
-          clientWs.send(payload);
+          clientWs.send(wsPayload);
         }
+      }
+      // Web Push to all registered subscriptions (delivers even when PWA is closed)
+      const pushPayload = JSON.stringify({ title: 'AnyConnect', body: message });
+      for (const [clientId, subscription] of pushSubscriptions.entries()) {
+        if (clientId === id) continue;
+        webpush.sendNotification(subscription, pushPayload).catch((err) => {
+          if (err.statusCode === 410 || err.statusCode === 404) {
+            pushSubscriptions.delete(clientId);
+            log(`📱 Removed expired push subscription for ${clientId.substring(0, 8)}...`, 'info');
+          } else {
+            log(`📱 Push failed for ${clientId.substring(0, 8)}...: ${err.message}`, 'warning');
+          }
+        });
       }
     }
 
@@ -362,6 +399,7 @@ wss.on('connection', (ws) => {
     log(`🔴 DISCONNECT: ${username} (${id.substring(0, 8)}...) disconnected`, 'error');
     clients.delete(id);
     usernames.delete(id);
+    pushSubscriptions.delete(id);
     log(`   Total clients: ${clients.size}`, 'info');
     const idx = waitingQueue.indexOf(id);
     if (idx !== -1) {
