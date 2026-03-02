@@ -25,6 +25,7 @@ export default function App() {
   const [isInCall, setIsInCall] = useState(false)
   const [userId, setUserId] = useState(null)
   const [userName, setUserName] = useState(getRandomName())
+  const [lobbyNotification, setLobbyNotification] = useState(null) // { userName, message } when someone notifies they're waiting
 
   useEffect(() => {
     // Connect to signaling server on mount
@@ -52,6 +53,20 @@ export default function App() {
       }
       if (msg.type === 'queueCount') {
         setQueueCount(msg.count)
+      }
+      if (msg.type === 'lobbyWaitingNotification') {
+        const { userName: fromName, message } = msg
+        setLobbyNotification({ userName: fromName, message })
+        if (typeof Notification !== 'undefined') {
+          if (Notification.permission === 'granted') {
+            new Notification('Someone is waiting!', { body: message })
+          } else if (Notification.permission === 'default') {
+            Notification.requestPermission().then((p) => {
+              if (p === 'granted') new Notification('Someone is waiting!', { body: message })
+            })
+          }
+        }
+        setTimeout(() => setLobbyNotification(null), 5000)
       }
     }
 
@@ -93,6 +108,12 @@ export default function App() {
   if (isInCall) {
     return (
       <div className="app">
+        {lobbyNotification && (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-3 bg-amber-600 text-white rounded-lg shadow-lg flex items-center gap-2 max-w-[90vw]">
+            <span className="font-medium">{lobbyNotification.userName}</span>
+            <span className="opacity-90">{lobbyNotification.message}</span>
+          </div>
+        )}
         <CallPage
           ws={ws}
           userId={userId}
@@ -106,6 +127,12 @@ export default function App() {
 
   return (
     <div className="app">
+      {lobbyNotification && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-3 bg-amber-600 text-white rounded-lg shadow-lg flex items-center gap-2 max-w-[90vw]">
+          <span className="font-medium">{lobbyNotification.userName}</span>
+          <span className="opacity-90">{lobbyNotification.message}</span>
+        </div>
+      )}
       <HomePage
         onlineCount={onlineCount}
         queueCount={queueCount}
