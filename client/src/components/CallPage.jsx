@@ -1345,7 +1345,8 @@ gameTabHandlersRef.current?.reset?.()
               </button>
             )}
 
-            {/* Your Video (Picture-in-Picture) */}
+            {/* Your Video (Picture-in-Picture) - only visible when connected */}
+            {isConnected && (
             <div 
               ref={localVideoContainerRef}
               className={`absolute bg-gray-700 rounded-lg overflow-hidden border-[1.5px] border-gray-600 shadow-lg cursor-move ${isDragging ? 'opacity-90' : ''} ${isResizingLocal ? 'opacity-90' : ''}`}
@@ -1439,6 +1440,7 @@ gameTabHandlersRef.current?.reset?.()
                 <div className="absolute bottom-0 right-0 w-4 h-4 md:w-3 md:h-3 border-r-2 border-b-2 border-blue-400 rounded-br-lg"></div>
               </div>
             </div>
+            )}
 
             {/* Connection Status */}
             {isConnected && (
@@ -1767,8 +1769,9 @@ function ChatInput({ onSend, disabled, showEmojiPicker, setShowEmojiPicker, emoj
       <div className="pt-2 px-2 pb-[6px] md:pt-3 md:px-3 md:pb-[10px] bg-gray-900 border-t border-gray-700 flex-shrink-0">
         <div className="flex items-center gap-1 md:gap-1.5">
           <button
-            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-            className="p-1.5 md:p-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors flex-shrink-0 flex items-center justify-center h-[32px] md:h-[36px]"
+            onClick={() => !disabled && setShowEmojiPicker(!showEmojiPicker)}
+            disabled={disabled}
+            className="p-1.5 md:p-2 bg-gray-700 hover:bg-gray-600 disabled:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors flex-shrink-0 flex items-center justify-center h-[32px] md:h-[36px]"
             type="button"
           >
             <Smile className="w-3.5 h-3.5 md:w-4 md:h-4 text-gray-300" />
