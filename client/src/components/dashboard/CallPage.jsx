@@ -50,6 +50,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
   const isMatchedRef = useRef(false)
   const pendingSignalsRef = useRef([]) // Queue for signals that arrive before peer connection is ready
   const gameMessageHandlerRef = useRef(null)
+  const mobileChatTouchStartY = useRef(null)
 
   const [gameInvitePending, setGameInvitePending] = useState(null) // when peer sent game invite (set in CallPage so dc can update it)
   const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
@@ -215,8 +216,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
         peerUsernameRef.current = peerName
         setInitiator(!!msg.initiator)
         setIsConnecting(false)
-        // Show candidate found message with user name and id
-        appendSystem(`👋 ${peerName} (${msg.peerId.substring(0, 8)}...) - Candidate found`)
         startCall(msg.initiator, msg.peerId)
       }
       
@@ -225,11 +224,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
       }
       
       if (msg.type === 'partner_left') {
-        const peerName = peerUsername || 'Partner'
-        const peerIdForMessage = peerId ? `${peerId.substring(0, 8)}...` : 'unknown'
-        appendSystem(`${peerName} (${peerIdForMessage}) got disconnected.`)
-        appendSystem('Clean-up and find new user present in waiting queue...')
-        
         // Reset state immediately to show "Connecting to someone..."
         isMatchedRef.current = false
         setMatched(false)
@@ -349,7 +343,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
         if (remoteVideoRef.current) {
           remoteVideoRef.current.srcObject = e.streams[0]
         }
-        appendSystem('Video track received')
       }
 
       // Handle ICE candidates
@@ -363,35 +356,22 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
             data: { type: 'candidate', candidate: e.candidate } 
           })
           if (candidateCount === 1) {
-            appendSystem('ICE candidate gathering started...')
+            // first candidate; no user-facing log
           }
         } else {
           // No more candidates
-          appendSystem(`ICE candidate gathering completed (${candidateCount} candidates found)`)
+          // gathered all candidates; no user-facing log
         }
       }
 
       pc.oniceconnectionstatechange = () => {
-        const state = pc.iceConnectionState
-        appendSystem(`WebRTC ICE connection state: ${state}`)
-        
-        if (state === 'connected' || state === 'completed') {
-          appendSystem('WebRTC connection established successfully')
-        } else if (state === 'disconnected') {
-          appendSystem('WebRTC connection disconnected')
-        } else if (state === 'failed') {
-          appendSystem('WebRTC connection failed')
-        } else if (state === 'checking') {
-          appendSystem('WebRTC ICE connection checking...')
-        } else if (state === 'new') {
-          appendSystem('WebRTC ICE connection initialized')
-        }
+        // Keep this hook for potential future UX, but avoid spamming chat with ICE logs
       }
       
-      // Track connection state changes
+      // Track connection state changes (internal only; no chat logs)
       pc.onconnectionstatechange = () => {
         const state = pc.connectionState
-        appendSystem(`WebRTC connection state: ${state}`)
+        console.log('WebRTC connection state:', state)
       }
 
       // Setup data channel for chat - IMPORTANT: Set up handler BEFORE creating/processing offer
@@ -408,7 +388,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
           to: remotePeerId, 
           data: { type: 'offer', sdp: offer } 
         })
-        appendSystem('Offer created and sent')
       } else {
         // Non-initiator sets up handler to receive data channel
         // This MUST be set up before processing the offer
@@ -417,7 +396,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
           dataChannelRef.current = e.channel
           setupDataChannel(e.channel)
         }
-        appendSystem('Waiting for offer from peer...')
       }
       
       // Process any pending signals that arrived before peer connection was created
@@ -573,7 +551,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
             }
           }
           
-          appendSystem('Received offer from peer')
           await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
           // Apply any pending candidates after setting remote description
           await applyPendingCandidates()
@@ -584,7 +561,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
             to: from, 
             data: { type: 'answer', sdp: answer } 
           })
-          appendSystem('Answer created and sent')
         } else {
           console.warn('Ignoring offer - signaling state:', pc.signalingState, 'remoteDescription:', !!pc.remoteDescription)
         }
@@ -592,7 +568,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
         // Only set answer if we're in the correct state (have-local-offer)
         // and haven't already set a remote description
         if (pc.signalingState === 'have-local-offer' && !pc.remoteDescription) {
-          appendSystem('Received answer from peer')
           await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
           // Apply any pending candidates after setting remote description
           await applyPendingCandidates()
@@ -706,13 +681,10 @@ gameTabHandlersRef.current?.reset?.()
     // Don't reset messages - keep chat history persistent
     // setMessages([]) - REMOVED to persist chat
     
-    // Show disconnect message with user details (only if we had a peer)
+    // Optionally log disconnect to console, but avoid noisy chat messages
     if (previousPeerId) {
-      appendSystem(`${previousPeerName} (${previousPeerId.substring(0, 8)}...) got disconnected.`)
+      console.log('Peer disconnected:', previousPeerName, previousPeerId)
     }
-    
-    // Show message about finding new user
-    appendSystem('Clean-up completed. Finding new user present in waiting queue...')
     
     // Send next request to server
     sendWs({ type: 'next' })
@@ -738,7 +710,6 @@ gameTabHandlersRef.current?.reset?.()
       }
     } else {
       console.warn('Data channel not ready. State:', dataChannelRef.current?.readyState)
-      appendSystem('Chat not connected yet')
     }
   }
 
@@ -1400,10 +1371,10 @@ gameTabHandlersRef.current?.reset?.()
           </div>
 
           {/* ── Right column: self-view + tags + chat (desktop) ── */}
-          <div className="flex flex-1 md:flex-none w-full md:w-72 lg:w-80 flex-col gap-3 min-h-0 md:flex-shrink-0 md:ml-0">
+          <div className="flex flex-1 md:flex-none w-full md:w-72 lg:w-80 flex-col gap-3 min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden">
             {/* Self-view card (equal height on mobile, fixed on desktop) */}
             <div
-              className={`flex-1 min-h-0 md:h-44 md:flex-shrink-0 rounded-2xl overflow-hidden relative ${
+              className={`flex-1 min-h-0 md:h-36 md:flex-shrink-0 rounded-2xl overflow-hidden relative ${
                 isLight ? 'bg-gray-200' : 'bg-[#050816]'
               }`}
             >
@@ -1458,8 +1429,8 @@ gameTabHandlersRef.current?.reset?.()
               </button>
             </div>
 
-            {/* Chat + Game panel (desktop only) */}
-            <div className="hidden md:block min-h-0">
+            {/* Chat + Game panel (desktop only): flex-1 so it takes remaining space and input stays visible */}
+            <div className="hidden md:flex flex-col flex-1 min-h-0 overflow-hidden">
               <ChatPanel
                 messages={messages}
                 onSend={sendChat}
@@ -1530,7 +1501,7 @@ gameTabHandlersRef.current?.reset?.()
             </button>
           </div>
 
-          {/* ── Mobile: bottom chat sheet ── */}
+          {/* ── Mobile: bottom chat sheet (swipe down to close) ── */}
           <div
             className={`md:hidden absolute bottom-0 left-0 right-0 z-30 transition-transform ${
               showChat ? 'translate-y-0' : 'translate-y-full'
@@ -1542,10 +1513,20 @@ gameTabHandlersRef.current?.reset?.()
                 isLight ? 'bg-white border-t border-gray-200' : 'bg-[#050816] border-t border-slate-800'
               }`}
             >
-              {/* Drag handle */}
+              {/* Drag handle: tap or swipe down to close */}
               <div
-                className="flex justify-center pt-2 pb-1 flex-shrink-0 cursor-pointer"
+                className="flex justify-center pt-2 pb-3 flex-shrink-0 cursor-pointer select-none"
                 onClick={() => setShowChat(false)}
+                onTouchStart={(e) => {
+                  mobileChatTouchStartY.current = e.touches[0].clientY
+                }}
+                onTouchEnd={(e) => {
+                  const startY = mobileChatTouchStartY.current
+                  if (startY == null) return
+                  const endY = e.changedTouches[0].clientY
+                  if (endY - startY > 40) setShowChat(false)
+                  mobileChatTouchStartY.current = null
+                }}
               >
                 <div className={`w-10 h-1 rounded-full ${isLight ? 'bg-gray-300' : 'bg-gray-600'}`} />
               </div>

@@ -174,9 +174,8 @@ function GameTabContentInner(
 
   if (noGameActive) {
     return (
-      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <div className="p-3 flex flex-col gap-3">
-          {gameInvitePending ? (
+      <div className="p-3 flex flex-col gap-3">
+        {gameInvitePending ? (
             <>
               <p className="text-gray-300 text-sm">
                 {peerUsername || 'Partner'} wants to play{' '}
@@ -383,7 +382,6 @@ function GameTabContentInner(
               </button>
             </>
           )}
-        </div>
       </div>
     )
   }

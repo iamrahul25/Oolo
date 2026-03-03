@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react'
-import { Send, Smile, Settings, Gamepad2, MessageSquare, Image } from 'lucide-react'
+import { Send, Smile, Settings, Gamepad2, MessageSquare } from 'lucide-react'
 import GameTabContent from '../GameTabContent'
 
 /* ── Avatar circle ── */
@@ -253,7 +253,7 @@ export default function ChatPanel({
               isLight ? 'border-gray-100' : 'border-slate-800'
             }`}
           >
-            {/* Message input row */}
+            {/* Message input row with inline emoji + send */}
             <div
               className={`flex items-center gap-2 rounded-xl px-3 py-2 ${
                 isLight ? 'bg-gray-100' : 'bg-slate-800'
@@ -274,6 +274,19 @@ export default function ChatPanel({
                 }`}
               />
               <button
+                onClick={() => !disabled && setShowEmojiPicker(!showEmojiPicker)}
+                disabled={disabled}
+                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
+                  isLight
+                    ? 'text-gray-400 hover:text-gray-600 bg-transparent'
+                    : 'text-gray-300 hover:text-white bg-transparent'
+                }`}
+                type="button"
+                title="Emoji"
+              >
+                <Smile className="w-4 h-4" />
+              </button>
+              <button
                 onClick={submit}
                 disabled={disabled || !value.trim()}
                 className="w-8 h-8 bg-[#1337ec] hover:bg-[#0f2bb5] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl flex items-center justify-center text-white transition-colors flex-shrink-0"
@@ -281,38 +294,6 @@ export default function ChatPanel({
               >
                 <Send className="w-3.5 h-3.5" />
               </button>
-            </div>
-
-            {/* Footer row: emoji, image, translate */}
-            <div className="flex items-center justify-between mt-2 px-0.5">
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => !disabled && setShowEmojiPicker(!showEmojiPicker)}
-                  disabled={disabled}
-                  className={`transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                    isLight
-                      ? 'text-gray-400 hover:text-gray-600'
-                      : 'text-gray-500 hover:text-gray-300'
-                  }`}
-                  type="button"
-                  title="Emoji"
-                >
-                  <Smile className="w-4 h-4" />
-                </button>
-                <button
-                  disabled
-                  className={`transition-colors opacity-40 cursor-not-allowed ${
-                    isLight ? 'text-gray-400' : 'text-gray-500'
-                  }`}
-                  type="button"
-                  title="Image (coming soon)"
-                >
-                  <Image className="w-4 h-4" />
-                </button>
-              </div>
-              <span className={`text-xs ${isLight ? 'text-gray-400' : 'text-gray-500'}`}>
-                Translate
-              </span>
             </div>
           </div>
         </>
@@ -328,7 +309,7 @@ export default function ChatPanel({
       )}
 
       {sidePanelTab === 'game' && matched && (
-        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div className="flex-1 flex flex-col min-h-0 overflow-y-auto" style={{ overscrollBehavior: 'contain' }}>
           <GameTabContent
             ref={gameTabHandlersRef}
             peerUsername={peerUsername}
