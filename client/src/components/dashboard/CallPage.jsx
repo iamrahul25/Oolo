@@ -1,98 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, MessageSquare, MessageSquareX, Phone, SkipForward, Send, Smile, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Maximize, Minimize, Gamepad2, Bell } from 'lucide-react'
-import GameTabContent from './GameTabContent'
-
-// ChatMessages component with auto-scroll
-function ChatMessages({ messages }) {
-  const messagesContainerRef = useRef(null)
-  const messagesEndRef = useRef(null)
-
-  useEffect(() => {
-    // Scroll only the messages container, not the entire page
-    // This prevents white space issues on mobile when keyboard is open
-    if (messagesContainerRef.current) {
-      const container = messagesContainerRef.current
-      // Use scrollTo on the container itself to ensure only the container scrolls
-      // This prevents the parent/page from scrolling, especially on mobile with keyboard
-      container.scrollTo({
-        top: container.scrollHeight,
-        behavior: 'smooth'
-      })
-    }
-  }, [messages])
-
-  const formatTime = (timestamp) => {
-    if (!timestamp) return ''
-    const date = new Date(timestamp)
-    return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
-  }
-
-  return (
-    <div 
-      ref={messagesContainerRef}
-      className="flex-1 overflow-y-auto p-2 md:p-3 space-y-1.5 md:space-y-2"
-      style={{ 
-        // Prevent scroll chaining to parent containers on mobile
-        overscrollBehavior: 'contain',
-        WebkitOverflowScrolling: 'touch'
-      }}
-    >
-      {messages.map((m, i) => {
-        if (m.from === 'system') {
-          return (
-            <div key={i} className="flex justify-center">
-              <div className="bg-gray-700 text-gray-300 text-[8px] md:text-[9px] px-2 py-0.5 rounded-full italic">
-                {m.text}
-              </div>
-            </div>
-          )
-        }
-        const isMe = m.from === 'you'
-        return (
-          <div key={i} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
-            <div
-              className={`max-w-[75%] md:max-w-[70%] rounded-lg p-1.5 md:p-2 ${
-                isMe
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-700 text-gray-100'
-              }`}
-            >
-              <p className="break-words text-[12px] md:text-[13px]">{m.text}</p>
-              <p className={`text-[8px] md:text-[9px] mt-0.5 ${
-                isMe ? 'text-blue-200' : 'text-gray-400'
-              }`}>
-                {formatTime(m.timestamp)}
-              </p>
-            </div>
-          </div>
-        )
-      })}
-      <div ref={messagesEndRef} />
-    </div>
-  )
-}
+import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, MoreVertical, PhoneOff } from 'lucide-react'
+import DashboardNav from './DashboardNav'
+import ChatPanel from './ChatPanel'
+import SettingsModal from '../settings/SettingsModal'
+import ReportModal from './ReportModal'
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' }
 ]
 
-export default function CallPage({ ws, userId, userName, queueCount, onEndCall }) {
+export default function CallPage({ ws, userId: _userId, userName, queueCount: _queueCount, onlineCount, onEndCall, onLogout }) {
   const [matched, setMatched] = useState(false)
   const [peerId, setPeerId] = useState(null)
   const [peerUsername, setPeerUsername] = useState(null)
-  const [initiator, setInitiator] = useState(false)
+  const [_initiator, setInitiator] = useState(false)
   const [messages, setMessages] = useState([])
   const [isConnecting, setIsConnecting] = useState(true)
   const [videoEnabled, setVideoEnabled] = useState(true)
   const [audioEnabled, setAudioEnabled] = useState(true)
   const [peerAudioMuted, setPeerAudioMuted] = useState(false)
   const [peerVideoEnabled, setPeerVideoEnabled] = useState(true)
-  const [showChat, setShowChat] = useState(true)
+  const [showChat, setShowChat] = useState(false)
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [videoSize, setVideoSize] = useState({ width: null, height: null }) // null means use flex-1
   const [isResizing, setIsResizing] = useState(false)
-  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [_isFullscreen, setIsFullscreen] = useState(false)
   const [viewportHeight, setViewportHeight] = useState('100vh')
   const [localVideoPosition, setLocalVideoPosition] = useState({ x: null, y: null }) // null means use default (bottom-right)
   const [localVideoSize, setLocalVideoSize] = useState({ width: null, height: null }) // null means use default size
@@ -122,6 +55,10 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
   const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
   const gameTabHandlersRef = useRef(null) // ref to GameTabContent for invite accept/decline/end/reset
+  const [theme, setTheme] = useState('light') // 'light' | 'dark'
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [initialSettingsTab, setInitialSettingsTab] = useState('account')
+  const [isReportOpen, setIsReportOpen] = useState(false)
 
   const emojis = ['😊', '😂', '❤️', '👍', '👋', '🎉', '😎', '🔥', '✨', '💯', '😍', '🤔', '😢', '😮', '👏', '🙌']
 
@@ -356,7 +293,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
     if (pcRef.current) {
       try {
         pcRef.current.close()
-      } catch (e) {}
+      } catch (_e) { /* ignore */ }
       pcRef.current = null
     }
 
@@ -406,7 +343,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           if (e.receiver && 'jitterBufferTarget' in e.receiver) {
             e.receiver.jitterBufferTarget = 150 // ms; lower = less delay
           }
-        } catch (err) {
+        } catch (_err) {
           // Some browsers may not support jitterBufferTarget
         }
         if (remoteVideoRef.current) {
@@ -685,7 +622,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
     if (dataChannelRef.current) {
       try {
         dataChannelRef.current.close()
-      } catch (e) {}
+      } catch (_e) { /* ignore */ }
       dataChannelRef.current = null
     }
     
@@ -698,7 +635,7 @@ export default function CallPage({ ws, userId, userName, queueCount, onEndCall }
           }
         })
         pcRef.current.close()
-      } catch (e) {}
+      } catch (_e) { /* ignore */ }
       pcRef.current = null
     }
     
@@ -875,10 +812,16 @@ gameTabHandlersRef.current?.reset?.()
     onEndCall()
   }
 
+  function handleLogoutFromCall() {
+    sendWs({ type: 'leave' })
+    cleanupPeer()
+    if (onLogout) onLogout()
+  }
+
   const isConnected = matched && !isConnecting
 
   // Handle resize logic
-  const handleResizeStart = (e) => {
+  const _handleResizeStart = (e) => {
     setIsResizing(true)
     e.preventDefault()
   }
@@ -912,7 +855,7 @@ gameTabHandlersRef.current?.reset?.()
   }
 
   // Fullscreen toggle function with cross-browser and mobile support
-  const toggleFullscreen = async () => {
+  const _toggleFullscreen = async () => {
     const element = document.documentElement // Use documentElement for F11-like behavior
     
     try {
@@ -1047,7 +990,7 @@ gameTabHandlersRef.current?.reset?.()
   }, [videoSize, showChat, localVideoSize, isDragging, isResizingLocal, localVideoPosition])
 
   // Handle drag logic for local video
-  const handleDragStart = (e) => {
+  const _handleDragStart = (e) => {
     // Don't start drag if clicking on resize handle
     if (e.target.closest('.resize-handle')) {
       return
@@ -1114,7 +1057,7 @@ gameTabHandlersRef.current?.reset?.()
   }
 
   // Handle resize logic for local video
-  const handleLocalResizeStart = (e, corner) => {
+  const _handleLocalResizeStart = (e, corner) => {
     if (!localVideoContainerRef.current || !remoteVideoContainerRef.current) return
     
     setIsResizingLocal(true)
@@ -1259,547 +1202,389 @@ gameTabHandlersRef.current?.reset?.()
     }
   }, [isResizingLocal, resizeStart])
 
+
+  const isLight = theme === 'light'
+
   return (
-    <div 
+    <>
+      <ReportModal
+        isOpen={isReportOpen}
+        onClose={() => setIsReportOpen(false)}
+        theme={theme}
+      />
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        theme={theme}
+        onThemeChange={(newTheme) => setTheme(newTheme === 'light' ? 'light' : 'dark')}
+        userName={userName}
+        initialTab={initialSettingsTab}
+      />
+      <div
       ref={mainContainerRef}
-      className="w-full bg-gray-900 flex flex-col overflow-hidden"
-      style={{ 
-        height: viewportHeight, 
+      className={`${isLight ? 'bg-[#f0f0f5]' : 'bg-gradient-to-br from-[#050816] via-[#020617] to-black'} p-2 md:p-4`}
+      style={{
+        height: viewportHeight,
         maxHeight: viewportHeight,
-        minHeight: 0,
-        width: '100%',
         position: 'fixed',
         top: 0,
         left: 0,
         right: 0,
         bottom: 0,
-        overflow: 'hidden'
+        overflow: 'hidden',
+        minHeight: 0,
       }}
     >
-      {/* Main Content Area */}
-      <div ref={containerRef} className="flex-1 flex flex-col md:flex-row overflow-hidden relative">
-        {/* Video Section */}
-        <div 
-          className={`relative bg-black min-h-0 ${
-            !showChat || (videoSize.width === null && videoSize.height === null) ? 'flex-1' : ''
-          }`}
-          style={{
-            ...(showChat && videoSize.width !== null && {
-              width: `${videoSize.width}%`,
-            }),
-            ...(showChat && videoSize.height !== null && {
-              height: `${videoSize.height}%`,
-            }),
+      {/* ── Main white card ── */}
+      <div
+        className={`h-full flex flex-col rounded-2xl md:rounded-3xl overflow-hidden ${
+          isLight ? 'bg-white shadow-md' : 'bg-[#020617] shadow-2xl border border-slate-800'
+        }`}
+      >
+        {/* ── Navigation bar ── */}
+        <DashboardNav
+          onlineCount={onlineCount}
+          theme={theme}
+          onThemeChange={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+          onEndCall={handleEndCall}
+          userName={userName}
+          onOpenSettings={(tab) => {
+            setInitialSettingsTab(tab || 'account')
+            setIsSettingsOpen(true)
           }}
+          onLogout={handleLogoutFromCall}
+          notifyCooldownRemaining={notifyCooldownRemaining}
+          onNotify={() => {
+            if (notifyCooldownRemaining > 0) return
+            if (wsRef.current?.readyState === WebSocket.OPEN) {
+              wsRef.current.send(JSON.stringify({ type: 'notifyLobbyWaiting' }))
+              setNotifyCooldownRemaining(60)
+            }
+          }}
+        />
+
+        {/* ── Body: video + self-view/chat (stacked on mobile, side-by-side on desktop) ── */}
+        <div
+          ref={containerRef}
+          className="flex-1 flex flex-col md:flex-row gap-3 p-3 md:p-4 min-h-0 overflow-hidden"
         >
-            {/* Other Person's Video (Main) */}
-          <div ref={remoteVideoContainerRef} className="w-full h-full relative">
-            <div className="w-full h-full bg-gray-800 flex items-center justify-center">
+          {/* ── Left: main remote video card ── */}
+          <div className="flex-1 relative min-h-0">
+            <div
+              ref={remoteVideoContainerRef}
+              className={`w-full h-full rounded-2xl md:rounded-3xl overflow-hidden relative ${
+                isLight ? 'bg-gray-200' : 'bg-[#050816]'
+              }`}
+            >
+              {/* Remote video / connecting state */}
               {isConnected ? (
                 <>
-                  <video 
-                    ref={remoteVideoRef} 
-                    autoPlay 
-                    playsInline 
+                  <video
+                    ref={remoteVideoRef}
+                    autoPlay
+                    playsInline
                     className="w-full h-full object-cover"
                   />
-                  {!remoteVideoRef.current?.srcObject && (
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <div className="text-center">
-                        <div className="w-9 h-9 border-[3px] border-gray-600 border-t-blue-600 rounded-full animate-spin mx-auto mb-3"></div>
-                        <p className="text-gray-400">Waiting for partner...</p>
-                      </div>
-                    </div>
-                  )}
                   {!peerVideoEnabled && (
-                    <div className="absolute inset-0 bg-gray-800 flex items-center justify-center">
+                    <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
                       <div className="text-center">
-                        <VideoOff className="w-12 h-12 md:w-16 md:h-16 text-gray-500 mx-auto mb-2 md:mb-3" />
-                        <p className="text-gray-400 text-sm md:text-base">Video Off</p>
+                        <VideoOff className="w-14 h-14 text-gray-400 mx-auto mb-3" />
+                        <p className="text-gray-400 text-sm">Video Off</p>
                       </div>
                     </div>
                   )}
                 </>
               ) : (
-                <div className="text-center">
-                  <div className="w-9 h-9 border-[3px] border-gray-600 border-t-blue-600 rounded-full animate-spin mx-auto mb-3"></div>
-                  <p className="text-gray-400 text-lg mb-1.5">Connecting to someone...</p>
-                  <p className="text-gray-500">Please wait...</p>
+                <div className="w-full h-full flex items-center justify-center">
+                  <div className="text-center">
+                    <div
+                      className={`w-12 h-12 border-4 rounded-full animate-spin mx-auto mb-5 ${
+                        isLight
+                          ? 'border-gray-200 border-t-[#1337ec]'
+                          : 'border-gray-700 border-t-blue-400'
+                      }`}
+                    />
+                    <p
+                      className={`text-xl font-semibold mb-2 ${
+                        isLight ? 'text-gray-700' : 'text-gray-200'
+                      }`}
+                    >
+                      Connecting to someone…
+                    </p>
+                    <p className={`text-sm ${isLight ? 'text-gray-400' : 'text-gray-500'}`}>
+                      Please wait
+                    </p>
+                  </div>
                 </div>
               )}
-            </div>
 
-            {/* Fullscreen Button */}
-            {isConnected && (
-              <button
-                onClick={toggleFullscreen}
-                className="absolute top-2 right-2 md:top-3 md:right-3 bg-black bg-opacity-70 hover:bg-opacity-90 text-white p-2 rounded-lg transition-all z-20 flex items-center justify-center"
-                title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              >
-                {isFullscreen ? (
-                  <Minimize className="w-4 h-4 md:w-5 md:h-5" />
-                ) : (
-                  <Maximize className="w-4 h-4 md:w-5 md:h-5" />
-                )}
+              {/* ── Peer badge top-left ── */}
+              {peerUsername && (
+                <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 bg-white/90 backdrop-blur-sm rounded-full px-3 py-1.5 shadow-sm">
+                  <span className="text-sm">🌐</span>
+                  <span className="text-sm font-medium text-gray-800">{peerUsername}</span>
+                </div>
+              )}
+
+              {/* ── More options top-right ── */}
+              <button className="absolute top-3 right-3 z-10 w-9 h-9 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-sm hover:bg-white transition-colors cursor-pointer">
+                <MoreVertical className="w-4 h-4 text-gray-700" />
               </button>
-            )}
 
-            {/* Your Video (Picture-in-Picture) - only visible when connected */}
-            {isConnected && (
-            <div 
-              ref={localVideoContainerRef}
-              className={`absolute bg-gray-700 rounded-lg overflow-hidden border-[1.5px] border-gray-600 shadow-lg cursor-move ${isDragging ? 'opacity-90' : ''} ${isResizingLocal ? 'opacity-90' : ''}`}
-              style={{
-                ...(localVideoPosition.x !== null && localVideoPosition.y !== null ? {
-                  left: `${localVideoPosition.x}px`,
-                  top: `${localVideoPosition.y}px`,
-                  bottom: 'auto',
-                  right: 'auto',
-                } : {
-                  bottom: '0.5rem',
-                  right: '0.5rem',
-                  left: 'auto',
-                  top: 'auto',
-                }),
-                ...(localVideoSize.width !== null && localVideoSize.height !== null ? {
-                  width: `${localVideoSize.width}px`,
-                  height: `${localVideoSize.height}px`,
-                } : {
-                  width: '8rem', // w-32
-                  height: '6rem', // h-24
-                }),
-                ...(window.innerWidth >= 768 && localVideoSize.width === null && localVideoSize.height === null ? {
-                  width: '12rem', // md:w-48
-                  height: '9rem', // md:h-36
-                } : {}),
-                touchAction: 'none',
-              }}
-              onMouseDown={handleDragStart}
-              onTouchStart={handleDragStart}
-            >
-              <div className="w-full h-full flex items-center justify-center relative">
-                <video 
-                  ref={localVideoRef} 
-                  autoPlay 
-                  muted 
-                  playsInline 
-                  className="w-full h-full object-cover pointer-events-none"
-                />
-                {!videoEnabled && (
-                  <div className="absolute inset-0 bg-gray-800 flex items-center justify-center">
-                    <div className="text-center">
-                      <VideoOff className="w-6 h-6 md:w-9 md:h-9 text-gray-500 mx-auto mb-1 md:mb-1.5" />
-                      <p className="text-gray-400 text-[10px] md:text-xs">Video Off</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="absolute bottom-1 left-1 md:bottom-1.5 md:left-1.5 bg-black bg-opacity-70 text-white px-1 md:px-1.5 py-0.5 rounded text-[8px] md:text-[9px] pointer-events-none z-10">
-                {userName || 'You'}
-              </div>
-              
-              {/* Resize Handles */}
-              {/* Top-left corner */}
-              <div
-                className="resize-handle absolute top-0 left-0 w-5 h-5 md:w-4 md:h-4 cursor-nwse-resize z-20 hover:bg-blue-400 hover:bg-opacity-20 transition-colors"
-                style={{ touchAction: 'none' }}
-                onMouseDown={(e) => handleLocalResizeStart(e, 'nw')}
-                onTouchStart={(e) => handleLocalResizeStart(e, 'nw')}
-              >
-                <div className="absolute top-0 left-0 w-4 h-4 md:w-3 md:h-3 border-l-2 border-t-2 border-blue-400 rounded-tl-lg"></div>
-              </div>
-              
-              {/* Top-right corner */}
-              <div
-                className="resize-handle absolute top-0 right-0 w-5 h-5 md:w-4 md:h-4 cursor-nesw-resize z-20 hover:bg-blue-400 hover:bg-opacity-20 transition-colors"
-                style={{ touchAction: 'none' }}
-                onMouseDown={(e) => handleLocalResizeStart(e, 'ne')}
-                onTouchStart={(e) => handleLocalResizeStart(e, 'ne')}
-              >
-                <div className="absolute top-0 right-0 w-4 h-4 md:w-3 md:h-3 border-r-2 border-t-2 border-blue-400 rounded-tr-lg"></div>
-              </div>
-              
-              {/* Bottom-left corner */}
-              <div
-                className="resize-handle absolute bottom-0 left-0 w-5 h-5 md:w-4 md:h-4 cursor-nesw-resize z-20 hover:bg-blue-400 hover:bg-opacity-20 transition-colors"
-                style={{ touchAction: 'none' }}
-                onMouseDown={(e) => handleLocalResizeStart(e, 'sw')}
-                onTouchStart={(e) => handleLocalResizeStart(e, 'sw')}
-              >
-                <div className="absolute bottom-0 left-0 w-4 h-4 md:w-3 md:h-3 border-l-2 border-b-2 border-blue-400 rounded-bl-lg"></div>
-              </div>
-              
-              {/* Bottom-right corner */}
-              <div
-                className="resize-handle absolute bottom-0 right-0 w-5 h-5 md:w-4 md:h-4 cursor-nwse-resize z-20 hover:bg-blue-400 hover:bg-opacity-20 transition-colors"
-                style={{ touchAction: 'none' }}
-                onMouseDown={(e) => handleLocalResizeStart(e, 'se')}
-                onTouchStart={(e) => handleLocalResizeStart(e, 'se')}
-              >
-                <div className="absolute bottom-0 right-0 w-4 h-4 md:w-3 md:h-3 border-r-2 border-b-2 border-blue-400 rounded-br-lg"></div>
-              </div>
-            </div>
-            )}
+              {/* ── Peer muted indicator ── */}
+              {peerAudioMuted && isConnected && (
+                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-red-500/90 backdrop-blur-sm rounded-full px-3 py-1.5">
+                  <MicOff className="w-3.5 h-3.5 text-white" />
+                  <span className="text-xs text-white font-medium">Muted</span>
+                </div>
+              )}
 
-            {/* Connection Status */}
-            {isConnected && (
-              <div className="absolute top-2 left-2 md:top-3 md:left-3 bg-green-500 text-white px-2 py-0.5 rounded-full text-[10px] md:text-xs flex items-center gap-1 md:gap-1.5">
-                <span className="w-1 h-1 md:w-1.5 md:h-1.5 bg-white rounded-full animate-pulse"></span>
-                Connected
-              </div>
-            )}
+              {/* ── Floating controls bar – bottom center (desktop only) ── */}
+              <div className="hidden md:flex absolute bottom-5 left-1/2 -translate-x-1/2 z-10 items-center gap-2">
+                {/* Report / Safety */}
+                <button
+                  onClick={() => setIsReportOpen(true)}
+                  className="w-10 h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md hover:bg-white transition-colors cursor-pointer"
+                  title="Report & safety tips"
+                >
+                  <ShieldAlert className="w-4 h-4 text-red-500" />
+                </button>
 
-            {/* Remote Video Label */}
-            {peerUsername && (
-              <div className="absolute bottom-2 left-2 md:bottom-3 md:left-3 bg-black bg-opacity-70 text-white px-2 py-0.5 rounded-full text-[10px] md:text-xs flex items-center gap-1">
-                {peerAudioMuted && (
-                  <MicOff className="w-3 h-3 md:w-3.5 md:h-3.5 text-red-400" />
-                )}
-                <span>{peerUsername}</span>
-              </div>
-            )}
-          </div>
-        </div>
+                {/* Mute toggle */}
+                <button
+                  onClick={toggleAudio}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${
+                    !audioEnabled
+                      ? 'bg-red-500 text-white hover:bg-red-600'
+                      : 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                  }`}
+                  title={audioEnabled ? 'Mute' : 'Unmute'}
+                >
+                  {audioEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                </button>
 
-        {/* Resizable Divider - Mobile (Horizontal) */}
-        {showChat && (
-          <div
-            className={`md:hidden absolute bg-gray-700 hover:bg-gray-500 transition-colors z-10 flex items-center justify-center cursor-row-resize active:bg-blue-600 ${
-              isResizing ? 'bg-blue-600' : ''
-            }`}
-            style={{
-              top: videoSize.height !== null ? `${videoSize.height}%` : 'calc(100% - 16rem)',
-              left: 0,
-              right: 0,
-              height: '6px',
-              width: '100%',
-              touchAction: 'none',
-            }}
-            onMouseDown={handleResizeStart}
-            onTouchStart={handleResizeStart}
-          >
-            <div className="flex items-center gap-0.5 opacity-70 hover:opacity-100 transition-opacity">
-              <ChevronUp className="w-3.5 h-3.5 text-gray-300" />
-              <ChevronDown className="w-3.5 h-3.5 text-gray-300" />
+                {/* Video toggle */}
+                <button
+                  onClick={toggleVideo}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${
+                    !videoEnabled
+                      ? 'bg-red-500 text-white hover:bg-red-600'
+                      : 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                  }`}
+                  title={videoEnabled ? 'Turn off video' : 'Turn on video'}
+                >
+                  {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
+                </button>
+
+                {/* End Call */}
+                <button
+                  onClick={handleEndCall}
+                  className="flex items-center gap-1.5 bg-red-500 hover:bg-red-600 text-white px-4 py-2.5 rounded-full shadow-md transition-colors font-semibold text-sm cursor-pointer"
+                >
+                  <PhoneOff className="w-4 h-4" />
+                  End Call
+                </button>
+
+                {/* Next */}
+                <button
+                  onClick={handleNext}
+                  disabled={isConnecting && !matched}
+                  className="flex items-center gap-1.5 bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-full shadow-md transition-colors font-semibold text-sm cursor-pointer"
+                >
+                  Next
+                  <SkipForward className="w-4 h-4" />
+                </button>
+              </div>
+
             </div>
           </div>
-        )}
 
-        {/* Resizable Divider - Desktop (Vertical) */}
-        {showChat && (
-          <div
-            className={`hidden md:flex absolute bg-gray-700 hover:bg-gray-500 transition-colors z-10 items-center justify-center cursor-col-resize active:bg-blue-600 ${
-              isResizing ? 'bg-blue-600' : ''
-            }`}
-            style={{
-              top: 0,
-              bottom: 0,
-              left: videoSize.width !== null ? `${videoSize.width}%` : 'calc(100% - 18rem)',
-              width: '6px',
-              height: '100%',
-            }}
-            onMouseDown={handleResizeStart}
-            onTouchStart={handleResizeStart}
-          >
-            <div className="flex items-center gap-0.5 opacity-70 hover:opacity-100 transition-opacity">
-              <ChevronLeft className="w-3.5 h-3.5 text-gray-300" />
-              <ChevronRight className="w-3.5 h-3.5 text-gray-300" />
-            </div>
-          </div>
-        )}
-
-        {/* Side panel: Chat + Game (Tic Tac Toe) */}
-        {showChat && (
-          <div 
-            className={`bg-gray-800 flex flex-col border-t md:border-t-0 md:border-l border-gray-700 ${
-              videoSize.width === null && videoSize.height === null 
-                ? 'w-full md:w-72 h-64 md:h-auto' 
-                : ''
-            }`}
-            style={{
-              ...(videoSize.width !== null && {
-                width: `calc(${100 - videoSize.width}% - 4px)`,
-              }),
-              ...(videoSize.height !== null && {
-                height: `calc(${100 - videoSize.height}% - 4px)`,
-              }),
-            }}
-          >
-            {/* Tabs: Chat | Game */}
-            <div className="flex border-b border-gray-700 flex-shrink-0">
-              <button
-                type="button"
-                onClick={() => setSidePanelTab('chat')}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 text-sm font-medium transition-colors ${
-                  sidePanelTab === 'chat'
-                    ? 'bg-gray-900 text-white border-b-2 border-blue-500'
-                    : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
-                }`}
-              >
-                <MessageSquare className="w-4 h-4" />
-                Chat
-              </button>
-              <button
-                type="button"
-                onClick={() => setSidePanelTab('game')}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 text-sm font-medium transition-colors ${
-                  sidePanelTab === 'game'
-                    ? 'bg-gray-900 text-white border-b-2 border-[#e94560]'
-                    : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
-                }`}
-              >
-                <Gamepad2 className="w-4 h-4" />
-                Game
-              </button>
-            </div>
-
-            {sidePanelTab === 'chat' && (
-              <>
-                <ChatMessages messages={messages} />
-                <ChatInput
-                  onSend={sendChat}
-                  disabled={!matched}
-                  showEmojiPicker={showEmojiPicker}
-                  setShowEmojiPicker={setShowEmojiPicker}
-                  emojis={emojis}
-                />
-              </>
-            )}
-            {sidePanelTab === 'game' && !matched && (
-              <div className="flex-1 flex items-center justify-center p-3">
-                <p className="text-gray-400 text-sm text-center">Connect to a partner to play games.</p>
-              </div>
-            )}
-            {matched && (
-              <div
-                className="flex-1 flex flex-col min-h-0 overflow-hidden"
-                style={{ display: sidePanelTab === 'game' ? 'flex' : 'none' }}
-              >
-                <GameTabContent
-                  ref={gameTabHandlersRef}
-                  peerUsername={peerUsername}
-                  userName={userName}
-                  sendGameMessage={sendGameMessage}
-                  gameMessageHandlerRef={gameMessageHandlerRef}
-                  gameInvitePending={gameInvitePending}
-                  setGameInvitePending={setGameInvitePending}
-                />
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Control Bar */}
-      <div className="bg-gray-900 border-t border-gray-700 p-2 md:p-3 flex-shrink-0">
-        <div className="flex items-center justify-center gap-1.5 md:gap-2">
-          {/* Mute/Unmute */}
-          <button
-            onClick={toggleAudio}
-            className={`p-2 md:p-3 rounded-full transition-all ${
-              !audioEnabled ? 'bg-red-600 hover:bg-red-700' : 'bg-gray-700 hover:bg-gray-600'
-            }`}
-            title={audioEnabled ? 'Mute' : 'Unmute'}
-          >
-            {audioEnabled ? (
-              <Mic className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
-            ) : (
-              <MicOff className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
-            )}
-          </button>
-
-          {/* Video On/Off */}
-          <button
-            onClick={toggleVideo}
-            className={`p-2 md:p-3 rounded-full transition-all ${
-              !videoEnabled ? 'bg-red-600 hover:bg-red-700' : 'bg-gray-700 hover:bg-gray-600'
-            }`}
-            title={videoEnabled ? 'Turn off video' : 'Turn on video'}
-          >
-            {videoEnabled ? (
-              <Video className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
-            ) : (
-              <VideoOff className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
-            )}
-          </button>
-
-          {/* Toggle Chat & Game panel */}
-          <button
-            onClick={() => setShowChat(!showChat)}
-            className={`p-2 md:p-3 rounded-full transition-all ${
-              !showChat ? 'bg-red-600 hover:bg-red-700' : 'bg-gray-700 hover:bg-gray-600'
-            }`}
-            title={showChat ? 'Hide panel' : 'Show chat & game panel'}
-          >
-            {!showChat ? (
-              <MessageSquareX className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
-            ) : (
-              <MessageSquare className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
-            )}
-          </button>
-
-          {/* Open side panel on Game tab - only when connected */}
-          {isConnected && (
-            <button
-              onClick={() => {
-                setShowChat(true)
-                setSidePanelTab('game')
-              }}
-              className="p-2 md:p-3 bg-gray-700 hover:bg-gray-600 rounded-full transition-all"
-              title="Chat & Game panel (play Tic Tac Toe or Scribble with partner)"
-            >
-              <Gamepad2 className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
-            </button>
-          )}
-
-          {/* Next */}
-          <button
-            onClick={handleNext}
-            disabled={isConnecting}
-            className="px-3 py-2 md:px-[18px] md:py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded-full transition-all flex items-center gap-1 md:gap-1.5"
-            title="Next person"
-          >
-            <SkipForward className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
-            <span className="text-white text-xs md:text-base">Next</span>
-          </button>
-
-          {/* End Call */}
-          <button
-            onClick={handleEndCall}
-            className="px-3 py-2 md:px-[18px] md:py-3 bg-red-600 hover:bg-red-700 rounded-full transition-all flex items-center gap-1 md:gap-1.5"
-            title="End call"
-          >
-            <Phone className="w-4 h-4 md:w-[18px] md:h-[18px] text-white rotate-[135deg]" />
-            <span className="text-white text-xs md:text-base">End Call</span>
-          </button>
-
-          {/* Notify others - only when waiting for someone to join (1 min cooldown) */}
-          {!isConnected && (
-            <button
-              onClick={() => {
-                if (notifyCooldownRemaining > 0) return
-                if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-                  wsRef.current.send(JSON.stringify({ type: 'notifyLobbyWaiting' }))
-                  setNotifyCooldownRemaining(60)
-                }
-              }}
-              disabled={notifyCooldownRemaining > 0}
-              className={`px-3 py-2 md:px-[18px] md:py-3 rounded-full transition-all flex items-center gap-1 md:gap-1.5 ${
-                notifyCooldownRemaining > 0
-                  ? 'bg-gray-600 cursor-not-allowed'
-                  : 'bg-amber-600 hover:bg-amber-700'
+          {/* ── Right column: self-view + tags + chat (desktop) ── */}
+          <div className="flex flex-1 md:flex-none w-full md:w-72 lg:w-80 flex-col gap-3 min-h-0 md:flex-shrink-0 md:ml-0">
+            {/* Self-view card (equal height on mobile, fixed on desktop) */}
+            <div
+              className={`flex-1 min-h-0 md:h-44 md:flex-shrink-0 rounded-2xl overflow-hidden relative ${
+                isLight ? 'bg-gray-200' : 'bg-[#050816]'
               }`}
-              title={notifyCooldownRemaining > 0 ? `Available in ${notifyCooldownRemaining}s` : 'Send push notification to everyone: someone is waiting in the lobby'}
             >
-              <Bell className="w-4 h-4 md:w-[18px] md:h-[18px] text-white" />
-              <span className="text-white text-xs md:text-base">
-                {notifyCooldownRemaining > 0 ? `${notifyCooldownRemaining}s` : 'Notify others'}
-              </span>
+              <video
+                ref={localVideoRef}
+                autoPlay
+                muted
+                playsInline
+                className="w-full h-full object-cover"
+              />
+              {!videoEnabled && (
+                <div
+                  className={`absolute inset-0 flex items-center justify-center ${
+                    isLight ? 'bg-gray-200' : 'bg-[#050816]'
+                  }`}
+                >
+                  <VideoOff className="w-10 h-10 text-gray-500" />
+                </div>
+              )}
+              {/* "You" badge */}
+              <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs font-medium px-2.5 py-1 rounded-full backdrop-blur-sm">
+                {userName ?? 'You'}
+              </div>
+              {/* Camera icon top-right */}
+              <button className="absolute top-2 right-2 w-7 h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer">
+                <Video className="w-3.5 h-3.5 text-white" />
+              </button>
+            </div>
+
+            {/* Interest / topic tags (desktop only) */}
+            <div className="hidden md:flex items-center gap-2 flex-wrap flex-shrink-0">
+              {['#connect', '#chat', '#games'].map((tag, i) => (
+                <span
+                  key={tag}
+                  className={`text-xs font-medium px-3 py-1.5 rounded-full cursor-pointer select-none transition-colors ${
+                    i === 0
+                      ? 'bg-[#1337ec] text-white'
+                      : isLight
+                        ? 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        : 'bg-gray-700 text-gray-400 hover:bg-gray-600'
+                  }`}
+                >
+                  {tag}
+                </span>
+              ))}
+              <button
+                className={`w-7 h-7 rounded-full flex items-center justify-center text-base font-medium transition-colors cursor-pointer ${
+                  isLight ? 'bg-gray-100 text-gray-600 hover:bg-gray-200' : 'bg-gray-700 text-gray-400 hover:bg-gray-600'
+                }`}
+              >
+                +
+              </button>
+            </div>
+
+            {/* Chat + Game panel (desktop only) */}
+            <div className="hidden md:block min-h-0">
+              <ChatPanel
+                messages={messages}
+                onSend={sendChat}
+                disabled={!matched}
+                theme={theme}
+                peerUsername={peerUsername}
+                userName={userName}
+                showEmojiPicker={showEmojiPicker}
+                setShowEmojiPicker={setShowEmojiPicker}
+                emojis={emojis}
+                sidePanelTab={sidePanelTab}
+                setSidePanelTab={setSidePanelTab}
+                matched={matched}
+                sendGameMessage={sendGameMessage}
+                gameMessageHandlerRef={gameMessageHandlerRef}
+                gameInvitePending={gameInvitePending}
+                setGameInvitePending={setGameInvitePending}
+                gameTabHandlersRef={gameTabHandlersRef}
+              />
+            </div>
+          </div>
+
+          {/* ── Mobile: control bar at bottom ── */}
+          <div className="md:hidden flex-shrink-0 flex items-center justify-center gap-2 py-3 px-2">
+            <button
+              onClick={() => setIsReportOpen(true)}
+              className="w-10 h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md hover:bg-white transition-colors cursor-pointer"
+              title="Report & safety tips"
+            >
+              <ShieldAlert className="w-4 h-4 text-red-500" />
             </button>
-          )}
+            <button
+              onClick={toggleAudio}
+              className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${
+                !audioEnabled
+                  ? 'bg-red-500 text-white hover:bg-red-600'
+                  : 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+              }`}
+              title={audioEnabled ? 'Mute' : 'Unmute'}
+            >
+              {audioEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            </button>
+            <button
+              onClick={toggleVideo}
+              className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${
+                !videoEnabled
+                  ? 'bg-red-500 text-white hover:bg-red-600'
+                  : 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+              }`}
+              title={videoEnabled ? 'Turn off video' : 'Turn on video'}
+            >
+              {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
+            </button>
+            <button
+              onClick={handleEndCall}
+              className="w-10 h-10 rounded-full flex items-center justify-center shadow-md bg-red-500 text-white hover:bg-red-600 transition-colors cursor-pointer"
+              title="End Call"
+            >
+              <PhoneOff className="w-4 h-4" />
+            </button>
+            <button
+              onClick={handleNext}
+              disabled={isConnecting && !matched}
+              className="flex items-center gap-1.5 bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-full shadow-md transition-colors font-semibold text-sm cursor-pointer"
+            >
+              Next
+              <SkipForward className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* ── Mobile: bottom chat sheet ── */}
+          <div
+            className={`md:hidden absolute bottom-0 left-0 right-0 z-30 transition-transform ${
+              showChat ? 'translate-y-0' : 'translate-y-full'
+            }`}
+            style={{ height: '55%' }}
+          >
+            <div
+              className={`h-full flex flex-col rounded-t-3xl overflow-hidden shadow-2xl ${
+                isLight ? 'bg-white border-t border-gray-200' : 'bg-[#050816] border-t border-slate-800'
+              }`}
+            >
+              {/* Drag handle */}
+              <div
+                className="flex justify-center pt-2 pb-1 flex-shrink-0 cursor-pointer"
+                onClick={() => setShowChat(false)}
+              >
+                <div className={`w-10 h-1 rounded-full ${isLight ? 'bg-gray-300' : 'bg-gray-600'}`} />
+              </div>
+              <ChatPanel
+                messages={messages}
+                onSend={sendChat}
+                disabled={!matched}
+                theme={theme}
+                peerUsername={peerUsername}
+                userName={userName}
+                showEmojiPicker={showEmojiPicker}
+                setShowEmojiPicker={setShowEmojiPicker}
+                emojis={emojis}
+                sidePanelTab={sidePanelTab}
+                setSidePanelTab={setSidePanelTab}
+                matched={matched}
+                sendGameMessage={sendGameMessage}
+                gameMessageHandlerRef={gameMessageHandlerRef}
+                gameInvitePending={gameInvitePending}
+                setGameInvitePending={setGameInvitePending}
+                gameTabHandlersRef={gameTabHandlersRef}
+              />
+            </div>
+          </div>
+
+          {/* Mobile: chat toggle button */}
+          <button
+            className={`md:hidden absolute bottom-5 left-3 z-20 flex items-center gap-1.5 px-3 py-2 rounded-full shadow-md text-xs font-semibold transition-colors cursor-pointer ${
+              isLight
+                ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
+            }`}
+            onClick={() => setShowChat((v) => !v)}
+          >
+            💬 {showChat ? 'Hide' : 'Chat'}
+          </button>
         </div>
       </div>
     </div>
-  )
-}
-
-function ChatInput({ onSend, disabled, showEmojiPicker, setShowEmojiPicker, emojis }) {
-  const [value, setValue] = useState('')
-  const textareaRef = useRef(null)
-
-  function submit(e) {
-    e.preventDefault()
-    if (!value.trim() || disabled) return
-    onSend(value.trim())
-    setValue('')
-    setShowEmojiPicker(false)
-    
-    // Keep focus on textarea to prevent keyboard from closing on mobile
-    // This avoids flickering and white space issues
-    if (textareaRef.current) {
-      // Maintain focus to keep keyboard open on mobile
-      textareaRef.current.focus()
-    }
-  }
-
-  function handleKeyPress(e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      submit(e)
-    }
-  }
-
-  function handleBlur() {
-    // Prevent scroll to top when keyboard closes on mobile
-    // The parent component's useEffect will handle viewport height recalculation
-    setTimeout(() => {
-      if (window.scrollY !== 0) {
-        window.scrollTo(0, 0)
-      }
-    }, 100)
-  }
-
-  function handleEmojiClick(emoji) {
-    setValue(value + emoji)
-    setShowEmojiPicker(false)
-  }
-
-  return (
-    <>
-      {/* Emoji Picker */}
-      {showEmojiPicker && (
-        <div className="p-1.5 md:p-2 bg-gray-800 border-t border-gray-700">
-          <div className="grid grid-cols-8 gap-1 md:gap-1.5">
-            {emojis.map((emoji, index) => (
-              <button
-                key={index}
-                onClick={() => handleEmojiClick(emoji)}
-                className="text-lg md:text-xl hover:bg-gray-600 rounded p-0.5 transition-colors"
-                type="button"
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Message Input */}
-      <div className="pt-2 px-2 pb-[6px] md:pt-3 md:px-3 md:pb-[10px] bg-gray-900 border-t border-gray-700 flex-shrink-0">
-        <div className="flex items-center gap-1 md:gap-1.5">
-          <button
-            onClick={() => !disabled && setShowEmojiPicker(!showEmojiPicker)}
-            disabled={disabled}
-            className="p-1.5 md:p-2 bg-gray-700 hover:bg-gray-600 disabled:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors flex-shrink-0 flex items-center justify-center h-[32px] md:h-[36px]"
-            type="button"
-          >
-            <Smile className="w-3.5 h-3.5 md:w-4 md:h-4 text-gray-300" />
-          </button>
-          <div className="flex-1 min-w-0">
-            <textarea
-              ref={textareaRef}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              onKeyPress={handleKeyPress}
-              onBlur={handleBlur}
-              placeholder={disabled ? "Waiting for connection..." : "Type a message..."}
-              disabled={disabled}
-              className="w-full bg-gray-700 text-white rounded-lg px-2 py-1.5 md:py-2 resize-none outline-none focus:ring-2 focus:ring-blue-500 text-[10px] md:text-[11px] h-[32px] md:h-[36px]"
-              rows="1"
-            />
-          </div>
-          <button
-            onClick={submit}
-            disabled={disabled || !value.trim()}
-            className="px-2 py-1.5 md:px-2.5 md:py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed rounded-lg transition-colors flex-shrink-0 flex items-center justify-center gap-1 h-[32px] md:h-[36px]"
-            type="button"
-          >
-            <span className="text-white text-[10px] md:text-[11px] font-medium">Send</span>
-            <Send className="w-3.5 h-3.5 md:w-4 md:h-4 text-white" />
-          </button>
-        </div>
-      </div>
     </>
   )
 }

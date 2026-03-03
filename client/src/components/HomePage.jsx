@@ -163,7 +163,7 @@ export default function HomePage({ onlineCount, queueCount, onStartCall, ws, use
           <p className="my-[6px]">• Real-time chat support</p>
           <p className="my-[6px]">• Play Tic Tac Toe, Scribble, Typing Race & Identify the Picture with your call partner</p>
           <p className="my-[6px]">• Connect with random people</p>
-          <p className="my-[6px]">• Click "Next" to meet someone new</p>
+          <p className="my-[6px]">• Click &quot;Next&quot; to meet someone new</p>
         </div>
       </div>
     </div>

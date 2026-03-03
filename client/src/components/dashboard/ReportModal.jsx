@@ -1,0 +1,137 @@
+import React from 'react'
+import { ShieldAlert } from 'lucide-react'
+
+export default function ReportModal({ isOpen, onClose, theme }) {
+  const isLight = theme === 'light'
+
+  if (!isOpen) return null
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+        onClick={onClose}
+      />
+      {/* Modal content */}
+      <div
+        className={`relative w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden ${
+          isLight ? 'bg-white' : 'bg-[#020617] border border-slate-800'
+        }`}
+      >
+        <div
+          className={`flex items-center justify-between px-5 py-4 border-b ${
+            isLight ? 'border-gray-200' : 'border-slate-800'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-red-100 text-red-600">
+              <ShieldAlert className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className={`text-sm font-semibold ${isLight ? 'text-gray-900' : 'text-white'}`}>
+                Report & Safety
+              </h2>
+              <p className="text-xs text-gray-500">
+                Help us keep AnyConnect safe for everyone.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm font-semibold cursor-pointer ${
+              isLight ? 'hover:bg-gray-100 text-gray-500' : 'hover:bg-slate-800 text-slate-400'
+            }`}
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+          {/* Quick reasons */}
+          <div>
+            <p className={`text-xs font-semibold mb-2 ${isLight ? 'text-gray-700' : 'text-slate-200'}`}>
+              What&apos;s going on?
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {['Harassment', 'Nudity or sexual content', 'Hate or threats', 'Spam or scam', 'Other'].map(
+                (reason) => (
+                  <button
+                    key={reason}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                      isLight
+                        ? 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        : 'bg-gray-800 text-gray-200 hover:bg-gray-700'
+                    }`}
+                  >
+                    {reason}
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+
+          {/* Description */}
+          <div>
+            <p className={`text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-200'}`}>
+              Add details (optional)
+            </p>
+            <textarea
+              rows={3}
+              className={`w-full text-sm rounded-xl border px-3 py-2 outline-none resize-none ${
+                isLight
+                  ? 'border-gray-200 bg-gray-50 focus:border-[#1337ec] focus:ring-1 focus:ring-[#1337ec]/30'
+                  : 'border-slate-800 bg-[#020617] focus:border-[#4f46e5] focus:ring-1 focus:ring-[#4f46e5]/40'
+              }`}
+              placeholder="Describe what happened so our team can review it."
+            />
+          </div>
+
+          {/* Safety tips */}
+          <div
+            className={`rounded-2xl p-3.5 flex items-start gap-3 ${
+              isLight ? 'bg-blue-50 border border-blue-100' : 'bg-slate-900/60 border border-slate-800'
+            }`}
+          >
+            <div className="mt-0.5">
+              <ShieldAlert className="w-4 h-4 text-blue-500" />
+            </div>
+            <div className="text-xs leading-relaxed">
+              <p className={isLight ? 'text-gray-800 font-semibold mb-1' : 'text-slate-100 font-semibold mb-1'}>
+                Safety tips
+              </p>
+              <ul className={isLight ? 'text-gray-700 list-disc ml-4 space-y-1' : 'text-slate-300 list-disc ml-4 space-y-1'}>
+                <li>Never share passwords, financial info, or private addresses.</li>
+                <li>End the call immediately if someone makes you uncomfortable.</li>
+                <li>Use the report button whenever something feels unsafe.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div
+          className={`px-5 py-3 border-t flex items-center justify-end gap-3 ${
+            isLight ? 'border-gray-200 bg-gray-50' : 'border-slate-800 bg-[#050816]'
+          }`}
+        >
+          <button
+            onClick={onClose}
+            className={`px-4 py-2 rounded-xl text-xs md:text-sm font-semibold cursor-pointer ${
+              isLight
+                ? 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
+                : 'bg-transparent text-slate-200 border border-slate-700 hover:bg-slate-800'
+            }`}
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl text-xs md:text-sm font-semibold bg-red-500 text-white hover:bg-red-600 cursor-pointer"
+          >
+            Submit report
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { X } from 'lucide-react'
 
-const TIME_OPTIONS = [30, 45, 60, 120] // seconds
-
 const PARAGRAPHS = [
   'The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump!',
   'Technology connects people across the world in ways we never imagined. From video calls to instant messages, staying in touch has never been easier.',
@@ -31,7 +29,7 @@ export default function TypingRaceInCall({
 }) {
   const [phase, setPhase] = useState('lobby') // lobby | countdown | racing | finished
   const [countdown, setCountdown] = useState(null) // 3, 2, 1, null
-  const [paragraphIndex, setParagraphIndex] = useState(0)
+  const [_paragraphIndex, setParagraphIndex] = useState(0)
   const [paragraph, setParagraph] = useState('')
   const [inputValue, setInputValue] = useState('')
   const [myIndex, setMyIndex] = useState(0)
@@ -59,7 +57,7 @@ export default function TypingRaceInCall({
   const myProgress = totalChars ? Math.min(100, (myIndex / totalChars) * 100) : 0
   const peerProgress = totalChars ? Math.min(100, (peerIndex / totalChars) * 100) : 0
   const isLeading = myIndex > peerIndex
-  const isTied = myIndex === peerIndex && myIndex > 0
+  const _isTied = myIndex === peerIndex && myIndex > 0
   const peerWpm = phase === 'racing' && elapsedMs > 0 ? calcWPM(peerIndex, elapsedMs) : 0
 
   // Elapsed timer during race
@@ -425,10 +423,10 @@ export default function TypingRaceInCall({
           )}
           {(winner === 'timeout_me' || winner === 'timeout_peer') && (
             <p className="text-gray-300">
-              Time's up. {winner === 'timeout_me' ? 'You' : peerName || 'Opponent'} had more characters.
+              Time&apos;s up. {winner === 'timeout_me' ? 'You' : peerName || 'Opponent'} had more characters.
             </p>
           )}
-          {winner === 'tie' && <p className="text-gray-300">Time's up. It's a tie!</p>}
+          {winner === 'tie' && <p className="text-gray-300">Time&apos;s up. It&apos;s a tie!</p>}
           {(finishTimeMs != null || winnerWpm != null) && (
             <p className="text-gray-400 text-xs">
               Time: {finishTimeMs != null ? formatMs(finishTimeMs) : '—'} · WPM: {winnerWpm ?? '—'}

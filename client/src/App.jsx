@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react'
-import HomePage from './components/HomePage'
-import CallPage from './components/CallPage'
+import React, { useState, useEffect } from 'react'
+import SignInPage from './components/auth/SignInPage'
+import OnboardingPage from './components/auth/OnboardingPage'
+import CallPage from './components/dashboard/CallPage'
 
 // Get signaling server URL from environment variable
 // Vite requires VITE_ prefix for environment variables
@@ -59,6 +60,10 @@ export default function App() {
   const [userId, setUserId] = useState(null)
   const [userName, setUserName] = useState(getRandomName())
   const [lobbyNotification, setLobbyNotification] = useState(null) // { userName, message, shownAt } when someone notifies they're waiting
+  
+  // New auth flow states
+  const [isSignedIn, setIsSignedIn] = useState(false)
+  const [isOnboarded, setIsOnboarded] = useState(false)
 
   // Auto-dismiss lobby toast after 5s. Use interval instead of setTimeout so it works when PWA was backgrounded (mobile throttles timers).
   const NOTIFY_TOAST_MS = 5000
@@ -136,23 +141,66 @@ export default function App() {
     }
   }, [])
 
-  const handleStartCall = () => {
-    if (ws && ws.readyState === WebSocket.OPEN && userName) {
-      ws.send(JSON.stringify({ type: 'setUsername', username: userName }))
+  const startCall = (nameOverride) => {
+    const finalName = nameOverride || userName || getRandomName()
+    setUserName(finalName)
+    if (ws && ws.readyState === WebSocket.OPEN && finalName) {
+      ws.send(JSON.stringify({ type: 'setUsername', username: finalName }))
     }
     setIsInCall(true)
   }
 
   const handleEndCall = () => {
     setIsInCall(false)
+    setIsOnboarded(false)
+    setIsSignedIn(false)
   }
 
-  const handleUserNameChange = (newName) => {
+  const _handleUserNameChange = (newName) => {
     setUserName(newName)
-    // Update username on server if connected
     if (ws && ws.readyState === WebSocket.OPEN && newName) {
       ws.send(JSON.stringify({ type: 'setUsername', username: newName }))
     }
+  }
+
+  const handleLogout = () => {
+    setIsInCall(false)
+    setIsOnboarded(false)
+    setIsSignedIn(false)
+  }
+
+  const handleSignIn = () => {
+    setIsSignedIn(true)
+  }
+
+  const handleContinueAsGuest = () => {
+    const guestName = getRandomName()
+    setIsSignedIn(true)
+    setIsOnboarded(true)
+    startCall(guestName)
+  }
+
+  const handleOnboardingComplete = (data) => {
+    // Store user preferences if needed (interests, etc.)
+    console.log('Onboarding complete:', data)
+    setIsOnboarded(true)
+    startCall()
+  }
+
+  // Show sign-in page first
+  if (!isSignedIn) {
+    return (
+      <SignInPage
+        onSignIn={handleSignIn}
+        onContinueAsGuest={handleContinueAsGuest}
+        onlineCount={onlineCount}
+      />
+    )
+  }
+
+  // Then show onboarding
+  if (!isOnboarded) {
+    return <OnboardingPage onComplete={handleOnboardingComplete} onlineCount={onlineCount} />
   }
 
   if (isInCall) {
@@ -168,28 +216,21 @@ export default function App() {
           userId={userId}
           userName={userName}
           queueCount={queueCount}
+          onlineCount={onlineCount}
           onEndCall={handleEndCall}
+          onLogout={handleLogout}
         />
       </div>
     )
   }
 
+  // Fallback: if not in a call but signed in & onboarded,
+  // send user back to sign-in flow.
   return (
-    <div className="app">
-      {lobbyNotification && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-3 bg-amber-600 text-white rounded-lg shadow-lg max-w-[90vw]">
-          <span>{lobbyNotification.message}</span>
-        </div>
-      )}
-      <HomePage
-        onlineCount={onlineCount}
-        queueCount={queueCount}
-        onStartCall={handleStartCall}
-        ws={ws}
-        userId={userId}
-        userName={userName}
-        onUserNameChange={handleUserNameChange}
-      />
-    </div>
+    <SignInPage
+      onSignIn={handleSignIn}
+      onContinueAsGuest={handleContinueAsGuest}
+      onlineCount={onlineCount}
+    />
   )
 }
