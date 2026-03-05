@@ -4,6 +4,12 @@ import DashboardNav from './DashboardNav'
 import ChatPanel from './ChatPanel'
 import SettingsModal from '../settings/SettingsModal'
 import ReportModal from './ReportModal'
+import TicTacToeInCall from '../TicTacToeInCall'
+import ScribbleInCall from '../ScribbleInCall'
+import TypingRaceInCall from '../TypingRaceInCall'
+import IdentifyPictureInCall from '../IdentifyPictureInCall'
+import WhackAMoleInCall from '../WhackAMoleInCall'
+import GuessAnimalSoundInCall from '../GuessAnimalSoundInCall'
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -40,6 +46,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
 
   const localVideoRef = useRef(null)
   const remoteVideoRef = useRef(null)
+  const remoteStreamRef = useRef(null) // keep stream so we can reattach when video element moves (e.g. to right column)
   const pcRef = useRef(null)
   const localStreamRef = useRef(null)
   const dataChannelRef = useRef(null)
@@ -61,7 +68,27 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
 
+  // Game on main screen: when game is accepted, show it on main immediately
+  const [gameOnMainScreen, setGameOnMainScreen] = useState(false)
+  const [activeGameDescriptor, setActiveGameDescriptor] = useState(null) // { type, initiator, roundsTotal?, ... } so main area can render without ref timing
+  const [gameEndChoiceVisible, setGameEndChoiceVisible] = useState(false)
+  const leftColumnRef = useRef(null)
+
   const emojis = ['😊', '😂', '❤️', '👍', '👋', '🎉', '😎', '🔥', '✨', '💯', '😍', '🤔', '😢', '😮', '👏', '🙌']
+
+  // When game is on main, both videos move to right column (new elements); reattach streams after mount
+  useEffect(() => {
+    if (!gameOnMainScreen) return
+    const apply = () => {
+      const remoteEl = remoteVideoRef.current
+      if (remoteEl && remoteStreamRef.current) remoteEl.srcObject = remoteStreamRef.current
+      const localEl = localVideoRef.current
+      if (localEl && localStreamRef.current) localEl.srcObject = localStreamRef.current
+    }
+    apply()
+    const t = setTimeout(apply, 50)
+    return () => clearTimeout(t)
+  }, [gameOnMainScreen])
 
   // Cooldown timer for "Notify others" (1 min)
   useEffect(() => {
@@ -71,6 +98,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
     }, 1000)
     return () => clearInterval(id)
   }, [notifyCooldownRemaining])
+
 
   // Set viewport height to account for mobile browser UI (search bar, address bar, etc.)
   useEffect(() => {
@@ -232,6 +260,9 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
         peerUsernameRef.current = null
         gameTabHandlersRef.current?.reset?.()
         setGameInvitePending(null)
+        setGameOnMainScreen(false)
+        setActiveGameDescriptor(null)
+        setGameEndChoiceVisible(false)
         setInitiator(false)
         setIsConnecting(true)
         setPeerAudioMuted(false)
@@ -340,6 +371,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
         } catch (_err) {
           // Some browsers may not support jitterBufferTarget
         }
+        remoteStreamRef.current = e.streams[0]
         if (remoteVideoRef.current) {
           remoteVideoRef.current.srcObject = e.streams[0]
         }
@@ -464,6 +496,13 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
           setSidePanelTab('game')
           return
         }
+        if (msg.type === 'gameCountdownStart') {
+          // Inviter: descriptor comes from message (accepter sent it). Fallback to ref for backwards compat.
+          const desc = msg.descriptor ?? gameTabHandlersRef.current?.getActiveGameForMain?.() ?? null
+          setActiveGameDescriptor(desc)
+          setGameOnMainScreen(true)
+          return
+        }
         if (msg.type === 'gameInviteDecline') {
           gameTabHandlersRef.current?.onGameInviteDecline?.()
           appendSystem('Partner declined to play.')
@@ -477,6 +516,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
         if (gameEndTypes.includes(msg.type)) {
           appendSystem('Other user has stopped the game.')
           gameTabHandlersRef.current?.onGameEnd?.()
+          setGameEndChoiceVisible(true)
           return
         }
         const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'whackAMoleStart', 'whackAMoleWhack', 'guessAnimalSoundStart', 'guessAnimalSoundAnswer', 'guessAnimalSoundNextRound']
@@ -625,6 +665,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
     if (remoteVideoRef.current) {
       remoteVideoRef.current.srcObject = null
     }
+    remoteStreamRef.current = null
     
     // Clear pending candidates and signals
     pendingCandidatesRef.current = []
@@ -660,6 +701,9 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
     setPeerVideoEnabled(true)
 gameTabHandlersRef.current?.reset?.()
         setGameInvitePending(null)
+        setGameOnMainScreen(false)
+        setActiveGameDescriptor(null)
+        setGameEndChoiceVisible(false)
         // Reset local audio and video to enabled (unmuted and video on)
         setAudioEnabled(true)
         setVideoEnabled(true)
@@ -1237,25 +1281,182 @@ gameTabHandlersRef.current?.reset?.()
         {/* ── Body: video + self-view/chat (stacked on mobile, side-by-side on desktop) ── */}
         <div
           ref={containerRef}
-          className="flex-1 flex flex-col md:flex-row gap-3 p-3 md:p-4 min-h-0 overflow-hidden"
+          className="flex-1 flex flex-col md:flex-row gap-3 p-3 md:p-4 min-h-0 overflow-hidden relative"
         >
-          {/* ── Left: main remote video card ── */}
-          <div className="flex-1 relative min-h-0">
-            <div
-              ref={remoteVideoContainerRef}
-              className={`w-full h-full rounded-2xl md:rounded-3xl overflow-hidden relative ${
-                isLight ? 'bg-gray-200' : 'bg-[#050816]'
-              }`}
-            >
-              {/* Remote video / connecting state */}
-              {isConnected ? (
-                <>
-                  <video
-                    ref={remoteVideoRef}
-                    autoPlay
-                    playsInline
-                    className="w-full h-full object-cover"
-                  />
+          {/* ── Game end: Another round? / Play later ── */}
+          {gameEndChoiceVisible && (
+            <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm rounded-2xl md:rounded-3xl p-4">
+              <div
+                className={`rounded-2xl p-6 shadow-xl max-w-sm w-full ${
+                  isLight ? 'bg-white border border-gray-200' : 'bg-[#0f172a] border border-slate-700'
+                }`}
+              >
+                <p className={`text-center font-semibold mb-4 ${isLight ? 'text-gray-800' : 'text-white'}`}>
+                  Game ended
+                </p>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGameEndChoiceVisible(false)
+                      setGameOnMainScreen(false)
+                      setActiveGameDescriptor(null)
+                      gameTabHandlersRef.current?.reset?.()
+                    }}
+                    className="flex-1 py-2.5 rounded-xl bg-[#1337ec] hover:bg-[#0f2bb5] text-white font-medium text-sm transition-colors"
+                  >
+                    Another round
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGameEndChoiceVisible(false)
+                      setGameOnMainScreen(false)
+                      setActiveGameDescriptor(null)
+                      gameTabHandlersRef.current?.onGameEnd?.()
+                    }}
+                    className={`flex-1 py-2.5 rounded-xl font-medium text-sm transition-colors ${
+                      isLight ? 'bg-gray-100 text-gray-700 hover:bg-gray-200' : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
+                    }`}
+                  >
+                    Play later
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ── Left: main area (remote video when no game on main; game rendered here when game on main) ── */}
+          {(() => {
+            const activeGameForMain = gameOnMainScreen ? activeGameDescriptor : null
+            return (
+          <div
+            ref={leftColumnRef}
+            className={`flex-1 relative min-h-0 ${gameOnMainScreen ? 'flex flex-col min-h-0' : ''}`}
+            style={gameOnMainScreen ? { minHeight: '50vh' } : undefined}
+          >
+            {gameOnMainScreen && (
+              <>
+                <div
+                  className={`flex-1 min-h-0 rounded-2xl md:rounded-3xl overflow-hidden flex flex-col ${isLight ? 'bg-gray-100' : 'bg-[#050816]'}`}
+                >
+                  {activeGameForMain?.type === 'tictactoe' && (
+                    <TicTacToeInCall
+                      sendGameMessage={sendGameMessage}
+                      registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                      initiator={activeGameForMain.initiator}
+                      roundsTotal={activeGameForMain.roundsTotal}
+                      myName={userName}
+                      peerName={peerUsername}
+                      onClose={() => {
+                        sendGameMessage({ type: 'gameEnd' })
+                        gameTabHandlersRef.current?.onGameEnd?.()
+                        setGameEndChoiceVisible(true)
+                      }}
+                      embedded
+                    />
+                  )}
+                  {activeGameForMain?.type === 'scribble' && (
+                    <ScribbleInCall
+                      sendGameMessage={sendGameMessage}
+                      registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                      initiator={activeGameForMain.initiator}
+                      roundsTotal={activeGameForMain.roundsTotal}
+                      myName={userName}
+                      peerName={peerUsername}
+                      onClose={() => {
+                        sendGameMessage({ type: 'gameEnd' })
+                        gameTabHandlersRef.current?.onGameEnd?.()
+                        setGameEndChoiceVisible(true)
+                      }}
+                      embedded
+                    />
+                  )}
+                  {activeGameForMain?.type === 'typingrace' && (
+                    <TypingRaceInCall
+                      sendGameMessage={sendGameMessage}
+                      registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                      initiator={activeGameForMain.initiator}
+                      timeLimit={activeGameForMain.timeLimit}
+                      myName={userName}
+                      peerName={peerUsername}
+                      onClose={() => {
+                        sendGameMessage({ type: 'gameEnd' })
+                        gameTabHandlersRef.current?.onGameEnd?.()
+                        setGameEndChoiceVisible(true)
+                      }}
+                      embedded
+                    />
+                  )}
+                  {activeGameForMain?.type === 'identifypicture' && (
+                    <IdentifyPictureInCall
+                      sendGameMessage={sendGameMessage}
+                      registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                      initiator={activeGameForMain.initiator}
+                      roundsTotal={activeGameForMain.pictureCount}
+                      myName={userName}
+                      peerName={peerUsername}
+                      onClose={() => {
+                        sendGameMessage({ type: 'gameEnd' })
+                        gameTabHandlersRef.current?.onGameEnd?.()
+                        setGameEndChoiceVisible(true)
+                      }}
+                      embedded
+                    />
+                  )}
+                  {activeGameForMain?.type === 'whackamole' && (
+                    <WhackAMoleInCall
+                      sendGameMessage={sendGameMessage}
+                      registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                      initiator={activeGameForMain.initiator}
+                      durationSec={activeGameForMain.timeLimit}
+                      gridSize={activeGameForMain.gridSize}
+                      difficultyLevel={activeGameForMain.difficultyLevel}
+                      myName={userName}
+                      peerName={peerUsername}
+                      onClose={() => {
+                        sendGameMessage({ type: 'gameEnd' })
+                        gameTabHandlersRef.current?.onGameEnd?.()
+                        setGameEndChoiceVisible(true)
+                      }}
+                      embedded
+                    />
+                  )}
+                  {activeGameForMain?.type === 'guessanimalsound' && (
+                    <GuessAnimalSoundInCall
+                      sendGameMessage={sendGameMessage}
+                      registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                      initiator={activeGameForMain.initiator}
+                      roundsTotal={activeGameForMain.rounds}
+                      myName={userName}
+                      peerName={peerUsername}
+                      onClose={() => {
+                        sendGameMessage({ type: 'gameEnd' })
+                        gameTabHandlersRef.current?.onGameEnd?.()
+                        setGameEndChoiceVisible(true)
+                      }}
+                      embedded
+                    />
+                  )}
+                </div>
+              </>
+            )}
+            {!gameOnMainScreen && (
+              <div
+                ref={remoteVideoContainerRef}
+                className={`w-full h-full rounded-2xl md:rounded-3xl overflow-hidden relative ${
+                  isLight ? 'bg-gray-200' : 'bg-[#050816]'
+                }`}
+              >
+                {/* Remote video / connecting state */}
+                {isConnected ? (
+                  <>
+                    <video
+                      ref={remoteVideoRef}
+                      autoPlay
+                      playsInline
+                      className="w-full h-full object-cover"
+                    />
                   {!peerVideoEnabled && (
                     <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
                       <div className="text-center">
@@ -1367,14 +1568,69 @@ gameTabHandlersRef.current?.reset?.()
                 </button>
               </div>
 
-            </div>
+              </div>
+            )}
           </div>
+            )
+          })()}
 
-          {/* ── Right column: self-view + tags + chat (desktop) ── */}
+          {/* ── Right column: remote+self when game on main, else self + tags + chat ── */}
           <div className="flex flex-1 md:flex-none w-full md:w-72 lg:w-80 flex-col gap-3 min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden">
-            {/* Self-view card (equal height on mobile, fixed on desktop) */}
+            {/* When game on main: videos side-by-side on mobile, stacked on desktop; keep small on mobile */}
+            {gameOnMainScreen ? (
+              <div className="flex flex-row md:flex-col gap-2 md:gap-3 flex-shrink-0 md:flex-1 md:min-h-0 h-28 md:h-auto min-h-[120px]">
+                <div
+                  ref={remoteVideoContainerRef}
+                  className={`flex-1 min-w-0 min-h-0 rounded-2xl overflow-hidden relative ${
+                    isLight ? 'bg-gray-200' : 'bg-[#050816]'
+                  }`}
+                >
+                  <video
+                    ref={remoteVideoRef}
+                    autoPlay
+                    playsInline
+                    className="w-full h-full object-cover"
+                  />
+                  {!peerVideoEnabled && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
+                      <VideoOff className="w-8 h-8 text-gray-400" />
+                    </div>
+                  )}
+                  {peerUsername && (
+                    <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
+                      {peerUsername}
+                    </div>
+                  )}
+                </div>
+                <div
+                  className={`flex-1 min-w-0 min-h-0 rounded-2xl overflow-hidden relative ${
+                    isLight ? 'bg-gray-200' : 'bg-[#050816]'
+                  }`}
+                >
+                  <video
+                    ref={localVideoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    className="w-full h-full object-cover"
+                  />
+                  {!videoEnabled && (
+                    <div className={`absolute inset-0 flex items-center justify-center ${isLight ? 'bg-gray-200' : 'bg-[#050816]'}`}>
+                      <VideoOff className="w-8 h-8 text-gray-500" />
+                    </div>
+                  )}
+                  <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
+                    {userName ? `${userName} (You)` : 'You'}
+                  </div>
+                  <button className="absolute top-1 right-1 md:top-2 md:right-2 w-5 h-5 md:w-7 md:h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer">
+                    <Video className="w-2.5 h-2.5 md:w-3.5 md:h-3.5 text-white" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+            /* Self-view card when game not on main */
             <div
-              className={`flex-1 min-h-0 md:h-36 md:flex-shrink-0 rounded-2xl overflow-hidden relative ${
+              className={`rounded-2xl overflow-hidden relative flex-1 min-h-0 md:h-36 md:flex-shrink-0 ${
                 isLight ? 'bg-gray-200' : 'bg-[#050816]'
               }`}
             >
@@ -1396,13 +1652,14 @@ gameTabHandlersRef.current?.reset?.()
               )}
               {/* "You" badge */}
               <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs font-medium px-2.5 py-1 rounded-full backdrop-blur-sm">
-                {userName ?? 'You'}
+                {userName ? `${userName} (You)` : 'You'}
               </div>
               {/* Camera icon top-right */}
               <button className="absolute top-2 right-2 w-7 h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer">
                 <Video className="w-3.5 h-3.5 text-white" />
               </button>
             </div>
+            )}
 
             {/* Interest / topic tags (desktop only) */}
             <div className="hidden md:flex items-center gap-2 flex-wrap flex-shrink-0">
@@ -1449,6 +1706,9 @@ gameTabHandlersRef.current?.reset?.()
                 gameInvitePending={gameInvitePending}
                 setGameInvitePending={setGameInvitePending}
                 gameTabHandlersRef={gameTabHandlersRef}
+                gameOnMainScreen={gameOnMainScreen}
+                onAcceptGameCountdownStart={(descriptor) => { setActiveGameDescriptor(descriptor ?? null); setGameOnMainScreen(true) }}
+                onGameEndByUser={() => setGameEndChoiceVisible(true)}
               />
             </div>
           </div>
@@ -1548,6 +1808,9 @@ gameTabHandlersRef.current?.reset?.()
                 gameInvitePending={gameInvitePending}
                 setGameInvitePending={setGameInvitePending}
                 gameTabHandlersRef={gameTabHandlersRef}
+                gameOnMainScreen={gameOnMainScreen}
+                onAcceptGameCountdownStart={(descriptor) => { setActiveGameDescriptor(descriptor ?? null); setGameOnMainScreen(true) }}
+                onGameEndByUser={() => setGameEndChoiceVisible(true)}
               />
             </div>
           </div>

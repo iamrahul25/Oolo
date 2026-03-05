@@ -16,6 +16,9 @@ function GameTabContentInner(
     gameMessageHandlerRef,
     gameInvitePending,
     setGameInvitePending,
+    gameOnMainScreen,
+    onAcceptGameCountdownStart,
+    onGameEndByUser,
   },
   ref
 ) {
@@ -35,7 +38,18 @@ function GameTabContentInner(
   const [gameInitiator, setGameInitiator] = useState(false)
   const [gameInviteSent, setGameInviteSent] = useState(false)
 
-  useImperativeHandle(ref, () => ({
+  useImperativeHandle(
+    ref,
+    () => ({
+    getActiveGameForMain() {
+      if (showTicTacToe) return { type: 'tictactoe', initiator: gameInitiator, roundsTotal: gameRounds }
+      if (showScribble) return { type: 'scribble', initiator: gameInitiator, roundsTotal: gameRounds }
+      if (showTypingRace) return { type: 'typingrace', initiator: gameInitiator, timeLimit: gameTimeLimit }
+      if (showIdentifyPicture) return { type: 'identifypicture', initiator: gameInitiator, pictureCount: gamePictureCount }
+      if (showWhackAMole) return { type: 'whackamole', initiator: gameInitiator, timeLimit: gameTimeLimit, gridSize: gameWhackGrid, difficultyLevel: gameWhackDifficultyLevel }
+      if (showGuessAnimalSound) return { type: 'guessanimalsound', initiator: gameInitiator, rounds: gameAnimalSoundRounds }
+      return null
+    },
     onGameInviteAccept(msg) {
       setGameInvitePending(null)
       setGameInviteSent(false)
@@ -93,57 +107,80 @@ function GameTabContentInner(
       setGameInviteSent(false)
       setGameInitiator(false)
     },
-  }))
+  }),
+  [
+    showTicTacToe,
+    showScribble,
+    showTypingRace,
+    showIdentifyPicture,
+    showWhackAMole,
+    showGuessAnimalSound,
+    gameInitiator,
+    gameRounds,
+    gameTimeLimit,
+    gamePictureCount,
+    gameWhackGrid,
+    gameWhackDifficultyLevel,
+    gameAnimalSoundRounds,
+  ]
+  )
 
   const noGameActive = !showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole && !showGuessAnimalSound
 
   const handleAcceptInvite = () => {
     const game = gameInvitePending.game
+    let descriptor = null
     if (game === 'typingrace') {
-      sendGameMessage({ type: 'gameInviteAccept', game, timeLimit: gameInvitePending.timeLimit })
-      setGameTimeLimit(gameInvitePending.timeLimit)
+      const timeLimit = gameInvitePending.timeLimit
+      sendGameMessage({ type: 'gameInviteAccept', game, timeLimit })
+      setGameTimeLimit(timeLimit)
       setGameType(game)
       setGameInvitePending(null)
       setGameInitiator(false)
       setShowTypingRace(true)
+      descriptor = { type: 'typingrace', initiator: false, timeLimit }
     } else if (game === 'identifypicture') {
-      sendGameMessage({ type: 'gameInviteAccept', game, pictureCount: gameInvitePending.pictureCount })
-      setGamePictureCount(gameInvitePending.pictureCount)
+      const pictureCount = gameInvitePending.pictureCount
+      sendGameMessage({ type: 'gameInviteAccept', game, pictureCount })
+      setGamePictureCount(pictureCount)
       setGameType(game)
       setGameInvitePending(null)
       setGameInitiator(false)
       setShowIdentifyPicture(true)
+      descriptor = { type: 'identifypicture', initiator: false, pictureCount }
     } else if (game === 'whackamole') {
-      sendGameMessage({
-        type: 'gameInviteAccept',
-        game,
-        timeLimit: gameInvitePending.timeLimit,
-        gridSize: gameInvitePending.gridSize,
-        difficultyLevel: gameInvitePending.difficultyLevel,
-      })
-      setGameTimeLimit(gameInvitePending.timeLimit)
-      setGameWhackGrid(gameInvitePending.gridSize)
-      setGameWhackDifficultyLevel(gameInvitePending.difficultyLevel)
+      const { timeLimit, gridSize, difficultyLevel } = gameInvitePending
+      sendGameMessage({ type: 'gameInviteAccept', game, timeLimit, gridSize, difficultyLevel })
+      setGameTimeLimit(timeLimit)
+      setGameWhackGrid(gridSize)
+      setGameWhackDifficultyLevel(difficultyLevel)
       setGameType(game)
       setGameInvitePending(null)
       setGameInitiator(false)
       setShowWhackAMole(true)
+      descriptor = { type: 'whackamole', initiator: false, timeLimit, gridSize, difficultyLevel }
     } else if (game === 'guessanimalsound') {
-      sendGameMessage({ type: 'gameInviteAccept', game, rounds: gameInvitePending.rounds })
-      setGameAnimalSoundRounds(gameInvitePending.rounds)
+      const rounds = gameInvitePending.rounds
+      sendGameMessage({ type: 'gameInviteAccept', game, rounds })
+      setGameAnimalSoundRounds(rounds)
       setGameType(game)
       setGameInvitePending(null)
       setGameInitiator(false)
       setShowGuessAnimalSound(true)
+      descriptor = { type: 'guessanimalsound', initiator: false, rounds }
     } else {
-      sendGameMessage({ type: 'gameInviteAccept', game, rounds: gameInvitePending.rounds })
-      setGameRounds(gameInvitePending.rounds)
+      const roundsTotal = gameInvitePending.rounds ?? 3
+      sendGameMessage({ type: 'gameInviteAccept', game, rounds: roundsTotal })
+      setGameRounds(roundsTotal)
       setGameType(game)
       setGameInvitePending(null)
       setGameInitiator(false)
       setShowTicTacToe(game === 'tictactoe')
       setShowScribble(game === 'scribble')
+      descriptor = { type: game, initiator: false, roundsTotal }
     }
+    sendGameMessage({ type: 'gameCountdownStart', descriptor })
+    onAcceptGameCountdownStart?.(descriptor)
   }
 
   const handleStartGame = () => {
@@ -387,6 +424,13 @@ function GameTabContentInner(
   }
 
   if (showTicTacToe) {
+    if (gameOnMainScreen) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-gray-500 text-sm">
+          Game on main screen. Use &quot;End game&quot; above or switch tabs.
+        </div>
+      )
+    }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <TicTacToeInCall
@@ -399,6 +443,7 @@ function GameTabContentInner(
           onClose={() => {
             sendGameMessage({ type: 'gameEnd' })
             setShowTicTacToe(false)
+            onGameEndByUser?.()
           }}
           embedded
         />
@@ -407,6 +452,13 @@ function GameTabContentInner(
   }
 
   if (showTypingRace) {
+    if (gameOnMainScreen) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-gray-500 text-sm">
+          Game on main screen. Use &quot;End game&quot; above or switch tabs.
+        </div>
+      )
+    }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <TypingRaceInCall
@@ -419,6 +471,7 @@ function GameTabContentInner(
           onClose={() => {
             sendGameMessage({ type: 'gameEnd' })
             setShowTypingRace(false)
+            onGameEndByUser?.()
           }}
           embedded
         />
@@ -427,6 +480,13 @@ function GameTabContentInner(
   }
 
   if (showIdentifyPicture) {
+    if (gameOnMainScreen) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-gray-500 text-sm">
+          Game on main screen. Use &quot;End game&quot; above or switch tabs.
+        </div>
+      )
+    }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <IdentifyPictureInCall
@@ -439,6 +499,7 @@ function GameTabContentInner(
           onClose={() => {
             sendGameMessage({ type: 'gameEnd' })
             setShowIdentifyPicture(false)
+            onGameEndByUser?.()
           }}
           embedded
         />
@@ -447,6 +508,13 @@ function GameTabContentInner(
   }
 
   if (showGuessAnimalSound) {
+    if (gameOnMainScreen) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-gray-500 text-sm">
+          Game on main screen. Use &quot;End game&quot; above or switch tabs.
+        </div>
+      )
+    }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <GuessAnimalSoundInCall
@@ -459,6 +527,7 @@ function GameTabContentInner(
           onClose={() => {
             sendGameMessage({ type: 'gameEnd' })
             setShowGuessAnimalSound(false)
+            onGameEndByUser?.()
           }}
           embedded
         />
@@ -467,6 +536,13 @@ function GameTabContentInner(
   }
 
   if (showWhackAMole) {
+    if (gameOnMainScreen) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-gray-500 text-sm">
+          Game on main screen. Use &quot;End game&quot; above or switch tabs.
+        </div>
+      )
+    }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <WhackAMoleInCall
@@ -481,6 +557,7 @@ function GameTabContentInner(
           onClose={() => {
             sendGameMessage({ type: 'gameEnd' })
             setShowWhackAMole(false)
+            onGameEndByUser?.()
           }}
           embedded
         />
@@ -488,23 +565,35 @@ function GameTabContentInner(
     )
   }
 
-  return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-      <ScribbleInCall
-        sendGameMessage={sendGameMessage}
-        registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-        initiator={gameInitiator}
-        roundsTotal={gameRounds}
-        myName={userName}
-        peerName={peerUsername}
-        onClose={() => {
-          sendGameMessage({ type: 'gameEnd' })
-          setShowScribble(false)
-        }}
-        embedded
-      />
-    </div>
-  )
+  if (showScribble) {
+    if (gameOnMainScreen) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-gray-500 text-sm">
+          Game on main screen. Use &quot;End game&quot; above or switch tabs.
+        </div>
+      )
+    }
+    return (
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <ScribbleInCall
+          sendGameMessage={sendGameMessage}
+          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+          initiator={gameInitiator}
+          roundsTotal={gameRounds}
+          myName={userName}
+          peerName={peerUsername}
+          onClose={() => {
+            sendGameMessage({ type: 'gameEnd' })
+            setShowScribble(false)
+            onGameEndByUser?.()
+          }}
+          embedded
+        />
+      </div>
+    )
+  }
+
+  return null
 }
 
 const GameTabContent = forwardRef(GameTabContentInner)

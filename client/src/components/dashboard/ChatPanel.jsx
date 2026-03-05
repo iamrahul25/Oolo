@@ -91,6 +91,9 @@ export default function ChatPanel({
   gameInvitePending,
   setGameInvitePending,
   gameTabHandlersRef,
+  gameOnMainScreen,
+  onAcceptGameCountdownStart,
+  onGameEndByUser,
 }) {
   const [value, setValue] = useState('')
   const messagesRef = useRef(null)
@@ -318,6 +321,9 @@ export default function ChatPanel({
             gameMessageHandlerRef={gameMessageHandlerRef}
             gameInvitePending={gameInvitePending}
             setGameInvitePending={setGameInvitePending}
+            gameOnMainScreen={gameOnMainScreen}
+            onAcceptGameCountdownStart={onAcceptGameCountdownStart}
+            onGameEndByUser={onGameEndByUser}
           />
         </div>
       )}
