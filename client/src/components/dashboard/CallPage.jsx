@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, MoreVertical, PhoneOff } from 'lucide-react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, MoreVertical, PhoneOff, MessageCircle, Gamepad2 } from 'lucide-react'
 import DashboardNav from './DashboardNav'
 import ChatPanel from './ChatPanel'
 import SettingsModal from '../settings/SettingsModal'
@@ -47,6 +47,18 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
   const localVideoRef = useRef(null)
   const remoteVideoRef = useRef(null)
   const remoteStreamRef = useRef(null) // keep stream so we can reattach when video element moves (e.g. to right column)
+
+  // Stable callback refs — using useCallback so the function identity never changes between renders.
+  // If inline arrow functions were used instead, React would call the old ref with null and the new ref
+  // with the element on every re-render, causing srcObject to be reassigned and the video to flicker.
+  const remoteVideoCallbackRef = useCallback((el) => {
+    remoteVideoRef.current = el
+    if (el && remoteStreamRef.current) el.srcObject = remoteStreamRef.current
+  }, [])
+  const localVideoCallbackRef = useCallback((el) => {
+    localVideoRef.current = el
+    if (el && localStreamRef.current) el.srcObject = localStreamRef.current
+  }, [])
   const pcRef = useRef(null)
   const localStreamRef = useRef(null)
   const dataChannelRef = useRef(null)
@@ -71,23 +83,16 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
   // Game on main screen: when game is accepted, show it on main immediately
   const [gameOnMainScreen, setGameOnMainScreen] = useState(false)
   const [activeGameDescriptor, setActiveGameDescriptor] = useState(null) // { type, initiator, roundsTotal?, ... } so main area can render without ref timing
-  const [gameEndChoiceVisible, setGameEndChoiceVisible] = useState(false)
   const leftColumnRef = useRef(null)
 
   const emojis = ['😊', '😂', '❤️', '👍', '👋', '🎉', '😎', '🔥', '✨', '💯', '😍', '🤔', '😢', '😮', '👏', '🙌']
 
-  // When game is on main, both videos move to right column (new elements); reattach streams after mount
+  // Fallback: reattach streams after layout switch in case callback ref fired before stream was ready
   useEffect(() => {
-    if (!gameOnMainScreen) return
-    const apply = () => {
-      const remoteEl = remoteVideoRef.current
-      if (remoteEl && remoteStreamRef.current) remoteEl.srcObject = remoteStreamRef.current
-      const localEl = localVideoRef.current
-      if (localEl && localStreamRef.current) localEl.srcObject = localStreamRef.current
-    }
-    apply()
-    const t = setTimeout(apply, 50)
-    return () => clearTimeout(t)
+    const remoteEl = remoteVideoRef.current
+    if (remoteEl && remoteStreamRef.current && !remoteEl.srcObject) remoteEl.srcObject = remoteStreamRef.current
+    const localEl = localVideoRef.current
+    if (localEl && localStreamRef.current && !localEl.srcObject) localEl.srcObject = localStreamRef.current
   }, [gameOnMainScreen])
 
   // Cooldown timer for "Notify others" (1 min)
@@ -262,7 +267,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
         setGameInvitePending(null)
         setGameOnMainScreen(false)
         setActiveGameDescriptor(null)
-        setGameEndChoiceVisible(false)
         setInitiator(false)
         setIsConnecting(true)
         setPeerAudioMuted(false)
@@ -497,9 +501,9 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
           return
         }
         if (msg.type === 'gameCountdownStart') {
-          // Inviter: descriptor comes from message (accepter sent it). Fallback to ref for backwards compat.
+          // Inviter: descriptor comes from message (accepter sent it). We are the inviter so we play as X (initiator: true).
           const desc = msg.descriptor ?? gameTabHandlersRef.current?.getActiveGameForMain?.() ?? null
-          setActiveGameDescriptor(desc)
+          setActiveGameDescriptor(desc ? { ...desc, initiator: true } : null)
           setGameOnMainScreen(true)
           return
         }
@@ -516,7 +520,8 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
         if (gameEndTypes.includes(msg.type)) {
           appendSystem('Other user has stopped the game.')
           gameTabHandlersRef.current?.onGameEnd?.()
-          setGameEndChoiceVisible(true)
+          setGameOnMainScreen(false)
+          setActiveGameDescriptor(null)
           return
         }
         const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'whackAMoleStart', 'whackAMoleWhack', 'guessAnimalSoundStart', 'guessAnimalSoundAnswer', 'guessAnimalSoundNextRound']
@@ -703,7 +708,6 @@ gameTabHandlersRef.current?.reset?.()
         setGameInvitePending(null)
         setGameOnMainScreen(false)
         setActiveGameDescriptor(null)
-        setGameEndChoiceVisible(false)
         // Reset local audio and video to enabled (unmuted and video on)
         setAudioEnabled(true)
         setVideoEnabled(true)
@@ -1283,49 +1287,6 @@ gameTabHandlersRef.current?.reset?.()
           ref={containerRef}
           className="flex-1 flex flex-col md:flex-row gap-3 p-3 md:p-4 min-h-0 overflow-hidden relative"
         >
-          {/* ── Game end: Another round? / Play later ── */}
-          {gameEndChoiceVisible && (
-            <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm rounded-2xl md:rounded-3xl p-4">
-              <div
-                className={`rounded-2xl p-6 shadow-xl max-w-sm w-full ${
-                  isLight ? 'bg-white border border-gray-200' : 'bg-[#0f172a] border border-slate-700'
-                }`}
-              >
-                <p className={`text-center font-semibold mb-4 ${isLight ? 'text-gray-800' : 'text-white'}`}>
-                  Game ended
-                </p>
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGameEndChoiceVisible(false)
-                      setGameOnMainScreen(false)
-                      setActiveGameDescriptor(null)
-                      gameTabHandlersRef.current?.reset?.()
-                    }}
-                    className="flex-1 py-2.5 rounded-xl bg-[#1337ec] hover:bg-[#0f2bb5] text-white font-medium text-sm transition-colors"
-                  >
-                    Another round
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGameEndChoiceVisible(false)
-                      setGameOnMainScreen(false)
-                      setActiveGameDescriptor(null)
-                      gameTabHandlersRef.current?.onGameEnd?.()
-                    }}
-                    className={`flex-1 py-2.5 rounded-xl font-medium text-sm transition-colors ${
-                      isLight ? 'bg-gray-100 text-gray-700 hover:bg-gray-200' : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
-                    }`}
-                  >
-                    Play later
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* ── Left: main area (remote video when no game on main; game rendered here when game on main) ── */}
           {(() => {
             const activeGameForMain = gameOnMainScreen ? activeGameDescriptor : null
@@ -1351,7 +1312,8 @@ gameTabHandlersRef.current?.reset?.()
                       onClose={() => {
                         sendGameMessage({ type: 'gameEnd' })
                         gameTabHandlersRef.current?.onGameEnd?.()
-                        setGameEndChoiceVisible(true)
+                        setGameOnMainScreen(false)
+                        setActiveGameDescriptor(null)
                       }}
                       embedded
                     />
@@ -1367,7 +1329,8 @@ gameTabHandlersRef.current?.reset?.()
                       onClose={() => {
                         sendGameMessage({ type: 'gameEnd' })
                         gameTabHandlersRef.current?.onGameEnd?.()
-                        setGameEndChoiceVisible(true)
+                        setGameOnMainScreen(false)
+                        setActiveGameDescriptor(null)
                       }}
                       embedded
                     />
@@ -1383,7 +1346,8 @@ gameTabHandlersRef.current?.reset?.()
                       onClose={() => {
                         sendGameMessage({ type: 'gameEnd' })
                         gameTabHandlersRef.current?.onGameEnd?.()
-                        setGameEndChoiceVisible(true)
+                        setGameOnMainScreen(false)
+                        setActiveGameDescriptor(null)
                       }}
                       embedded
                     />
@@ -1399,7 +1363,8 @@ gameTabHandlersRef.current?.reset?.()
                       onClose={() => {
                         sendGameMessage({ type: 'gameEnd' })
                         gameTabHandlersRef.current?.onGameEnd?.()
-                        setGameEndChoiceVisible(true)
+                        setGameOnMainScreen(false)
+                        setActiveGameDescriptor(null)
                       }}
                       embedded
                     />
@@ -1417,7 +1382,8 @@ gameTabHandlersRef.current?.reset?.()
                       onClose={() => {
                         sendGameMessage({ type: 'gameEnd' })
                         gameTabHandlersRef.current?.onGameEnd?.()
-                        setGameEndChoiceVisible(true)
+                        setGameOnMainScreen(false)
+                        setActiveGameDescriptor(null)
                       }}
                       embedded
                     />
@@ -1433,7 +1399,8 @@ gameTabHandlersRef.current?.reset?.()
                       onClose={() => {
                         sendGameMessage({ type: 'gameEnd' })
                         gameTabHandlersRef.current?.onGameEnd?.()
-                        setGameEndChoiceVisible(true)
+                        setGameOnMainScreen(false)
+                        setActiveGameDescriptor(null)
                       }}
                       embedded
                     />
@@ -1452,7 +1419,7 @@ gameTabHandlersRef.current?.reset?.()
                 {isConnected ? (
                   <>
                     <video
-                      ref={remoteVideoRef}
+                      ref={remoteVideoCallbackRef}
                       autoPlay
                       playsInline
                       className="w-full h-full object-cover"
@@ -1548,13 +1515,13 @@ gameTabHandlersRef.current?.reset?.()
                   {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
                 </button>
 
-                {/* End Call */}
+                {/* End */}
                 <button
                   onClick={handleEndCall}
                   className="flex items-center gap-1.5 bg-red-500 hover:bg-red-600 text-white px-4 py-2.5 rounded-full shadow-md transition-colors font-semibold text-sm cursor-pointer"
                 >
                   <PhoneOff className="w-4 h-4" />
-                  End Call
+                  End
                 </button>
 
                 {/* Next */}
@@ -1576,9 +1543,9 @@ gameTabHandlersRef.current?.reset?.()
 
           {/* ── Right column: remote+self when game on main, else self + tags + chat ── */}
           <div className="flex flex-1 md:flex-none w-full md:w-72 lg:w-80 flex-col gap-3 min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden">
-            {/* When game on main: videos side-by-side on mobile, stacked on desktop; keep small on mobile */}
+            {/* When game on main: videos side-by-side on mobile, stacked on desktop; fill available space */}
             {gameOnMainScreen ? (
-              <div className="flex flex-row md:flex-col gap-2 md:gap-3 flex-shrink-0 md:flex-1 md:min-h-0 h-28 md:h-auto min-h-[120px]">
+              <div className="flex flex-row md:flex-col gap-2 md:gap-3 flex-1 min-h-0">
                 <div
                   ref={remoteVideoContainerRef}
                   className={`flex-1 min-w-0 min-h-0 rounded-2xl overflow-hidden relative ${
@@ -1586,7 +1553,7 @@ gameTabHandlersRef.current?.reset?.()
                   }`}
                 >
                   <video
-                    ref={remoteVideoRef}
+                    ref={remoteVideoCallbackRef}
                     autoPlay
                     playsInline
                     className="w-full h-full object-cover"
@@ -1608,7 +1575,7 @@ gameTabHandlersRef.current?.reset?.()
                   }`}
                 >
                   <video
-                    ref={localVideoRef}
+                    ref={localVideoCallbackRef}
                     autoPlay
                     muted
                     playsInline
@@ -1635,7 +1602,7 @@ gameTabHandlersRef.current?.reset?.()
               }`}
             >
               <video
-                ref={localVideoRef}
+                ref={localVideoCallbackRef}
                 autoPlay
                 muted
                 playsInline
@@ -1661,31 +1628,6 @@ gameTabHandlersRef.current?.reset?.()
             </div>
             )}
 
-            {/* Interest / topic tags (desktop only) */}
-            <div className="hidden md:flex items-center gap-2 flex-wrap flex-shrink-0">
-              {['#connect', '#chat', '#games'].map((tag, i) => (
-                <span
-                  key={tag}
-                  className={`text-xs font-medium px-3 py-1.5 rounded-full cursor-pointer select-none transition-colors ${
-                    i === 0
-                      ? 'bg-[#1337ec] text-white'
-                      : isLight
-                        ? 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                        : 'bg-gray-700 text-gray-400 hover:bg-gray-600'
-                  }`}
-                >
-                  {tag}
-                </span>
-              ))}
-              <button
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-base font-medium transition-colors cursor-pointer ${
-                  isLight ? 'bg-gray-100 text-gray-600 hover:bg-gray-200' : 'bg-gray-700 text-gray-400 hover:bg-gray-600'
-                }`}
-              >
-                +
-              </button>
-            </div>
-
             {/* Chat + Game panel (desktop only): flex-1 so it takes remaining space and input stays visible */}
             <div className="hidden md:flex flex-col flex-1 min-h-0 overflow-hidden">
               <ChatPanel
@@ -1708,7 +1650,7 @@ gameTabHandlersRef.current?.reset?.()
                 gameTabHandlersRef={gameTabHandlersRef}
                 gameOnMainScreen={gameOnMainScreen}
                 onAcceptGameCountdownStart={(descriptor) => { setActiveGameDescriptor(descriptor ?? null); setGameOnMainScreen(true) }}
-                onGameEndByUser={() => setGameEndChoiceVisible(true)}
+                onGameEndByUser={() => { setGameOnMainScreen(false); setActiveGameDescriptor(null); gameTabHandlersRef.current?.onGameEnd?.() }}
               />
             </div>
           </div>
@@ -1745,9 +1687,29 @@ gameTabHandlersRef.current?.reset?.()
               {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
             </button>
             <button
+              type="button"
+              onClick={() => { setSidePanelTab('chat'); setShowChat(true) }}
+              className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${
+                isLight ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white' : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
+              }`}
+              title="Chat"
+            >
+              <MessageCircle className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => { setSidePanelTab('game'); setShowChat(true) }}
+              className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${
+                isLight ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white' : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
+              }`}
+              title="Game"
+            >
+              <Gamepad2 className="w-4 h-4" />
+            </button>
+            <button
               onClick={handleEndCall}
               className="w-10 h-10 rounded-full flex items-center justify-center shadow-md bg-red-500 text-white hover:bg-red-600 transition-colors cursor-pointer"
-              title="End Call"
+              title="End"
             >
               <PhoneOff className="w-4 h-4" />
             </button>
@@ -1763,9 +1725,7 @@ gameTabHandlersRef.current?.reset?.()
 
           {/* ── Mobile: bottom chat sheet (swipe down to close) ── */}
           <div
-            className={`md:hidden absolute bottom-0 left-0 right-0 z-30 transition-transform ${
-              showChat ? 'translate-y-0' : 'translate-y-full'
-            }`}
+            className={`md:hidden absolute bottom-0 left-0 right-0 z-30 ${gameOnMainScreen ? 'translate-y-full' : `transition-transform ${showChat ? 'translate-y-0' : 'translate-y-full'}`}`}
             style={{ height: '55%' }}
           >
             <div
@@ -1810,22 +1770,11 @@ gameTabHandlersRef.current?.reset?.()
                 gameTabHandlersRef={gameTabHandlersRef}
                 gameOnMainScreen={gameOnMainScreen}
                 onAcceptGameCountdownStart={(descriptor) => { setActiveGameDescriptor(descriptor ?? null); setGameOnMainScreen(true) }}
-                onGameEndByUser={() => setGameEndChoiceVisible(true)}
+                onGameEndByUser={() => { setGameOnMainScreen(false); setActiveGameDescriptor(null); gameTabHandlersRef.current?.onGameEnd?.() }}
+                onClose={() => setShowChat(false)}
               />
             </div>
           </div>
-
-          {/* Mobile: chat toggle button */}
-          <button
-            className={`md:hidden absolute bottom-5 left-3 z-20 flex items-center gap-1.5 px-3 py-2 rounded-full shadow-md text-xs font-semibold transition-colors cursor-pointer ${
-              isLight
-                ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
-                : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
-            }`}
-            onClick={() => setShowChat((v) => !v)}
-          >
-            💬 {showChat ? 'Hide' : 'Chat'}
-          </button>
         </div>
       </div>
     </div>

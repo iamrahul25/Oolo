@@ -63,6 +63,8 @@ export default function ScribbleInCall({
 }) {
   const canvasRef = useRef(null)
   const containerRef = useRef(null)
+  const canvasWrapperRef = useRef(null)
+  const canvasAspectRef = useRef(null)
   const [roundCurrent, setRoundCurrent] = useState(1)
   const [scores, setScores] = useState({ me: 0, opponent: 0 })
   const [status, setStatus] = useState('waiting') // waiting | drawing | guessing | roundOver | matchOver
@@ -112,21 +114,34 @@ export default function ScribbleInCall({
   const [canvasSize, setCanvasSize] = useState({ w: 280, h: 175 })
 
   const updateCanvasSize = useCallback(() => {
-    if (!containerRef.current) return
-    const rect = containerRef.current.getBoundingClientRect()
-    const width = Math.max(120, Math.min(rect.width, 400))
-    const height = width / ASPECT_RATIO
+    const el = canvasAspectRef.current || canvasWrapperRef.current || containerRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const parentW = Math.max(120, rect.width)
+    const parentH = Math.max(75, rect.height)
+    // Width = 100% of parent; height = width / aspect ratio (maintain 16:10)
+    let width = parentW
+    let height = width / ASPECT_RATIO
+    if (height > parentH) {
+      height = parentH
+      width = height * ASPECT_RATIO
+    }
     setCanvasSize((prev) => (prev.w === width && prev.h === height ? prev : { w: width, h: height }))
   }, [])
 
   useEffect(() => {
     updateCanvasSize()
-    const el = containerRef.current
+    const el = canvasWrapperRef.current || containerRef.current
     if (!el) return
     const ro = new ResizeObserver(updateCanvasSize)
     ro.observe(el)
     return () => ro.disconnect()
   }, [updateCanvasSize])
+
+  // Re-measure when canvas wrapper mounts (ref may not be set on first effect run)
+  useEffect(() => {
+    if (canvasWrapperRef.current) updateCanvasSize()
+  }, [updateCanvasSize, status])
 
   const clearCanvas = useCallback((ctx, w, h) => {
     if (!ctx) return
@@ -529,12 +544,12 @@ export default function ScribbleInCall({
 
   const { w, h } = canvasSize
   const panelClass = embedded
-    ? 'flex-1 flex flex-col min-h-0 overflow-auto bg-gray-800 p-2 md:p-3'
-    : 'absolute inset-0 z-30 flex flex-col bg-gray-900/95 backdrop-blur-sm p-4'
+    ? 'flex-1 flex flex-col min-h-0 overflow-hidden bg-gray-800 p-2 md:p-3'
+    : 'absolute inset-0 z-30 flex flex-col min-h-0 overflow-hidden bg-gray-900/95 backdrop-blur-sm p-4'
 
   return (
     <div className={panelClass}>
-      <div className={`flex items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-3'}`}>
+      <div className={`flex items-center justify-between gap-2 flex-shrink-0 ${embedded ? 'mb-2' : 'mb-3'}`}>
         <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Scribble</h2>
         <div className="flex items-center gap-2">
           <button type="button" onClick={handleClose} className="py-1.5 px-3 rounded-lg bg-amber-500 text-gray-900 hover:bg-amber-400 text-sm font-medium transition-colors" title="Cancel and notify other player">Stop game</button>
@@ -546,7 +561,7 @@ export default function ScribbleInCall({
         </div>
       </div>
 
-      <div className={`flex justify-between items-center rounded-lg bg-white/10 px-2 py-1.5 ${embedded ? 'mb-2' : 'mb-3'}`}>
+      <div className={`flex justify-between items-center rounded-lg bg-white/10 px-2 py-1.5 flex-shrink-0 ${embedded ? 'mb-2' : 'mb-3'}`}>
         <div className="text-center min-w-0">
           <p className="text-[0.6rem] uppercase text-gray-400 truncate">{myName || 'You'}</p>
           <p className={`text-[#667eea] font-mono ${embedded ? 'text-sm' : 'text-base'}`}>{scores.me}</p>
@@ -562,11 +577,11 @@ export default function ScribbleInCall({
       </div>
 
       {status === 'waiting' && (
-        <p className="text-center text-gray-400 text-sm mb-2">Waiting for {peerName} to start the round...</p>
+        <p className="text-center text-gray-400 text-sm mb-2 flex-shrink-0">Waiting for {peerName} to start the round...</p>
       )}
 
       {status === 'drawing' && (
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm mb-2">
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm mb-2 flex-shrink-0">
           <p className="text-gray-400">
             <span className="text-[#667eea] font-medium">You&apos;re drawing:</span>{' '}
             <span className="text-white font-mono">{currentWord}</span>
@@ -578,7 +593,7 @@ export default function ScribbleInCall({
       )}
 
       {status === 'guessing' && (
-        <div className="text-center mb-2">
+        <div className="text-center mb-2 flex-shrink-0">
           <p className="text-gray-400 text-sm">Guess the word from the drawing!</p>
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 mt-0.5">
             <p className="text-white font-mono text-sm tabular-nums" title="Elapsed time">
@@ -597,26 +612,40 @@ export default function ScribbleInCall({
         </div>
       )}
 
-      <div ref={containerRef} className="flex-1 flex flex-col min-h-0 w-full min-w-0">
-        <div className="flex justify-center mb-2 w-full">
-          <canvas
-            ref={canvasRef}
-            width={w}
-            height={h}
-            className="border border-white/20 rounded-lg bg-gray-800 touch-none w-full"
-            style={{ maxWidth: '100%', aspectRatio: ASPECT_RATIO }}
-            onMouseDown={handlePointerDown}
-            onMouseMove={handlePointerMove}
-            onMouseUp={handlePointerUp}
-            onMouseLeave={handlePointerUp}
-            onTouchStart={handlePointerDown}
-            onTouchMove={handlePointerMove}
-            onTouchEnd={handlePointerUp}
-          />
+      <div ref={containerRef} className="flex-1 flex flex-col min-h-0 w-full min-w-0 overflow-hidden">
+        <div
+          ref={canvasWrapperRef}
+          className="flex-1 min-h-0 min-w-0 flex justify-center items-center mb-2 w-full overflow-hidden"
+          style={{ containerType: 'size' }}
+        >
+          <div
+            ref={canvasAspectRef}
+            className="flex justify-center items-center shrink-0"
+            style={{
+              width: 'min(100cqw, 160cqh)',
+              aspectRatio: ASPECT_RATIO,
+              maxHeight: '100cqh',
+            }}
+          >
+            <canvas
+              ref={canvasRef}
+              width={w}
+              height={h}
+              className="border border-white/20 rounded-lg bg-gray-800 touch-none block"
+              style={{ width: '100%', height: '100%' }}
+              onMouseDown={handlePointerDown}
+              onMouseMove={handlePointerMove}
+              onMouseUp={handlePointerUp}
+              onMouseLeave={handlePointerUp}
+              onTouchStart={handlePointerDown}
+              onTouchMove={handlePointerMove}
+              onTouchEnd={handlePointerUp}
+            />
+          </div>
         </div>
 
         {isDrawer && status === 'drawing' && (
-          <div className="flex flex-col gap-2 mb-2">
+          <div className="flex flex-col gap-2 mb-2 flex-shrink-0">
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               {COLOR_OPTIONS.map((color) => (
                 <button
@@ -675,8 +704,8 @@ export default function ScribbleInCall({
               </button>
             </div>
             {guessAttempts.length > 0 && (
-              <div className="mt-2 rounded-lg bg-gray-700/80 border border-white/10 overflow-hidden">
-                <div className="flex items-center justify-between gap-2 px-2 py-1 border-b border-white/10">
+              <div className="mt-2 rounded-lg bg-gray-700/80 border border-white/10 overflow-hidden flex-shrink-0 flex flex-col max-h-24">
+                <div className="flex items-center justify-between gap-2 px-2 py-1 border-b border-white/10 flex-shrink-0">
                   <p className="text-[10px] uppercase text-gray-400 truncate">
                     Guesses from {peerName || 'partner'}
                   </p>
@@ -684,7 +713,7 @@ export default function ScribbleInCall({
                     Wrong: <span className="text-white font-mono">{partnerWrongAttempts}</span>
                   </p>
                 </div>
-                <div ref={guessesListRef} className="max-h-24 overflow-y-auto p-1.5 space-y-1">
+                <div ref={guessesListRef} className="min-h-0 overflow-y-auto overflow-x-hidden p-1.5 space-y-1">
                   {guessAttempts.map((a, i) => (
                     <div
                       key={i}
@@ -705,7 +734,7 @@ export default function ScribbleInCall({
         )}
 
         {status === 'guessing' && (
-          <div className="mb-2">
+          <div className="mb-2 flex-shrink-0">
             <p className="text-center text-white font-mono text-lg tracking-widest mb-2">{blanks}</p>
             <form onSubmit={handleGuessSubmit} className="flex gap-2">
               <input
@@ -731,7 +760,7 @@ export default function ScribbleInCall({
         )}
 
         {status === 'roundOver' && (
-          <div className={`text-center ${embedded ? 'mt-2' : 'mt-4'}`}>
+          <div className={`text-center flex-shrink-0 ${embedded ? 'mt-2' : 'mt-4'}`}>
             <p className="text-white font-semibold text-sm mb-1">
               {lastRoundScore != null ? `Correct! +${lastRoundScore} points (less time & fewer tries = more points)` : 'Round over'}
             </p>
@@ -756,7 +785,7 @@ export default function ScribbleInCall({
         )}
 
         {status === 'matchOver' && (
-          <div className="text-center w-full rounded-lg bg-white/10 p-3 mt-2">
+          <div className="text-center w-full rounded-lg bg-white/10 p-3 mt-2 flex-shrink-0 overflow-auto min-h-0">
             <h3 className="text-white font-bold text-sm mb-2">Match over</h3>
             <p className="text-gray-300 text-sm mb-3">
               You {scores.me} – {scores.opponent} {peerName}
