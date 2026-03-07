@@ -6,8 +6,10 @@ import IdentifyPictureInCall from './IdentifyPictureInCall'
 import WhackAMoleInCall from './WhackAMoleInCall'
 import GuessAnimalSoundInCall from './GuessAnimalSoundInCall'
 import ChessInCall from './ChessInCall'
+import TapRaceInCall from './TapRaceInCall'
 
 const ROUND_OPTIONS = [1, 3, 5, 7]
+const TAP_RACE_DURATIONS = [15, 30, 60, 120] // 15s, 30s, 1min, 2min
 const CHESS_TIME_OPTIONS = [
   { label: '3 min', value: 180 },
   { label: '5 min', value: 300 },
@@ -39,7 +41,9 @@ function GameTabContentInner(
   const [showWhackAMole, setShowWhackAMole] = useState(false)
   const [showGuessAnimalSound, setShowGuessAnimalSound] = useState(false)
   const [showChess, setShowChess] = useState(false)
+  const [showTapRace, setShowTapRace] = useState(false)
   const [gameType, setGameType] = useState('tictactoe')
+  const [gameTapRaceDuration, setGameTapRaceDuration] = useState(30)
   const [gameRounds, setGameRounds] = useState(3)
   const [gamePictureCount, setGamePictureCount] = useState(10)
   const [gameTimeLimit, setGameTimeLimit] = useState(60)
@@ -61,12 +65,13 @@ function GameTabContentInner(
         if (showWhackAMole) return { type: 'whackamole', initiator: gameInitiator, timeLimit: gameTimeLimit, gridSize: gameWhackGrid, difficultyLevel: gameWhackDifficultyLevel }
         if (showGuessAnimalSound) return { type: 'guessanimalsound', initiator: gameInitiator, rounds: gameAnimalSoundRounds }
         if (showChess) return { type: 'chess', initiator: gameInitiator, timeControl: chessTimeControl }
+        if (showTapRace) return { type: 'taprace', initiator: gameInitiator, durationSec: gameTapRaceDuration }
         return null
       },
       onGameInviteAccept(msg) {
         setGameInvitePending(null)
         setGameInviteSent(false)
-        const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : 'tictactoe'
+        const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : 'tictactoe'
         setGameType(game)
         if (game === 'typingrace') {
           const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
@@ -97,6 +102,11 @@ function GameTabContentInner(
           setChessTimeControl(tc)
           setGameInitiator(true)
           setShowChess(true)
+        } else if (game === 'taprace') {
+          const dur = [15, 30, 60, 120].includes(msg.durationSec) ? msg.durationSec : 30
+          setGameTapRaceDuration(dur)
+          setGameInitiator(true)
+          setShowTapRace(true)
         } else {
           setGameRounds(msg.rounds ?? 3)
           setGameInitiator(true)
@@ -115,6 +125,7 @@ function GameTabContentInner(
         setShowWhackAMole(false)
         setShowGuessAnimalSound(false)
         setShowChess(false)
+        setShowTapRace(false)
       },
       reset() {
         setShowTicTacToe(false)
@@ -124,6 +135,7 @@ function GameTabContentInner(
         setShowWhackAMole(false)
         setShowGuessAnimalSound(false)
         setShowChess(false)
+        setShowTapRace(false)
         setGameInviteSent(false)
         setGameInitiator(false)
       },
@@ -144,10 +156,11 @@ function GameTabContentInner(
       gameWhackDifficultyLevel,
       gameAnimalSoundRounds,
       chessTimeControl,
+      gameTapRaceDuration,
     ]
   )
 
-  const noGameActive = !showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole && !showGuessAnimalSound && !showChess
+  const noGameActive = !showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole && !showGuessAnimalSound && !showChess && !showTapRace
 
   const handleAcceptInvite = () => {
     const game = gameInvitePending.game
@@ -199,6 +212,15 @@ function GameTabContentInner(
       setGameInitiator(false)
       setShowChess(true)
       descriptor = { type: 'chess', initiator: false, timeControl: tc }
+    } else if (game === 'taprace') {
+      const durationSec = gameInvitePending.durationSec ?? 30
+      sendGameMessage({ type: 'gameInviteAccept', game, durationSec })
+      setGameTapRaceDuration(durationSec)
+      setGameType(game)
+      setGameInvitePending(null)
+      setGameInitiator(false)
+      setShowTapRace(true)
+      descriptor = { type: 'taprace', initiator: false, durationSec }
     } else {
       const roundsTotal = gameInvitePending.rounds ?? 3
       sendGameMessage({ type: 'gameInviteAccept', game, rounds: roundsTotal })
@@ -235,6 +257,9 @@ function GameTabContentInner(
       sendGameMessage({ type: 'gameInvite', game: gameType, rounds })
     } else if (gameType === 'chess') {
       sendGameMessage({ type: 'gameInvite', game: gameType, timeControl: chessTimeControl })
+    } else if (gameType === 'taprace') {
+      const dur = [15, 30, 60, 120].includes(gameTapRaceDuration) ? gameTapRaceDuration : 30
+      sendGameMessage({ type: 'gameInvite', game: gameType, durationSec: dur })
     } else {
       sendGameMessage({ type: 'gameInvite', game: gameType, rounds: gameRounds })
     }
@@ -259,9 +284,11 @@ function GameTabContentInner(
                       ? `Guess the Animal Sound — ${gameInvitePending.rounds} rounds`
                       : gameInvitePending.game === 'chess'
                         ? `Chess — ${gameInvitePending.timeControl ? (gameInvitePending.timeControl < 3600 ? `${gameInvitePending.timeControl / 60} min` : `${gameInvitePending.timeControl / 3600}h`) : 'Unlimited'}`
-                        : gameInvitePending.game === 'scribble'
-                          ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
-                          : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
+                        : gameInvitePending.game === 'taprace'
+                          ? `Tap Race — ${gameInvitePending.durationSec === 60 ? '1 min' : gameInvitePending.durationSec === 120 ? '2 min' : `${gameInvitePending.durationSec}s`}`
+                          : gameInvitePending.game === 'scribble'
+                            ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
+                            : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
             </p>
             <div className="flex gap-2">
               <button
@@ -302,7 +329,7 @@ function GameTabContentInner(
             <p className="text-gray-400 text-sm">Play a game with your partner. Choose game, then send an invite.</p>
             <p className="text-xs text-gray-500">Game:</p>
             <div className="flex gap-2 flex-wrap">
-              {['tictactoe', 'scribble', 'typingrace', 'identifypicture', 'whackamole', 'guessanimalsound', 'chess'].map((game) => (
+              {['tictactoe', 'scribble', 'typingrace', 'taprace', 'identifypicture', 'whackamole', 'guessanimalsound', 'chess'].map((game) => (
                 <button
                   key={game}
                   type="button"
@@ -313,6 +340,7 @@ function GameTabContentInner(
                   {game === 'tictactoe' && 'Tic Tac Toe'}
                   {game === 'scribble' && 'Scribble'}
                   {game === 'typingrace' && 'Typing Race'}
+                  {game === 'taprace' && 'Tap Race'}
                   {game === 'identifypicture' && 'Identify Picture'}
                   {game === 'whackamole' && 'Whack-a-Mole'}
                   {game === 'guessanimalsound' && 'Guess the Animal Sound'}
@@ -320,6 +348,24 @@ function GameTabContentInner(
                 </button>
               ))}
             </div>
+            {gameType === 'taprace' && (
+              <>
+                <p className="text-xs text-gray-500 mt-1">Duration:</p>
+                <div className="flex gap-2 flex-wrap">
+                  {TAP_RACE_DURATIONS.map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => setGameTapRaceDuration(sec)}
+                      className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gameTapRaceDuration === sec ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                        }`}
+                    >
+                      {sec === 60 ? '1 min' : sec === 120 ? '2 min' : `${sec}s`}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             {gameType === 'typingrace' && (
               <>
                 <p className="text-xs text-gray-500 mt-1">Time limit:</p>
@@ -631,6 +677,34 @@ function GameTabContentInner(
           onClose={() => {
             sendGameMessage({ type: 'gameEnd' })
             setShowChess(false)
+            onGameEndByUser?.()
+          }}
+          embedded
+        />
+      </div>
+    )
+  }
+
+  if (showTapRace) {
+    if (gameOnMainScreen) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-gray-500 text-sm">
+          Game on main screen. Use &quot;End game&quot; above or switch tabs.
+        </div>
+      )
+    }
+    return (
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <TapRaceInCall
+          sendGameMessage={sendGameMessage}
+          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+          initiator={gameInitiator}
+          durationSec={[15, 30, 60, 120].includes(gameTapRaceDuration) ? gameTapRaceDuration : 30}
+          myName={userName}
+          peerName={peerUsername}
+          onClose={() => {
+            sendGameMessage({ type: 'gameEnd' })
+            setShowTapRace(false)
             onGameEndByUser?.()
           }}
           embedded
