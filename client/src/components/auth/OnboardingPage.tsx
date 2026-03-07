@@ -4,16 +4,21 @@ import { Video, Mic, Sparkles, Rocket } from 'lucide-react'
 const INTERESTS = [
   'tech', 'art', 'travel', 'gaming', 'music', 'fitness',
   'coding', 'movies', 'nature', 'photography'
-]
+] as const
 
-export default function OnboardingPage({ onComplete, onlineCount }) {
+export interface OnboardingPageProps {
+  onComplete: (data?: { interests?: string[] }) => void
+  onlineCount: number
+}
+
+export default function OnboardingPage({ onComplete, onlineCount }: OnboardingPageProps) {
   const [step, setStep] = useState(1)
-  const [selectedInterests, setSelectedInterests] = useState([])
+  const [selectedInterests, setSelectedInterests] = useState<string[]>([])
   const [cameraAllowed, setCameraAllowed] = useState(false)
   const [micAllowed, setMicAllowed] = useState(false)
   const [ageVerified, setAgeVerified] = useState(false)
 
-  const toggleInterest = (interest) => {
+  const toggleInterest = (interest: string) => {
     setSelectedInterests((prev) =>
       prev.includes(interest)
         ? prev.filter((i) => i !== interest)
@@ -62,7 +67,6 @@ export default function OnboardingPage({ onComplete, onlineCount }) {
     <div className="min-h-screen flex items-center justify-center bg-[#f4f4f8] p-4">
       <div className="w-full max-w-xl md:max-w-2xl">
         <div className="bg-white rounded-3xl p-6 md:p-8 shadow-2xl">
-          {/* Header */}
           <div className="text-center mb-5">
             <h1 className="text-xl md:text-3xl font-bold text-gray-900 mb-1.5 md:mb-2">
               Setup your profile
@@ -75,7 +79,6 @@ export default function OnboardingPage({ onComplete, onlineCount }) {
             </div>
           </div>
 
-          {/* Step 1: Interests */}
           {step === 1 && (
             <div className="space-y-3">
               <div className="flex items-center gap-3 mb-4">
@@ -101,10 +104,8 @@ export default function OnboardingPage({ onComplete, onlineCount }) {
             </div>
           )}
 
-          {/* Step 2: Permissions & Verification */}
           {step === 2 && (
             <div className="space-y-4">
-              {/* Camera Permission */}
               <div
                 className={`border rounded-2xl p-3 md:p-4 transition-all ${
                   cameraAllowed
@@ -138,7 +139,6 @@ export default function OnboardingPage({ onComplete, onlineCount }) {
                 </div>
               </div>
 
-              {/* Microphone Permission */}
               <div
                 className={`border rounded-2xl p-3 md:p-4 transition-all ${
                   micAllowed
@@ -172,7 +172,6 @@ export default function OnboardingPage({ onComplete, onlineCount }) {
                 </div>
               </div>
 
-              {/* Age Verification */}
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -192,7 +191,6 @@ export default function OnboardingPage({ onComplete, onlineCount }) {
             </div>
           )}
 
-          {/* Action Buttons */}
           <div className="mt-5 flex gap-2.5">
             {step === 2 && (
               <button
@@ -223,15 +221,13 @@ export default function OnboardingPage({ onComplete, onlineCount }) {
             </button>
           </div>
 
-          {/* Terms */}
           <p className="mt-4 text-xs text-center text-gray-500">
             By clicking &quot;Start Connecting&quot;, you agree to our{' '}
-            <button className="text-[#1337ec] hover:underline cursor-pointer">Terms of Service</button> and{' '}
-            <button className="text-[#1337ec] hover:underline cursor-pointer">Community Guidelines</button>.
+            <button type="button" className="text-[#1337ec] hover:underline cursor-pointer">Terms of Service</button> and{' '}
+            <button type="button" className="text-[#1337ec] hover:underline cursor-pointer">Community Guidelines</button>.
           </p>
         </div>
 
-        {/* Footer Stats */}
         <div className="mt-6 flex justify-center gap-6 text-gray-600 text-xs md:text-sm">
           <div className="text-center">
             <div className="font-bold text-lg">{(onlineCount || 0).toLocaleString()}</div>

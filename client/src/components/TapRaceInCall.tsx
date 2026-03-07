@@ -16,7 +16,7 @@ function playTapSound() {
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06)
     osc.start(ctx.currentTime)
     osc.stop(ctx.currentTime + 0.06)
-  } catch (_) {}
+  } catch { /* audio not available */ }
 }
 
 const TAP_RACE_DURATIONS = [

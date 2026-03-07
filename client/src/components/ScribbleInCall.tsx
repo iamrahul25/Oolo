@@ -94,11 +94,11 @@ export default function ScribbleInCall({
   const [wrongAttemptCount, setWrongAttemptCount] = useState(0) // guesser: my wrong guesses this round
   const [partnerWrongAttempts, setPartnerWrongAttempts] = useState(0) // drawer: partner's wrong count this round
   const [, setToolbarTick] = useState(0)
-  const toolbarTickRef = useRef(() => {})
-  const setGuessAttemptsRef = useRef(() => {})
-  const setWrongAttemptCountRef = useRef(() => {})
-  const setPartnerWrongAttemptsRef = useRef(() => {})
-  const guessesListRef = useRef(null)
+  const toolbarTickRef = useRef<() => void>(() => {})
+  const setGuessAttemptsRef = useRef<((arg?: unknown) => void) | (() => void)>(() => {})
+  const setWrongAttemptCountRef = useRef<((arg?: number | ((c: number) => number)) => void) | (() => void)>(() => {})
+  const setPartnerWrongAttemptsRef = useRef<((arg?: number) => void) | (() => void)>(() => {})
+  const guessesListRef = useRef<HTMLDivElement | null>(null)
   toolbarTickRef.current = () => setToolbarTick((t) => t + 1)
   setGuessAttemptsRef.current = setGuessAttempts
   setWrongAttemptCountRef.current = setWrongAttemptCount

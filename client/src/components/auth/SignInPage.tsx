@@ -2,10 +2,14 @@ import React from 'react'
 import { Shield } from 'lucide-react'
 import GlobalHeader from '../GlobalHeader'
 
-export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount }) {
+export interface SignInPageProps {
+  onSignIn: () => void
+  onContinueAsGuest: () => void
+  onlineCount: number
+}
+
+export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount }: SignInPageProps) {
   const handleGoogleSignIn = () => {
-    // For now, just proceed directly
-    // In production, integrate with Google OAuth
     onSignIn()
   }
 
@@ -14,7 +18,6 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount })
       <GlobalHeader />
       <div className="flex-1 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        {/* Logo/Icon */}
         <div className="flex justify-center mb-8">
           <div className="w-14 h-14 bg-[#1337ec] rounded-2xl flex items-center justify-center p-2 shadow-2xl">
             <div className="grid grid-cols-2 gap-[3px] w-full h-full">
@@ -26,7 +29,6 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount })
           </div>
         </div>
 
-        {/* Main Card */}
         <div className="bg-white rounded-3xl p-10 shadow-2xl text-center">
           <h1 className="text-3xl font-bold text-gray-900 mb-3">
             Welcome to AnyConnect
@@ -35,7 +37,6 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount })
             Join the world&apos;s most secure and premium community for spontaneous human connections.
           </p>
 
-          {/* Google Sign In Button */}
           <button
             onClick={handleGoogleSignIn}
             className="w-full bg-[#1337ec] text-white font-semibold py-4 px-6 rounded-2xl hover:bg-[#0f2ba7] transition-all shadow-lg hover:shadow-xl hover:-translate-y-0.5 active:translate-y-0 mb-3 flex items-center justify-center gap-3 cursor-pointer"
@@ -61,7 +62,6 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount })
             Sign in with Google
           </button>
 
-          {/* Guest CTA */}
           <button
             type="button"
             onClick={onContinueAsGuest}
@@ -70,14 +70,12 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount })
             Continue as guest
           </button>
 
-          {/* Trust Badge */}
           <div className="flex items-center justify-center gap-2 text-sm text-gray-500">
             <Shield className="w-4 h-4 text-green-600" />
             <span>High-trust, encrypted connections</span>
           </div>
         </div>
 
-        {/* Footer Stats */}
         <div className="mt-8 flex justify-center gap-6 text-gray-600 text-sm">
           <div className="text-center">
             <div className="font-bold text-lg">{(onlineCount || 0).toLocaleString()}</div>

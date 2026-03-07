@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
-import { X, Clock, Crown, RotateCcw, Flag } from 'lucide-react'
+import { X, Clock, Crown, Flag } from 'lucide-react'
 
 /* ─── piece constants ─── */
 const W = 'w', B = 'b'
@@ -365,11 +365,11 @@ function playSound(type) {
                         g2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8)
                         osc2.start(ctx.currentTime)
                         osc2.stop(ctx.currentTime + 0.8)
-                    } catch { }
+                    } catch { /* audio not available */ }
                 }, 300)
                 break
         }
-    } catch { }
+    } catch { /* audio not available */ }
 }
 
 /* ─── format time ─── */
@@ -528,7 +528,7 @@ export default function ChessInCall({
     }, [board, turn])
 
     /* ── process a move (shared between local and remote) ── */
-    const processMove = useCallback((move, isLocal) => {
+    const processMove = useCallback((move, _isLocal) => {
         const curBoard = boardRef.current
         const curEnPassant = enPassantRef.current
         const curCastling = castlingRef.current

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, Maximize2, Minimize2 } from 'lucide-react'
+import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import DashboardNav from './DashboardNav'
 import ChatPanel from './ChatPanel'
 import SettingsModal from '../settings/SettingsModal'
@@ -19,12 +20,22 @@ const ICE_SERVERS = [
   { urls: 'stun:stun1.l.google.com:19302' }
 ]
 
-export default function CallPage({ ws, userId: _userId, userName, queueCount: _queueCount, onlineCount, onEndCall, onLogout }) {
+export interface CallPageProps {
+  ws: WebSocket | null
+  userId: string | null
+  userName: string
+  queueCount: number
+  onlineCount: number
+  onEndCall: () => void
+  onLogout: () => void
+}
+
+export default function CallPage({ ws, userName, queueCount: _queueCount, onlineCount, onEndCall, onLogout }: CallPageProps) {
   const [matched, setMatched] = useState(false)
-  const [peerId, setPeerId] = useState(null)
-  const [peerUsername, setPeerUsername] = useState(null)
+  const [peerId, setPeerId] = useState<string | null>(null)
+  const [peerUsername, setPeerUsername] = useState<string | null>(null)
   const [_initiator, setInitiator] = useState(false)
-  const [messages, setMessages] = useState([])
+  const [messages, setMessages] = useState<{ from: string; text: string; senderName?: string | null; timestamp: Date }[]>([])
   const [isConnecting, setIsConnecting] = useState(true)
   const [videoEnabled, setVideoEnabled] = useState(true)
   const [audioEnabled, setAudioEnabled] = useState(true)
@@ -42,7 +53,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
   const [isDragging, setIsDragging] = useState(false)
   const [isResizingLocal, setIsResizingLocal] = useState(false)
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
-  const [resizeStart, setResizeStart] = useState({ x: 0, y: 0, width: 0, height: 0 })
+  const [resizeStart, setResizeStart] = useState<{ x: number; y: number; width: number; height: number; startX?: number; startY?: number; corner?: string | null }>({ x: 0, y: 0, width: 0, height: 0 })
   const containerRef = useRef(null)
   const remoteVideoContainerRef = useRef(null)
   const mainContainerRef = useRef(null)
@@ -55,29 +66,29 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
   // Stable callback refs — using useCallback so the function identity never changes between renders.
   // If inline arrow functions were used instead, React would call the old ref with null and the new ref
   // with the element on every re-render, causing srcObject to be reassigned and the video to flicker.
-  const remoteVideoCallbackRef = useCallback((el) => {
+  const remoteVideoCallbackRef = useCallback((el: HTMLVideoElement | null) => {
     remoteVideoRef.current = el
     if (el && remoteStreamRef.current) el.srcObject = remoteStreamRef.current
   }, [])
-  const localVideoCallbackRef = useCallback((el) => {
+  const localVideoCallbackRef = useCallback((el: HTMLVideoElement | null) => {
     localVideoRef.current = el
     if (el && localStreamRef.current) el.srcObject = localStreamRef.current
   }, [])
-  const pcRef = useRef(null)
-  const localStreamRef = useRef(null)
-  const dataChannelRef = useRef(null)
+  const pcRef = useRef<RTCPeerConnection | null>(null)
+  const localStreamRef = useRef<MediaStream | null>(null)
+  const dataChannelRef = useRef<RTCDataChannel | null>(null)
   const wsRef = useRef(ws)
-  const pendingCandidatesRef = useRef([])
+  const pendingCandidatesRef = useRef<unknown[]>([])
   const isProcessingNextRef = useRef(false)
-  const peerUsernameRef = useRef(null)
+  const peerUsernameRef = useRef<string | null>(null)
   const isMatchedRef = useRef(false)
-  const pendingSignalsRef = useRef([]) // Queue for signals that arrive before peer connection is ready
-  const gameMessageHandlerRef = useRef(null)
+  const pendingSignalsRef = useRef<{ from: string; data: unknown }[]>([])
+  const gameMessageHandlerRef = useRef<((msg: unknown) => void) | null>(null)
 
-  const [gameInvitePending, setGameInvitePending] = useState(null) // when peer sent game invite (set in CallPage so dc can update it)
+  const [gameInvitePending, setGameInvitePending] = useState<GameInvitePending | null>(null)
   const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
-  const gameTabHandlersRef = useRef(null) // ref to GameTabContent for invite accept/decline/end/reset
+  const gameTabHandlersRef = useRef<GameTabContentRef | null>(null)
   const [theme, setTheme] = useState('light') // 'light' | 'dark'
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
@@ -100,7 +111,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
 
   // Game on main screen: when game is accepted, show it on main immediately
   const [gameOnMainScreen, setGameOnMainScreen] = useState(false)
-  const [activeGameDescriptor, setActiveGameDescriptor] = useState(null) // { type, initiator, roundsTotal?, ... } so main area can render without ref timing
+  const [activeGameDescriptor, setActiveGameDescriptor] = useState<ActiveGameDescriptor | null>(null)
   const leftColumnRef = useRef(null)
 
   const emojis = ['😊', '😂', '❤️', '👍', '👋', '🎉', '😎', '🔥', '✨', '💯', '😍', '🤔', '😢', '😮', '👏', '🙌']
@@ -203,8 +214,8 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
 
       const handleViewportScroll = () => {
         // Prevent any scrolling in the visual viewport
-        if (window.visualViewport) {
-          window.visualViewport.scrollTop = 0
+        if (window.visualViewport && 'scrollTop' in window.visualViewport) {
+          (window.visualViewport as { scrollTop: number }).scrollTop = 0
         }
       }
 
@@ -505,7 +516,9 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
       // Process any pending signals that arrived before peer connection was created
       while (pendingSignalsRef.current.length > 0) {
         const pendingSignal = pendingSignalsRef.current.shift()
-        console.log('Processing pending signal:', pendingSignal.data.type)
+        if (!pendingSignal) break
+        const data = pendingSignal.data as { type?: string }
+        console.log('Processing pending signal:', data.type)
         await handleSignal(pendingSignal.from, pendingSignal.data)
       }
     } catch (err) {
@@ -838,7 +851,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
     }
   }
 
-  function sendVideoStatus(enabled) {
+  function sendVideoStatus(enabled?: boolean) {
     if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
       try {
         const videoStatus = JSON.stringify({
@@ -865,7 +878,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
     }
   }
 
-  function sendMuteStatus(muted) {
+  function sendMuteStatus(muted?: boolean) {
     if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
       try {
         const muteStatus = JSON.stringify({
@@ -1082,8 +1095,8 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
       const maxX = Math.max(0, containerRect.width - currentWidth)
       const maxY = Math.max(0, containerRect.height - currentHeight)
 
-      let newX = Math.max(0, Math.min(currentX, maxX))
-      let newY = Math.max(0, Math.min(currentY, maxY))
+      const newX = Math.max(0, Math.min(currentX, maxX))
+      const newY = Math.max(0, Math.min(currentY, maxY))
 
       // Only update if position changed
       if (newX !== currentX || newY !== currentY) {

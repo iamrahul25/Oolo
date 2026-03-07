@@ -1,4 +1,5 @@
 import React, { useState, useImperativeHandle, forwardRef } from 'react'
+import type { GameType, GameInvitePending as GameInvitePendingType, ActiveGameDescriptor, GameTabContentRef } from '../types'
 import TicTacToeInCall from './TicTacToeInCall'
 import ScribbleInCall from './ScribbleInCall'
 import TypingRaceInCall from './TypingRaceInCall'
@@ -24,6 +25,18 @@ const CHESS_TIME_OPTIONS = [
   { label: '∞ Full', value: 0 },
 ]
 
+export interface GameTabContentProps {
+  peerUsername: string | null
+  userName: string
+  sendGameMessage: (msg: Record<string, unknown>) => void
+  gameMessageHandlerRef: React.MutableRefObject<((msg: unknown) => void) | null>
+  gameInvitePending: GameInvitePendingType | null
+  setGameInvitePending: (v: GameInvitePendingType | null) => void
+  gameOnMainScreen: boolean
+  onAcceptGameCountdownStart?: (descriptor: ActiveGameDescriptor) => void
+  onGameEndByUser?: () => void
+}
+
 function GameTabContentInner(
   {
     peerUsername,
@@ -35,8 +48,8 @@ function GameTabContentInner(
     gameOnMainScreen,
     onAcceptGameCountdownStart,
     onGameEndByUser,
-  },
-  ref
+  }: GameTabContentProps,
+  ref: React.Ref<GameTabContentRef>
 ) {
   const [showTicTacToe, setShowTicTacToe] = useState(false)
   const [showScribble, setShowScribble] = useState(false)
@@ -48,7 +61,7 @@ function GameTabContentInner(
   const [showTapRace, setShowTapRace] = useState(false)
   const [showRockPaperScissors, setShowRockPaperScissors] = useState(false)
   const [showGuessCountryFlag, setShowGuessCountryFlag] = useState(false)
-  const [gameType, setGameType] = useState('tictactoe')
+  const [gameType, setGameType] = useState<GameType>('tictactoe')
   const [gameTapRaceDuration, setGameTapRaceDuration] = useState(30)
   const [gameRounds, setGameRounds] = useState(3)
   const [gameRpsRounds, setGameRpsRounds] = useState(10)
@@ -192,8 +205,9 @@ function GameTabContentInner(
   const noGameActive = !showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole && !showGuessAnimalSound && !showChess && !showTapRace && !showRockPaperScissors && !showGuessCountryFlag
 
   const handleAcceptInvite = () => {
+    if (!gameInvitePending) return
     const game = gameInvitePending.game
-    let descriptor = null
+    let descriptor: ActiveGameDescriptor | null = null
     if (game === 'typingrace') {
       const timeLimit = gameInvitePending.timeLimit
       sendGameMessage({ type: 'gameInviteAccept', game, timeLimit })
@@ -280,8 +294,10 @@ function GameTabContentInner(
       setShowScribble(game === 'scribble')
       descriptor = { type: game, initiator: false, roundsTotal }
     }
-    sendGameMessage({ type: 'gameCountdownStart', descriptor })
-    onAcceptGameCountdownStart?.(descriptor)
+    if (descriptor) {
+      sendGameMessage({ type: 'gameCountdownStart', descriptor })
+      onAcceptGameCountdownStart?.(descriptor)
+    }
   }
 
   const handleStartGame = () => {
@@ -387,7 +403,7 @@ function GameTabContentInner(
             <p className="text-gray-400 text-sm">Play a game with your partner. Choose game, then send an invite.</p>
             <p className="text-xs text-gray-500">Game:</p>
             <div className="flex gap-2 flex-wrap">
-              {['tictactoe', 'scribble', 'typingrace', 'taprace', 'rockpaperscissors', 'identifypicture', 'whackamole', 'guessanimalsound', 'guesscountryflag', 'chess'].map((game) => (
+              {(['tictactoe', 'scribble', 'typingrace', 'taprace', 'rockpaperscissors', 'identifypicture', 'whackamole', 'guessanimalsound', 'guesscountryflag', 'chess'] as const).map((game) => (
                 <button
                   key={game}
                   type="button"
@@ -896,5 +912,5 @@ function GameTabContentInner(
   return null
 }
 
-const GameTabContent = forwardRef(GameTabContentInner)
+const GameTabContent = forwardRef<GameTabContentRef, GameTabContentProps>(GameTabContentInner)
 export default GameTabContent

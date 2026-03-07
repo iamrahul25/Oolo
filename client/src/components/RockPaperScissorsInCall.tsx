@@ -36,7 +36,7 @@ function playTone(freq, duration, type = 'sine', gain = 0.12) {
     g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration)
     osc.start(ctx.currentTime)
     osc.stop(ctx.currentTime + duration)
-  } catch (_) {}
+  } catch { /* audio not available */ }
 }
 
 function playChoiceSound() {
@@ -63,7 +63,7 @@ function playTieSound() {
 export default function RockPaperScissorsInCall({
   sendGameMessage,
   registerMessageHandler,
-  initiator,
+  initiator: _initiator,
   roundsTotal,
   myName,
   peerName,
@@ -299,7 +299,7 @@ export default function RockPaperScissorsInCall({
   )
 }
 
-function MatchOverScores({ scores, roundsTotal, myName, peerName, onClose }) {
+function MatchOverScores({ scores, roundsTotal: _roundsTotal, myName, peerName, onClose }) {
   const winner = scores.me > scores.opponent ? 'me' : scores.opponent > scores.me ? 'peer' : 'tie'
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-4 min-h-0">
