@@ -5,8 +5,18 @@ import TypingRaceInCall from './TypingRaceInCall'
 import IdentifyPictureInCall from './IdentifyPictureInCall'
 import WhackAMoleInCall from './WhackAMoleInCall'
 import GuessAnimalSoundInCall from './GuessAnimalSoundInCall'
+import ChessInCall from './ChessInCall'
 
 const ROUND_OPTIONS = [1, 3, 5, 7]
+const CHESS_TIME_OPTIONS = [
+  { label: '3 min', value: 180 },
+  { label: '5 min', value: 300 },
+  { label: '10 min', value: 600 },
+  { label: '15 min', value: 900 },
+  { label: '30 min', value: 1800 },
+  { label: '1 hour', value: 3600 },
+  { label: '∞ Full', value: 0 },
+]
 
 function GameTabContentInner(
   {
@@ -28,6 +38,7 @@ function GameTabContentInner(
   const [showIdentifyPicture, setShowIdentifyPicture] = useState(false)
   const [showWhackAMole, setShowWhackAMole] = useState(false)
   const [showGuessAnimalSound, setShowGuessAnimalSound] = useState(false)
+  const [showChess, setShowChess] = useState(false)
   const [gameType, setGameType] = useState('tictactoe')
   const [gameRounds, setGameRounds] = useState(3)
   const [gamePictureCount, setGamePictureCount] = useState(10)
@@ -35,97 +46,108 @@ function GameTabContentInner(
   const [gameWhackGrid, setGameWhackGrid] = useState(5)
   const [gameWhackDifficultyLevel, setGameWhackDifficultyLevel] = useState(6)
   const [gameAnimalSoundRounds, setGameAnimalSoundRounds] = useState(10)
+  const [chessTimeControl, setChessTimeControl] = useState(600)
   const [gameInitiator, setGameInitiator] = useState(false)
   const [gameInviteSent, setGameInviteSent] = useState(false)
 
   useImperativeHandle(
     ref,
     () => ({
-    getActiveGameForMain() {
-      if (showTicTacToe) return { type: 'tictactoe', initiator: gameInitiator, roundsTotal: gameRounds }
-      if (showScribble) return { type: 'scribble', initiator: gameInitiator, roundsTotal: gameRounds }
-      if (showTypingRace) return { type: 'typingrace', initiator: gameInitiator, timeLimit: gameTimeLimit }
-      if (showIdentifyPicture) return { type: 'identifypicture', initiator: gameInitiator, pictureCount: gamePictureCount }
-      if (showWhackAMole) return { type: 'whackamole', initiator: gameInitiator, timeLimit: gameTimeLimit, gridSize: gameWhackGrid, difficultyLevel: gameWhackDifficultyLevel }
-      if (showGuessAnimalSound) return { type: 'guessanimalsound', initiator: gameInitiator, rounds: gameAnimalSoundRounds }
-      return null
-    },
-    onGameInviteAccept(msg) {
-      setGameInvitePending(null)
-      setGameInviteSent(false)
-      const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : 'tictactoe'
-      setGameType(game)
-      if (game === 'typingrace') {
-        const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
-        setGameTimeLimit(limit)
-        setGameInitiator(true)
-        setShowTypingRace(true)
-      } else if (game === 'identifypicture') {
-        const count = [10, 20, 30, 40].includes(msg.pictureCount) ? msg.pictureCount : 10
-        setGamePictureCount(count)
-        setGameInitiator(true)
-        setShowIdentifyPicture(true)
-      } else if (game === 'whackamole') {
-        const limit = [30, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
-        const grid = [3, 5, 7].includes(msg.gridSize) ? msg.gridSize : 5
-        const diffLevel = typeof msg.difficultyLevel === 'number' && msg.difficultyLevel >= 1 && msg.difficultyLevel <= 10 ? msg.difficultyLevel : 6
-        setGameTimeLimit(limit)
-        setGameWhackGrid(grid)
-        setGameWhackDifficultyLevel(diffLevel)
-        setGameInitiator(true)
-        setShowWhackAMole(true)
-      } else if (game === 'guessanimalsound') {
-        const rounds = [5, 10, 15, 20].includes(msg.rounds) ? msg.rounds : 10
-        setGameAnimalSoundRounds(rounds)
-        setGameInitiator(true)
-        setShowGuessAnimalSound(true)
-      } else {
-        setGameRounds(msg.rounds ?? 3)
-        setGameInitiator(true)
-        setShowTicTacToe(game === 'tictactoe')
-        setShowScribble(game === 'scribble')
-      }
-    },
-    onGameInviteDecline() {
-      setGameInviteSent(false)
-    },
-    onGameEnd() {
-      setShowTicTacToe(false)
-      setShowScribble(false)
-      setShowTypingRace(false)
-      setShowIdentifyPicture(false)
-      setShowWhackAMole(false)
-      setShowGuessAnimalSound(false)
-    },
-    reset() {
-      setShowTicTacToe(false)
-      setShowScribble(false)
-      setShowTypingRace(false)
-      setShowIdentifyPicture(false)
-      setShowWhackAMole(false)
-      setShowGuessAnimalSound(false)
-      setGameInviteSent(false)
-      setGameInitiator(false)
-    },
-  }),
-  [
-    showTicTacToe,
-    showScribble,
-    showTypingRace,
-    showIdentifyPicture,
-    showWhackAMole,
-    showGuessAnimalSound,
-    gameInitiator,
-    gameRounds,
-    gameTimeLimit,
-    gamePictureCount,
-    gameWhackGrid,
-    gameWhackDifficultyLevel,
-    gameAnimalSoundRounds,
-  ]
+      getActiveGameForMain() {
+        if (showTicTacToe) return { type: 'tictactoe', initiator: gameInitiator, roundsTotal: gameRounds }
+        if (showScribble) return { type: 'scribble', initiator: gameInitiator, roundsTotal: gameRounds }
+        if (showTypingRace) return { type: 'typingrace', initiator: gameInitiator, timeLimit: gameTimeLimit }
+        if (showIdentifyPicture) return { type: 'identifypicture', initiator: gameInitiator, pictureCount: gamePictureCount }
+        if (showWhackAMole) return { type: 'whackamole', initiator: gameInitiator, timeLimit: gameTimeLimit, gridSize: gameWhackGrid, difficultyLevel: gameWhackDifficultyLevel }
+        if (showGuessAnimalSound) return { type: 'guessanimalsound', initiator: gameInitiator, rounds: gameAnimalSoundRounds }
+        if (showChess) return { type: 'chess', initiator: gameInitiator, timeControl: chessTimeControl }
+        return null
+      },
+      onGameInviteAccept(msg) {
+        setGameInvitePending(null)
+        setGameInviteSent(false)
+        const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : 'tictactoe'
+        setGameType(game)
+        if (game === 'typingrace') {
+          const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
+          setGameTimeLimit(limit)
+          setGameInitiator(true)
+          setShowTypingRace(true)
+        } else if (game === 'identifypicture') {
+          const count = [10, 20, 30, 40].includes(msg.pictureCount) ? msg.pictureCount : 10
+          setGamePictureCount(count)
+          setGameInitiator(true)
+          setShowIdentifyPicture(true)
+        } else if (game === 'whackamole') {
+          const limit = [30, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
+          const grid = [3, 5, 7].includes(msg.gridSize) ? msg.gridSize : 5
+          const diffLevel = typeof msg.difficultyLevel === 'number' && msg.difficultyLevel >= 1 && msg.difficultyLevel <= 10 ? msg.difficultyLevel : 6
+          setGameTimeLimit(limit)
+          setGameWhackGrid(grid)
+          setGameWhackDifficultyLevel(diffLevel)
+          setGameInitiator(true)
+          setShowWhackAMole(true)
+        } else if (game === 'guessanimalsound') {
+          const rounds = [5, 10, 15, 20].includes(msg.rounds) ? msg.rounds : 10
+          setGameAnimalSoundRounds(rounds)
+          setGameInitiator(true)
+          setShowGuessAnimalSound(true)
+        } else if (game === 'chess') {
+          const tc = typeof msg.timeControl === 'number' ? msg.timeControl : 600
+          setChessTimeControl(tc)
+          setGameInitiator(true)
+          setShowChess(true)
+        } else {
+          setGameRounds(msg.rounds ?? 3)
+          setGameInitiator(true)
+          setShowTicTacToe(game === 'tictactoe')
+          setShowScribble(game === 'scribble')
+        }
+      },
+      onGameInviteDecline() {
+        setGameInviteSent(false)
+      },
+      onGameEnd() {
+        setShowTicTacToe(false)
+        setShowScribble(false)
+        setShowTypingRace(false)
+        setShowIdentifyPicture(false)
+        setShowWhackAMole(false)
+        setShowGuessAnimalSound(false)
+        setShowChess(false)
+      },
+      reset() {
+        setShowTicTacToe(false)
+        setShowScribble(false)
+        setShowTypingRace(false)
+        setShowIdentifyPicture(false)
+        setShowWhackAMole(false)
+        setShowGuessAnimalSound(false)
+        setShowChess(false)
+        setGameInviteSent(false)
+        setGameInitiator(false)
+      },
+    }),
+    [
+      showTicTacToe,
+      showScribble,
+      showTypingRace,
+      showIdentifyPicture,
+      showWhackAMole,
+      showGuessAnimalSound,
+      showChess,
+      gameInitiator,
+      gameRounds,
+      gameTimeLimit,
+      gamePictureCount,
+      gameWhackGrid,
+      gameWhackDifficultyLevel,
+      gameAnimalSoundRounds,
+      chessTimeControl,
+    ]
   )
 
-  const noGameActive = !showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole && !showGuessAnimalSound
+  const noGameActive = !showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole && !showGuessAnimalSound && !showChess
 
   const handleAcceptInvite = () => {
     const game = gameInvitePending.game
@@ -168,6 +190,15 @@ function GameTabContentInner(
       setGameInitiator(false)
       setShowGuessAnimalSound(true)
       descriptor = { type: 'guessanimalsound', initiator: false, rounds }
+    } else if (game === 'chess') {
+      const tc = gameInvitePending.timeControl ?? 600
+      sendGameMessage({ type: 'gameInviteAccept', game, timeControl: tc })
+      setChessTimeControl(tc)
+      setGameType(game)
+      setGameInvitePending(null)
+      setGameInitiator(false)
+      setShowChess(true)
+      descriptor = { type: 'chess', initiator: false, timeControl: tc }
     } else {
       const roundsTotal = gameInvitePending.rounds ?? 3
       sendGameMessage({ type: 'gameInviteAccept', game, rounds: roundsTotal })
@@ -202,6 +233,8 @@ function GameTabContentInner(
     } else if (gameType === 'guessanimalsound') {
       const rounds = [5, 10, 15, 20].includes(gameAnimalSoundRounds) ? gameAnimalSoundRounds : 10
       sendGameMessage({ type: 'gameInvite', game: gameType, rounds })
+    } else if (gameType === 'chess') {
+      sendGameMessage({ type: 'gameInvite', game: gameType, timeControl: chessTimeControl })
     } else {
       sendGameMessage({ type: 'gameInvite', game: gameType, rounds: gameRounds })
     }
@@ -213,212 +246,225 @@ function GameTabContentInner(
     return (
       <div className="p-3 flex flex-col gap-3">
         {gameInvitePending ? (
-            <>
-              <p className="text-gray-300 text-sm">
-                {peerUsername || 'Partner'} wants to play{' '}
-                {gameInvitePending.game === 'typingrace'
-                  ? `Typing Race — ${gameInvitePending.timeLimit}s`
-                  : gameInvitePending.game === 'identifypicture'
-                    ? `Identify the Picture — ${gameInvitePending.pictureCount} pictures`
-                    : gameInvitePending.game === 'whackamole'
-                      ? `Whack-a-Mole — ${gameInvitePending.timeLimit}s, ${gameInvitePending.gridSize}×${gameInvitePending.gridSize}, level ${gameInvitePending.difficultyLevel}`
-                      : gameInvitePending.game === 'guessanimalsound'
-                        ? `Guess the Animal Sound — ${gameInvitePending.rounds} rounds`
+          <>
+            <p className="text-gray-300 text-sm">
+              {peerUsername || 'Partner'} wants to play{' '}
+              {gameInvitePending.game === 'typingrace'
+                ? `Typing Race — ${gameInvitePending.timeLimit}s`
+                : gameInvitePending.game === 'identifypicture'
+                  ? `Identify the Picture — ${gameInvitePending.pictureCount} pictures`
+                  : gameInvitePending.game === 'whackamole'
+                    ? `Whack-a-Mole — ${gameInvitePending.timeLimit}s, ${gameInvitePending.gridSize}×${gameInvitePending.gridSize}, level ${gameInvitePending.difficultyLevel}`
+                    : gameInvitePending.game === 'guessanimalsound'
+                      ? `Guess the Animal Sound — ${gameInvitePending.rounds} rounds`
+                      : gameInvitePending.game === 'chess'
+                        ? `Chess — ${gameInvitePending.timeControl ? (gameInvitePending.timeControl < 3600 ? `${gameInvitePending.timeControl / 60} min` : `${gameInvitePending.timeControl / 3600}h`) : 'Unlimited'}`
                         : gameInvitePending.game === 'scribble'
-                        ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
-                        : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleAcceptInvite}
-                  className="flex-1 py-2 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 text-sm"
-                >
-                  Accept
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    sendGameMessage({ type: 'gameInviteDecline' })
-                    setGameInvitePending(null)
-                  }}
-                  className="flex-1 py-2 rounded-lg bg-gray-600 text-white font-medium hover:bg-gray-500 text-sm"
-                >
-                  Decline
-                </button>
-              </div>
-            </>
-          ) : gameInviteSent ? (
-            <>
-              <p className="text-gray-400 text-sm">Waiting for partner to accept...</p>
+                          ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
+                          : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleAcceptInvite}
+                className="flex-1 py-2 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 text-sm"
+              >
+                Accept
+              </button>
               <button
                 type="button"
                 onClick={() => {
-                  sendGameMessage({ type: 'gameInviteCancel' })
-                  setGameInviteSent(false)
+                  sendGameMessage({ type: 'gameInviteDecline' })
+                  setGameInvitePending(null)
                 }}
-                className="py-2 rounded-lg bg-gray-600 text-white font-medium hover:bg-gray-500 text-sm"
+                className="flex-1 py-2 rounded-lg bg-gray-600 text-white font-medium hover:bg-gray-500 text-sm"
               >
-                Cancel invite
+                Decline
               </button>
-            </>
-          ) : (
-            <>
-              <p className="text-gray-400 text-sm">Play a game with your partner. Choose game, then send an invite.</p>
-              <p className="text-xs text-gray-500">Game:</p>
-              <div className="flex gap-2 flex-wrap">
-                {['tictactoe', 'scribble', 'typingrace', 'identifypicture', 'whackamole', 'guessanimalsound'].map((game) => (
-                  <button
-                    key={game}
-                    type="button"
-                    onClick={() => setGameType(game)}
-                    className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                      gameType === game ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+            </div>
+          </>
+        ) : gameInviteSent ? (
+          <>
+            <p className="text-gray-400 text-sm">Waiting for partner to accept...</p>
+            <button
+              type="button"
+              onClick={() => {
+                sendGameMessage({ type: 'gameInviteCancel' })
+                setGameInviteSent(false)
+              }}
+              className="py-2 rounded-lg bg-gray-600 text-white font-medium hover:bg-gray-500 text-sm"
+            >
+              Cancel invite
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="text-gray-400 text-sm">Play a game with your partner. Choose game, then send an invite.</p>
+            <p className="text-xs text-gray-500">Game:</p>
+            <div className="flex gap-2 flex-wrap">
+              {['tictactoe', 'scribble', 'typingrace', 'identifypicture', 'whackamole', 'guessanimalsound', 'chess'].map((game) => (
+                <button
+                  key={game}
+                  type="button"
+                  onClick={() => setGameType(game)}
+                  className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gameType === game ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                     }`}
-                  >
-                    {game === 'tictactoe' && 'Tic Tac Toe'}
-                    {game === 'scribble' && 'Scribble'}
-                    {game === 'typingrace' && 'Typing Race'}
-                    {game === 'identifypicture' && 'Identify Picture'}
-                    {game === 'whackamole' && 'Whack-a-Mole'}
-                    {game === 'guessanimalsound' && 'Guess the Animal Sound'}
-                  </button>
-                ))}
-              </div>
-              {gameType === 'typingrace' && (
-                <>
-                  <p className="text-xs text-gray-500 mt-1">Time limit:</p>
-                  <div className="flex gap-2 flex-wrap">
-                    {[30, 45, 60, 120].map((sec) => (
-                      <button
-                        key={sec}
-                        type="button"
-                        onClick={() => setGameTimeLimit(sec)}
-                        className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                          gameTimeLimit === sec ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                >
+                  {game === 'tictactoe' && 'Tic Tac Toe'}
+                  {game === 'scribble' && 'Scribble'}
+                  {game === 'typingrace' && 'Typing Race'}
+                  {game === 'identifypicture' && 'Identify Picture'}
+                  {game === 'whackamole' && 'Whack-a-Mole'}
+                  {game === 'guessanimalsound' && 'Guess the Animal Sound'}
+                  {game === 'chess' && '♛ Chess'}
+                </button>
+              ))}
+            </div>
+            {gameType === 'typingrace' && (
+              <>
+                <p className="text-xs text-gray-500 mt-1">Time limit:</p>
+                <div className="flex gap-2 flex-wrap">
+                  {[30, 45, 60, 120].map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => setGameTimeLimit(sec)}
+                      className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gameTimeLimit === sec ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                         }`}
-                      >
-                        {sec}s
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              {gameType === 'identifypicture' && (
-                <>
-                  <p className="text-xs text-gray-500 mt-1">Number of pictures:</p>
-                  <div className="flex gap-2 flex-wrap">
-                    {[10, 20, 30, 40].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setGamePictureCount(n)}
-                        className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                          gamePictureCount === n ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                    >
+                      {sec}s
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {gameType === 'identifypicture' && (
+              <>
+                <p className="text-xs text-gray-500 mt-1">Number of pictures:</p>
+                <div className="flex gap-2 flex-wrap">
+                  {[10, 20, 30, 40].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setGamePictureCount(n)}
+                      className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gamePictureCount === n ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                         }`}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              {gameType === 'guessanimalsound' && (
-                <>
-                  <p className="text-xs text-gray-500 mt-1">Number of rounds:</p>
-                  <div className="flex gap-2 flex-wrap">
-                    {[5, 10, 15, 20].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setGameAnimalSoundRounds(n)}
-                        className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                          gameAnimalSoundRounds === n ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {gameType === 'guessanimalsound' && (
+              <>
+                <p className="text-xs text-gray-500 mt-1">Number of rounds:</p>
+                <div className="flex gap-2 flex-wrap">
+                  {[5, 10, 15, 20].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setGameAnimalSoundRounds(n)}
+                      className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gameAnimalSoundRounds === n ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                         }`}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              {gameType === 'whackamole' && (
-                <>
-                  <p className="text-xs text-gray-500 mt-1">Grid:</p>
-                  <div className="flex gap-2 flex-wrap">
-                    {[3, 5, 7].map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setGameWhackGrid(n)}
-                        className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                          gameWhackGrid === n ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {gameType === 'whackamole' && (
+              <>
+                <p className="text-xs text-gray-500 mt-1">Grid:</p>
+                <div className="flex gap-2 flex-wrap">
+                  {[3, 5, 7].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setGameWhackGrid(n)}
+                      className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gameWhackGrid === n ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                         }`}
-                      >
-                        {n}×{n}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-xs text-gray-500 mt-1">Level (1–10, speed & moles increase):</p>
-                  <div className="flex gap-1 flex-wrap">
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((l) => (
-                      <button
-                        key={l}
-                        type="button"
-                        onClick={() => setGameWhackDifficultyLevel(l)}
-                        className={`py-1 px-2 rounded text-sm font-medium transition-all ${
-                          gameWhackDifficultyLevel === l ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                    >
+                      {n}×{n}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-gray-500 mt-1">Level (1–10, speed & moles increase):</p>
+                <div className="flex gap-1 flex-wrap">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      onClick={() => setGameWhackDifficultyLevel(l)}
+                      className={`py-1 px-2 rounded text-sm font-medium transition-all ${gameWhackDifficultyLevel === l ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                         }`}
-                      >
-                        {l}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-xs text-gray-500 mt-1">Time:</p>
-                  <div className="flex gap-2 flex-wrap">
-                    {[30, 60, 120].map((sec) => (
-                      <button
-                        key={sec}
-                        type="button"
-                        onClick={() => setGameTimeLimit(sec)}
-                        className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                          gameTimeLimit === sec ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                    >
+                      {l}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-gray-500 mt-1">Time:</p>
+                <div className="flex gap-2 flex-wrap">
+                  {[30, 60, 120].map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => setGameTimeLimit(sec)}
+                      className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gameTimeLimit === sec ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                         }`}
-                      >
-                        {sec}s
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              {(gameType === 'tictactoe' || gameType === 'scribble') && (
-                <>
-                  <p className="text-xs text-gray-500 mt-1">Rounds:</p>
-                  <div className="flex gap-2 flex-wrap">
-                    {ROUND_OPTIONS.map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setGameRounds(r)}
-                        className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${
-                          gameRounds === r ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                    >
+                      {sec}s
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {(gameType === 'tictactoe' || gameType === 'scribble') && (
+              <>
+                <p className="text-xs text-gray-500 mt-1">Rounds:</p>
+                <div className="flex gap-2 flex-wrap">
+                  {ROUND_OPTIONS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setGameRounds(r)}
+                      className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gameRounds === r ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                         }`}
-                      >
-                        {r}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={handleStartGame}
-                className="py-2 rounded-lg bg-[#e94560] text-white font-medium hover:bg-[#c73e54] text-sm"
-              >
-                Start game
-              </button>
-            </>
-          )}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {gameType === 'chess' && (
+              <>
+                <p className="text-xs text-gray-500 mt-1">Time control:</p>
+                <div className="flex gap-2 flex-wrap">
+                  {CHESS_TIME_OPTIONS.map(({ label, value }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setChessTimeControl(value)}
+                      className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${chessTimeControl === value ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                        }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={handleStartGame}
+              className="py-2 rounded-lg bg-[#e94560] text-white font-medium hover:bg-[#c73e54] text-sm"
+            >
+              Start game
+            </button>
+          </>
+        )}
       </div>
     )
   }
@@ -557,6 +603,34 @@ function GameTabContentInner(
           onClose={() => {
             sendGameMessage({ type: 'gameEnd' })
             setShowWhackAMole(false)
+            onGameEndByUser?.()
+          }}
+          embedded
+        />
+      </div>
+    )
+  }
+
+  if (showChess) {
+    if (gameOnMainScreen) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-gray-500 text-sm">
+          Game on main screen. Use &quot;End game&quot; above or switch tabs.
+        </div>
+      )
+    }
+    return (
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <ChessInCall
+          sendGameMessage={sendGameMessage}
+          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+          initiator={gameInitiator}
+          timeControl={chessTimeControl}
+          myName={userName}
+          peerName={peerUsername}
+          onClose={() => {
+            sendGameMessage({ type: 'gameEnd' })
+            setShowChess(false)
             onGameEndByUser?.()
           }}
           embedded
