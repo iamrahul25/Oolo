@@ -12,6 +12,7 @@ import WhackAMoleInCall from '../WhackAMoleInCall'
 import GuessAnimalSoundInCall from '../GuessAnimalSoundInCall'
 import TapRaceInCall from '../TapRaceInCall'
 import RockPaperScissorsInCall from '../RockPaperScissorsInCall'
+import GuessCountryFlagInCall from '../GuessCountryFlagInCall'
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -539,7 +540,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
           return
         }
         if (msg.type === 'gameInvite') {
-          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : msg.game === 'rockpaperscissors' ? 'rockpaperscissors' : 'tictactoe'
+          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : msg.game === 'rockpaperscissors' ? 'rockpaperscissors' : msg.game === 'guesscountryflag' ? 'guesscountryflag' : 'tictactoe'
           if (game === 'typingrace') {
             const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
             setGameInvitePending({ game, timeLimit: limit })
@@ -562,6 +563,9 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
             setGameInvitePending({ game, durationSec: dur })
           } else if (game === 'rockpaperscissors') {
             const rounds = [5, 10, 15, 20, 30].includes(msg.rounds) ? msg.rounds : 10
+            setGameInvitePending({ game, rounds })
+          } else if (game === 'guesscountryflag') {
+            const rounds = msg.rounds === null || [10, 20, 30, 50].includes(msg.rounds) ? msg.rounds : 10
             setGameInvitePending({ game, rounds })
           } else {
             setGameInvitePending({ game, rounds: msg.rounds ?? 3 })
@@ -589,7 +593,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
           setGameInvitePending(null)
           return
         }
-        const gameEndTypes = ['gameEnd', 'identifyPictureEnd', 'guessAnimalSoundEnd', 'whackAMoleEndGame']
+        const gameEndTypes = ['gameEnd', 'identifyPictureEnd', 'guessAnimalSoundEnd', 'whackAMoleEndGame', 'guessCountryFlagEnd']
         if (gameEndTypes.includes(msg.type)) {
           appendSystem('Other user has stopped the game.')
           gameTabHandlersRef.current?.onGameEnd?.()
@@ -597,7 +601,7 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
           setActiveGameDescriptor(null)
           return
         }
-        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'whackAMoleStart', 'whackAMoleWhack', 'guessAnimalSoundStart', 'guessAnimalSoundAnswer', 'guessAnimalSoundNextRound', 'chessMove', 'chessResign', 'chessTimeout', 'tapRaceStart', 'tapRaceTap', 'tapRaceFinish', 'rpsChoice']
+        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'whackAMoleStart', 'whackAMoleWhack', 'guessAnimalSoundStart', 'guessAnimalSoundAnswer', 'guessAnimalSoundNextRound', 'guessCountryFlagStart', 'guessCountryFlagAnswer', 'guessCountryFlagNextRound', 'chessMove', 'chessResign', 'chessTimeout', 'tapRaceStart', 'tapRaceTap', 'tapRaceFinish', 'rpsChoice']
         if (gameMsgTypes.includes(msg.type)) {
           if (gameMessageHandlerRef.current) {
             gameMessageHandlerRef.current(msg)
@@ -1519,6 +1523,23 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
                               registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
                               initiator={activeGameForMain.initiator}
                               roundsTotal={activeGameForMain.roundsTotal ?? 10}
+                              myName={userName}
+                              peerName={peerUsername}
+                              onClose={() => {
+                                sendGameMessage({ type: 'gameEnd' })
+                                gameTabHandlersRef.current?.onGameEnd?.()
+                                setGameOnMainScreen(false)
+                                setActiveGameDescriptor(null)
+                              }}
+                              embedded
+                            />
+                          )}
+                          {activeGameForMain?.type === 'guesscountryflag' && (
+                            <GuessCountryFlagInCall
+                              sendGameMessage={sendGameMessage}
+                              registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+                              initiator={activeGameForMain.initiator}
+                              roundsTotal={activeGameForMain.rounds}
                               myName={userName}
                               peerName={peerUsername}
                               onClose={() => {
