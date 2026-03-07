@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react'
-import { Send, Smile, Settings, Gamepad2, MessageSquare } from 'lucide-react'
+import { Send, Smile, X, Gamepad2, MessageSquare } from 'lucide-react'
 import GameTabContent from '../GameTabContent'
 
 /* ── Avatar circle ── */
@@ -94,6 +94,7 @@ export default function ChatPanel({
   gameOnMainScreen,
   onAcceptGameCountdownStart,
   onGameEndByUser,
+  onClose,
 }) {
   const [value, setValue] = useState('')
   const messagesRef = useRef(null)
@@ -170,16 +171,20 @@ export default function ChatPanel({
           </button>
         </div>
 
-        <button
-          className={`p-1.5 rounded-lg transition-colors ${
-            isLight
-              ? 'text-gray-400 hover:text-gray-600 hover:bg-gray-100'
-              : 'text-gray-500 hover:text-gray-300 hover:bg-gray-700'
-          }`}
-          title="Settings"
-        >
-          <Settings className="w-4 h-4" />
-        </button>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className={`p-1.5 rounded-lg transition-colors ${
+              isLight
+                ? 'bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-800'
+                : 'bg-gray-700/80 text-gray-300 hover:bg-gray-600 hover:text-gray-200'
+            }`}
+            title="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       {/* ── Chat tab content ── */}
@@ -302,17 +307,19 @@ export default function ChatPanel({
         </>
       )}
 
-      {/* ── Game tab content ── */}
-      {sidePanelTab === 'game' && !matched && (
-        <div className="flex-1 flex items-center justify-center p-6">
-          <p className={`text-sm text-center ${isLight ? 'text-gray-500' : 'text-gray-400'}`}>
-            Connect with a partner to play games together.
-          </p>
-        </div>
-      )}
-
-      {sidePanelTab === 'game' && matched && (
-        <div className="flex-1 flex flex-col min-h-0 overflow-y-auto" style={{ overscrollBehavior: 'contain' }}>
+      {/* ── Game tab content: always mounted so switching to Chat and back does not close the game ── */}
+      <div
+        className={`flex-1 flex flex-col min-h-0 overflow-y-auto ${sidePanelTab !== 'game' ? 'hidden' : ''}`}
+        style={{ overscrollBehavior: 'contain' }}
+        aria-hidden={sidePanelTab !== 'game'}
+      >
+        {!matched ? (
+          <div className="flex items-center justify-center p-6">
+            <p className={`text-sm text-center ${isLight ? 'text-gray-500' : 'text-gray-400'}`}>
+              Connect with a partner to play games together.
+            </p>
+          </div>
+        ) : (
           <GameTabContent
             ref={gameTabHandlersRef}
             peerUsername={peerUsername}
@@ -325,8 +332,8 @@ export default function ChatPanel({
             onAcceptGameCountdownStart={onAcceptGameCountdownStart}
             onGameEndByUser={onGameEndByUser}
           />
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }

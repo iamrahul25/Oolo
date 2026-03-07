@@ -187,7 +187,7 @@ export default function TicTacToeInCall({
           {isMyTurn ? (
             <span className="text-[#667eea] font-medium">Your turn ({mySymbol.toUpperCase()})</span>
           ) : (
-            <span>{peerName}&apos;s turn</span>
+            <span>{(peerName || 'Opponent')}&apos;s turn</span>
           )}
         </p>
       )}
