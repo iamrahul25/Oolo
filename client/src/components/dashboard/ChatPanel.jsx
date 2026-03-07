@@ -307,17 +307,19 @@ export default function ChatPanel({
         </>
       )}
 
-      {/* ── Game tab content ── */}
-      {sidePanelTab === 'game' && !matched && (
-        <div className="flex-1 flex items-center justify-center p-6">
-          <p className={`text-sm text-center ${isLight ? 'text-gray-500' : 'text-gray-400'}`}>
-            Connect with a partner to play games together.
-          </p>
-        </div>
-      )}
-
-      {sidePanelTab === 'game' && matched && (
-        <div className="flex-1 flex flex-col min-h-0 overflow-y-auto" style={{ overscrollBehavior: 'contain' }}>
+      {/* ── Game tab content: always mounted so switching to Chat and back does not close the game ── */}
+      <div
+        className={`flex-1 flex flex-col min-h-0 overflow-y-auto ${sidePanelTab !== 'game' ? 'hidden' : ''}`}
+        style={{ overscrollBehavior: 'contain' }}
+        aria-hidden={sidePanelTab !== 'game'}
+      >
+        {!matched ? (
+          <div className="flex items-center justify-center p-6">
+            <p className={`text-sm text-center ${isLight ? 'text-gray-500' : 'text-gray-400'}`}>
+              Connect with a partner to play games together.
+            </p>
+          </div>
+        ) : (
           <GameTabContent
             ref={gameTabHandlersRef}
             peerUsername={peerUsername}
@@ -330,8 +332,8 @@ export default function ChatPanel({
             onAcceptGameCountdownStart={onAcceptGameCountdownStart}
             onGameEndByUser={onGameEndByUser}
           />
-        </div>
-      )}
+        )}
+      </div>
     </div>
   )
 }

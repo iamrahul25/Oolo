@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, MoreVertical, PhoneOff, MessageCircle, Gamepad2 } from 'lucide-react'
+import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, Maximize2, Minimize2 } from 'lucide-react'
 import DashboardNav from './DashboardNav'
 import ChatPanel from './ChatPanel'
 import SettingsModal from '../settings/SettingsModal'
@@ -27,13 +27,14 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
   const [audioEnabled, setAudioEnabled] = useState(true)
   const [peerAudioMuted, setPeerAudioMuted] = useState(false)
   const [peerVideoEnabled, setPeerVideoEnabled] = useState(true)
-  const [showChat, setShowChat] = useState(false)
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [videoSize, setVideoSize] = useState({ width: null, height: null }) // null means use flex-1
   const [isResizing, setIsResizing] = useState(false)
-  const [_isFullscreen, setIsFullscreen] = useState(false)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  // Mobile: hide navbar and bottom control bar to maximize video (toggle via fullscreen button)
+  const [mobileVideoFullscreen, setMobileVideoFullscreen] = useState(false)
   const [viewportHeight, setViewportHeight] = useState('100vh')
-  const [localVideoPosition, setLocalVideoPosition] = useState({ x: null, y: null }) // null means use default (bottom-right)
+  const [localVideoPosition, setLocalVideoPosition] = useState({ x: null, y: null }) // null means use default (top-left)
   const [localVideoSize, setLocalVideoSize] = useState({ width: null, height: null }) // null means use default size
   const [isDragging, setIsDragging] = useState(false)
   const [isResizingLocal, setIsResizingLocal] = useState(false)
@@ -69,7 +70,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
   const isMatchedRef = useRef(false)
   const pendingSignalsRef = useRef([]) // Queue for signals that arrive before peer connection is ready
   const gameMessageHandlerRef = useRef(null)
-  const mobileChatTouchStartY = useRef(null)
 
   const [gameInvitePending, setGameInvitePending] = useState(null) // when peer sent game invite (set in CallPage so dc can update it)
   const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
@@ -79,6 +79,21 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
+
+  // Resizable layout: panel width (px, desktop); video height % (mobile)
+  const [panelWidth, setPanelWidth] = useState(389) // default ~35% wider than 288 (chat/message panel)
+  const [isDraggingPanelDivider, setIsDraggingPanelDivider] = useState(false)
+  const [mobileVideoHeightPercent, setMobileVideoHeightPercent] = useState(50) // % of body for video area on mobile
+  const [isDraggingMobileDivider, setIsDraggingMobileDivider] = useState(false)
+  const [isDesktopLayout, setIsDesktopLayout] = useState(typeof window !== 'undefined' && window.innerWidth >= 768)
+  // On mobile: panel (chat/game) hidden by default; open when user taps Chat or Game; close maximizes video
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+
+  useEffect(() => {
+    const onResize = () => setIsDesktopLayout(window.innerWidth >= 768)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   // Game on main screen: when game is accepted, show it on main immediately
   const [gameOnMainScreen, setGameOnMainScreen] = useState(false)
@@ -104,6 +119,56 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
     return () => clearInterval(id)
   }, [notifyCooldownRemaining])
 
+  // Panel divider drag: resize chat panel width
+  useEffect(() => {
+    if (!isDraggingPanelDivider) return
+    const container = containerRef.current
+    const onMove = (e) => {
+      if (!container) return
+      const rect = container.getBoundingClientRect()
+      const x = e.touches ? e.touches[0].clientX : e.clientX
+      const width = Math.round(Math.max(120, Math.min(rect.width - 120, rect.right - x)))
+      setPanelWidth(width)
+      e.preventDefault()
+    }
+    const onEnd = () => setIsDraggingPanelDivider(false)
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('mouseup', onEnd)
+    document.addEventListener('touchmove', onMove, { passive: false })
+    document.addEventListener('touchend', onEnd)
+    return () => {
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('mouseup', onEnd)
+      document.removeEventListener('touchmove', onMove)
+      document.removeEventListener('touchend', onEnd)
+    }
+  }, [isDraggingPanelDivider])
+
+  // Mobile divider drag: resize video vs chat height
+  useEffect(() => {
+    if (!isDraggingMobileDivider) return
+    const container = containerRef.current
+    const onMove = (e) => {
+      if (!container) return
+      const rect = container.getBoundingClientRect()
+      const y = e.touches ? e.touches[0].clientY : e.clientY
+      const percent = ((y - rect.top) / rect.height) * 100
+      const clamped = Math.round(Math.max(25, Math.min(75, percent)))
+      setMobileVideoHeightPercent(clamped)
+      e.preventDefault()
+    }
+    const onEnd = () => setIsDraggingMobileDivider(false)
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('mouseup', onEnd)
+    document.addEventListener('touchmove', onMove, { passive: false })
+    document.addEventListener('touchend', onEnd)
+    return () => {
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('mouseup', onEnd)
+      document.removeEventListener('touchmove', onMove)
+      document.removeEventListener('touchend', onEnd)
+    }
+  }, [isDraggingMobileDivider])
 
   // Set viewport height to account for mobile browser UI (search bar, address bar, etc.)
   useEffect(() => {
@@ -491,7 +556,6 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
             setGameInvitePending({ game, rounds: msg.rounds ?? 3 })
           }
           setSidePanelTab('game')
-          setShowChat(true)
           return
         }
         if (msg.type === 'gameInviteAccept') {
@@ -501,10 +565,8 @@ export default function CallPage({ ws, userId: _userId, userName, queueCount: _q
           return
         }
         if (msg.type === 'gameCountdownStart') {
-          // Inviter: descriptor comes from message (accepter sent it). We are the inviter so we play as X (initiator: true).
-          const desc = msg.descriptor ?? gameTabHandlersRef.current?.getActiveGameForMain?.() ?? null
-          setActiveGameDescriptor(desc ? { ...desc, initiator: true } : null)
-          setGameOnMainScreen(true)
+          // Game stays in game tab only; open game tab so inviter sees the game
+          setSidePanelTab('game')
           return
         }
         if (msg.type === 'gameInviteDecline') {
@@ -873,8 +935,16 @@ gameTabHandlersRef.current?.reset?.()
     setIsResizing(false)
   }
 
-  // Fullscreen toggle function with cross-browser and mobile support
-  const _toggleFullscreen = async () => {
+  // Fullscreen toggle: desktop = F11-like browser fullscreen; mobile = hide nav + bottom bar
+  const handleFullscreenClick = () => {
+    if (isDesktopLayout) {
+      toggleBrowserFullscreen()
+    } else {
+      setMobileVideoFullscreen((prev) => !prev)
+    }
+  }
+
+  const toggleBrowserFullscreen = async () => {
     const element = document.documentElement // Use documentElement for F11-like behavior
     
     try {
@@ -955,19 +1025,20 @@ gameTabHandlersRef.current?.reset?.()
     }
   }, [isResizing])
 
-  // Reset video size when chat is hidden to allow video to expand fully
+  // On mobile: when chat/game panel toggles, reset local video to default position so it stays visible inside the video div.
   useEffect(() => {
-    if (!showChat) {
-      setVideoSize({ width: null, height: null })
+    if (!isDesktopLayout) {
+      setLocalVideoPosition({ x: null, y: null })
     }
-  }, [showChat])
+  }, [isDesktopLayout, mobilePanelOpen])
 
-  // Adjust local video position when chatbox width changes to prevent overlap
+  // Adjust local video position when container size changes (floating overlay only when !gameOnMainScreen).
+  // Re-run when panel width, mobile panel state, or mobile slider (video height %) changes so the small video stays inside the parent video div.
   useEffect(() => {
-    if (!showChat || !remoteVideoContainerRef.current || !localVideoContainerRef.current) return
-    if (isDragging || isResizingLocal) return // Don't adjust while user is interacting
+    if (!remoteVideoContainerRef.current || !localVideoContainerRef.current) return
+    if (isDragging || isResizingLocal) return // Don't adjust while user is dragging/resizing the local video
     
-    // Use a small timeout to ensure DOM has updated after videoSize change
+    // Use a small timeout so DOM has updated after layout change (e.g. panel resize, mobile panel toggle, slider drag)
     const timeoutId = setTimeout(() => {
       const container = remoteVideoContainerRef.current
       const videoContainer = localVideoContainerRef.current
@@ -992,7 +1063,7 @@ gameTabHandlersRef.current?.reset?.()
       const currentWidth = localVideoSize.width || videoRect.width
       const currentHeight = localVideoSize.height || videoRect.height
       
-      // Constrain position to container bounds
+      // Constrain position to container bounds (keep small video inside parent video div; moves with slider)
       const maxX = Math.max(0, containerRect.width - currentWidth)
       const maxY = Math.max(0, containerRect.height - currentHeight)
       
@@ -1006,7 +1077,7 @@ gameTabHandlersRef.current?.reset?.()
     }, 10)
     
     return () => clearTimeout(timeoutId)
-  }, [videoSize, showChat, localVideoSize, isDragging, isResizingLocal, localVideoPosition])
+  }, [videoSize, localVideoSize, isDragging, isResizingLocal, localVideoPosition, panelWidth, mobilePanelOpen, isDesktopLayout, mobileVideoHeightPercent])
 
   // Handle drag logic for local video
   const _handleDragStart = (e) => {
@@ -1260,7 +1331,8 @@ gameTabHandlersRef.current?.reset?.()
           isLight ? 'bg-white shadow-md' : 'bg-[#020617] shadow-2xl border border-slate-800'
         }`}
       >
-        {/* ── Navigation bar ── */}
+        {/* ── Navigation bar (hidden in mobile when video fullscreen) ── */}
+        {(isDesktopLayout || !mobileVideoFullscreen) && (
         <DashboardNav
           onlineCount={onlineCount}
           theme={theme}
@@ -1281,20 +1353,29 @@ gameTabHandlersRef.current?.reset?.()
             }
           }}
         />
+        )}
 
         {/* ── Body: video + self-view/chat (stacked on mobile, side-by-side on desktop) ── */}
         <div
           ref={containerRef}
-          className="flex-1 flex flex-col md:flex-row gap-3 p-3 md:p-4 min-h-0 overflow-hidden relative"
+          className="flex-1 flex flex-col min-h-0 overflow-hidden"
         >
+          <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 p-3 md:p-4 min-h-0 overflow-hidden relative">
           {/* ── Left: main area (remote video when no game on main; game rendered here when game on main) ── */}
           {(() => {
             const activeGameForMain = gameOnMainScreen ? activeGameDescriptor : null
             return (
           <div
             ref={leftColumnRef}
-            className={`flex-1 relative min-h-0 ${gameOnMainScreen ? 'flex flex-col min-h-0' : ''}`}
-            style={gameOnMainScreen ? { minHeight: '50vh' } : undefined}
+            className={`flex-1 relative min-h-0 min-w-0 ${gameOnMainScreen ? 'flex flex-col min-h-0' : ''}`}
+            style={{
+              ...(gameOnMainScreen ? { minHeight: '50vh' } : {}),
+              ...(!isDesktopLayout
+                ? mobilePanelOpen
+                  ? { flex: 'none', height: `${mobileVideoHeightPercent}%` }
+                  : { flex: '1 1 0', minHeight: 0 }
+                : {}),
+            }}
           >
             {gameOnMainScreen && (
               <>
@@ -1457,17 +1538,26 @@ gameTabHandlersRef.current?.reset?.()
                 </div>
               )}
 
-              {/* ── Peer badge top-left ── */}
+              {/* ── Peer badge bottom-left ── */}
               {peerUsername && (
-                <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 bg-white/90 backdrop-blur-sm rounded-full px-3 py-1.5 shadow-sm">
+                <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1.5 bg-white/90 backdrop-blur-sm rounded-full px-3 py-1.5 shadow-sm">
                   <span className="text-sm">🌐</span>
                   <span className="text-sm font-medium text-gray-800">{peerUsername}</span>
                 </div>
               )}
 
-              {/* ── More options top-right ── */}
-              <button className="absolute top-3 right-3 z-10 w-9 h-9 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-sm hover:bg-white transition-colors cursor-pointer">
-                <MoreVertical className="w-4 h-4 text-gray-700" />
+              {/* ── Fullscreen: desktop = F11-like, mobile = hide nav + bottom bar ── */}
+              <button
+                type="button"
+                onClick={handleFullscreenClick}
+                className="absolute top-3 right-3 z-10 w-9 h-9 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-sm hover:bg-white transition-colors cursor-pointer"
+                title={isDesktopLayout ? (isFullscreen ? 'Exit fullscreen' : 'Fullscreen') : (mobileVideoFullscreen ? 'Exit fullscreen' : 'Fullscreen')}
+              >
+                {(isDesktopLayout ? isFullscreen : mobileVideoFullscreen) ? (
+                  <Minimize2 className="w-4 h-4 text-gray-700" />
+                ) : (
+                  <Maximize2 className="w-4 h-4 text-gray-700" />
+                )}
               </button>
 
               {/* ── Peer muted indicator ── */}
@@ -1535,14 +1625,92 @@ gameTabHandlersRef.current?.reset?.()
                 </button>
               </div>
 
+              {/* Floating moveable/resizable self-view (only when not in game-on-main mode) */}
+              {!gameOnMainScreen && (
+                <div
+                  ref={localVideoContainerRef}
+                  className={`absolute rounded-xl overflow-hidden shadow-lg border-2 border-white/50 cursor-move select-none touch-none z-20 ${isLight ? 'bg-gray-200' : 'bg-[#050816]'}`}
+                  style={{
+                    ...(localVideoPosition.x != null && localVideoPosition.y != null
+                      ? { left: localVideoPosition.x, top: localVideoPosition.y }
+                      : { left: 16, top: 16 }),
+                    width: localVideoSize.width ?? 200,
+                    height: localVideoSize.height ?? 150,
+                  }}
+                  onMouseDown={_handleDragStart}
+                  onTouchStart={_handleDragStart}
+                >
+                  <video
+                    ref={localVideoCallbackRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    className="w-full h-full object-cover pointer-events-none"
+                  />
+                  {!videoEnabled && (
+                    <div className={`absolute inset-0 flex items-center justify-center pointer-events-none ${isLight ? 'bg-gray-200' : 'bg-[#050816]'}`}>
+                      <VideoOff className="w-8 h-8 text-gray-500" />
+                    </div>
+                  )}
+                  <div className="absolute bottom-1 left-1 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[80%] pointer-events-none">
+                    {userName ? `${userName} (You)` : 'You'}
+                  </div>
+                  <button type="button" className="absolute top-1 right-1 w-6 h-6 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer pointer-events-auto">
+                    <Video className="w-3 h-3 text-white" />
+                  </button>
+                  <div
+                    className="resize-handle absolute top-0 left-0 w-5 h-5 cursor-nw-resize flex items-start justify-start p-0.5 bg-black/40 hover:bg-black/60 rounded-br"
+                    onMouseDown={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'nw') }}
+                    onTouchStart={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'nw') }}
+                    aria-label="Resize"
+                  >
+                    <svg className="w-3 h-3 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M2 2H4V4H2V2ZM2 6H4V8H2V6ZM6 2H8V4H6V2ZM6 6H8V8H6V6ZM10 2H12V4H10V2Z"/></svg>
+                  </div>
+                  <div
+                    className="resize-handle absolute bottom-0 right-0 w-5 h-5 cursor-se-resize flex items-end justify-end p-0.5 bg-black/40 hover:bg-black/60 rounded-tl"
+                    onMouseDown={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'se') }}
+                    onTouchStart={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'se') }}
+                    aria-label="Resize"
+                  >
+                    <svg className="w-3 h-3 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M22 22H20V20H22V22ZM22 18H20V16H22V18ZM18 22H16V20H18V22ZM18 18H16V16H18V18ZM14 22H12V20H14V22Z"/></svg>
+                  </div>
+                </div>
+              )}
+
               </div>
             )}
           </div>
             )
           })()}
 
-          {/* ── Right column: remote+self when game on main, else self + tags + chat ── */}
-          <div className="flex flex-1 md:flex-none w-full md:w-72 lg:w-80 flex-col gap-3 min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden">
+          {/* ── Draggable divider (mobile only): show only when panel is open ── */}
+          {!isDesktopLayout && mobilePanelOpen && (
+            <div
+              className="md:hidden flex-shrink-0 h-2 cursor-row-resize flex items-center justify-center group hover:bg-[#1337ec]/10 active:bg-[#1337ec]/20 transition-colors select-none touch-none"
+              onMouseDown={() => setIsDraggingMobileDivider(true)}
+              onTouchStart={() => setIsDraggingMobileDivider(true)}
+              title="Drag to resize"
+            >
+              <div className={`h-0.5 w-8 rounded-full transition-colors ${isDraggingMobileDivider ? 'bg-[#1337ec]' : isLight ? 'bg-gray-300 group-hover:bg-gray-400' : 'bg-slate-600 group-hover:bg-slate-500'}`} />
+            </div>
+          )}
+
+          {/* ── Draggable divider (desktop only) ── */}
+          <div
+            className="hidden md:flex flex-shrink-0 w-2 cursor-col-resize items-center justify-center group hover:bg-[#1337ec]/10 active:bg-[#1337ec]/20 transition-colors select-none touch-none"
+            onMouseDown={() => setIsDraggingPanelDivider(true)}
+            onTouchStart={() => setIsDraggingPanelDivider(true)}
+            title="Drag to resize panel"
+          >
+            <div className={`w-0.5 h-8 rounded-full transition-colors ${isDraggingPanelDivider ? 'bg-[#1337ec]' : isLight ? 'bg-gray-300 group-hover:bg-gray-400' : 'bg-slate-600 group-hover:bg-slate-500'}`} />
+          </div>
+
+          {/* ── Right column: on mobile hidden by default; show when Chat/Game opened; close maximizes video ── */}
+          {(isDesktopLayout || mobilePanelOpen) && (
+          <div
+            className="flex flex-1 md:flex-none w-full flex-col gap-3 min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden"
+            style={{ minWidth: 0, ...(isDesktopLayout ? { width: panelWidth, minWidth: panelWidth } : {}) }}
+          >
             {/* When game on main: videos side-by-side on mobile, stacked on desktop; fill available space */}
             {gameOnMainScreen ? (
               <div className="flex flex-row md:flex-col gap-2 md:gap-3 flex-1 min-h-0">
@@ -1594,42 +1762,10 @@ gameTabHandlersRef.current?.reset?.()
                   </button>
                 </div>
               </div>
-            ) : (
-            /* Self-view card when game not on main */
-            <div
-              className={`rounded-2xl overflow-hidden relative flex-1 min-h-0 md:h-36 md:flex-shrink-0 ${
-                isLight ? 'bg-gray-200' : 'bg-[#050816]'
-              }`}
-            >
-              <video
-                ref={localVideoCallbackRef}
-                autoPlay
-                muted
-                playsInline
-                className="w-full h-full object-cover"
-              />
-              {!videoEnabled && (
-                <div
-                  className={`absolute inset-0 flex items-center justify-center ${
-                    isLight ? 'bg-gray-200' : 'bg-[#050816]'
-                  }`}
-                >
-                  <VideoOff className="w-10 h-10 text-gray-500" />
-                </div>
-              )}
-              {/* "You" badge */}
-              <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs font-medium px-2.5 py-1 rounded-full backdrop-blur-sm">
-                {userName ? `${userName} (You)` : 'You'}
-              </div>
-              {/* Camera icon top-right */}
-              <button className="absolute top-2 right-2 w-7 h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer">
-                <Video className="w-3.5 h-3.5 text-white" />
-              </button>
-            </div>
-            )}
+            ) : null}
 
-            {/* Chat + Game panel (desktop only): flex-1 so it takes remaining space and input stays visible */}
-            <div className="hidden md:flex flex-col flex-1 min-h-0 overflow-hidden">
+            {/* Chat + Game panel: in flow on mobile (stacked under video) and desktop (side panel) */}
+            <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
               <ChatPanel
                 messages={messages}
                 onSend={sendChat}
@@ -1649,13 +1785,17 @@ gameTabHandlersRef.current?.reset?.()
                 setGameInvitePending={setGameInvitePending}
                 gameTabHandlersRef={gameTabHandlersRef}
                 gameOnMainScreen={gameOnMainScreen}
-                onAcceptGameCountdownStart={(descriptor) => { setActiveGameDescriptor(descriptor ?? null); setGameOnMainScreen(true) }}
-                onGameEndByUser={() => { setGameOnMainScreen(false); setActiveGameDescriptor(null); gameTabHandlersRef.current?.onGameEnd?.() }}
+                onAcceptGameCountdownStart={() => setSidePanelTab('game')}
+                onGameEndByUser={() => { gameTabHandlersRef.current?.onGameEnd?.() }}
+                onClose={!isDesktopLayout ? () => setMobilePanelOpen(false) : undefined}
               />
             </div>
           </div>
+          )}
 
-          {/* ── Mobile: control bar at bottom ── */}
+          </div>
+          {/* ── Mobile: control bar at bottom (hidden when mobile video fullscreen) ── */}
+          {(!isDesktopLayout && mobileVideoFullscreen) ? null : (
           <div className="md:hidden flex-shrink-0 flex items-center justify-center gap-2 py-3 px-2">
             <button
               onClick={() => setIsReportOpen(true)}
@@ -1688,9 +1828,16 @@ gameTabHandlersRef.current?.reset?.()
             </button>
             <button
               type="button"
-              onClick={() => { setSidePanelTab('chat'); setShowChat(true) }}
+              onClick={() => {
+                setSidePanelTab('chat')
+                setMobilePanelOpen(true)
+              }}
               className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${
-                isLight ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white' : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
+                !isDesktopLayout && mobilePanelOpen && sidePanelTab === 'chat'
+                  ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5] ring-2 ring-[#1337ec]/50'
+                  : isLight
+                    ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                    : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
               }`}
               title="Chat"
             >
@@ -1698,9 +1845,16 @@ gameTabHandlersRef.current?.reset?.()
             </button>
             <button
               type="button"
-              onClick={() => { setSidePanelTab('game'); setShowChat(true) }}
+              onClick={() => {
+                setSidePanelTab('game')
+                setMobilePanelOpen(true)
+              }}
               className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${
-                isLight ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white' : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
+                !isDesktopLayout && mobilePanelOpen && sidePanelTab === 'game'
+                  ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5] ring-2 ring-[#1337ec]/50'
+                  : isLight
+                    ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                    : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
               }`}
               title="Game"
             >
@@ -1722,59 +1876,7 @@ gameTabHandlersRef.current?.reset?.()
               <SkipForward className="w-4 h-4" />
             </button>
           </div>
-
-          {/* ── Mobile: bottom chat sheet (swipe down to close) ── */}
-          <div
-            className={`md:hidden absolute bottom-0 left-0 right-0 z-30 ${gameOnMainScreen ? 'translate-y-full' : `transition-transform ${showChat ? 'translate-y-0' : 'translate-y-full'}`}`}
-            style={{ height: '55%' }}
-          >
-            <div
-              className={`h-full flex flex-col rounded-t-3xl overflow-hidden shadow-2xl ${
-                isLight ? 'bg-white border-t border-gray-200' : 'bg-[#050816] border-t border-slate-800'
-              }`}
-            >
-              {/* Drag handle: tap or swipe down to close */}
-              <div
-                className="flex justify-center pt-2 pb-3 flex-shrink-0 cursor-pointer select-none"
-                onClick={() => setShowChat(false)}
-                onTouchStart={(e) => {
-                  mobileChatTouchStartY.current = e.touches[0].clientY
-                }}
-                onTouchEnd={(e) => {
-                  const startY = mobileChatTouchStartY.current
-                  if (startY == null) return
-                  const endY = e.changedTouches[0].clientY
-                  if (endY - startY > 40) setShowChat(false)
-                  mobileChatTouchStartY.current = null
-                }}
-              >
-                <div className={`w-10 h-1 rounded-full ${isLight ? 'bg-gray-300' : 'bg-gray-600'}`} />
-              </div>
-              <ChatPanel
-                messages={messages}
-                onSend={sendChat}
-                disabled={!matched}
-                theme={theme}
-                peerUsername={peerUsername}
-                userName={userName}
-                showEmojiPicker={showEmojiPicker}
-                setShowEmojiPicker={setShowEmojiPicker}
-                emojis={emojis}
-                sidePanelTab={sidePanelTab}
-                setSidePanelTab={setSidePanelTab}
-                matched={matched}
-                sendGameMessage={sendGameMessage}
-                gameMessageHandlerRef={gameMessageHandlerRef}
-                gameInvitePending={gameInvitePending}
-                setGameInvitePending={setGameInvitePending}
-                gameTabHandlersRef={gameTabHandlersRef}
-                gameOnMainScreen={gameOnMainScreen}
-                onAcceptGameCountdownStart={(descriptor) => { setActiveGameDescriptor(descriptor ?? null); setGameOnMainScreen(true) }}
-                onGameEndByUser={() => { setGameOnMainScreen(false); setActiveGameDescriptor(null); gameTabHandlersRef.current?.onGameEnd?.() }}
-                onClose={() => setShowChat(false)}
-              />
-            </div>
-          </div>
+          )}
         </div>
       </div>
     </div>
