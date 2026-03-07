@@ -7,8 +7,10 @@ import WhackAMoleInCall from './WhackAMoleInCall'
 import GuessAnimalSoundInCall from './GuessAnimalSoundInCall'
 import ChessInCall from './ChessInCall'
 import TapRaceInCall from './TapRaceInCall'
+import RockPaperScissorsInCall from './RockPaperScissorsInCall'
 
 const ROUND_OPTIONS = [1, 3, 5, 7]
+const RPS_ROUND_OPTIONS = [5, 10, 15, 20, 30]
 const TAP_RACE_DURATIONS = [15, 30, 60, 120] // 15s, 30s, 1min, 2min
 const CHESS_TIME_OPTIONS = [
   { label: '3 min', value: 180 },
@@ -42,9 +44,11 @@ function GameTabContentInner(
   const [showGuessAnimalSound, setShowGuessAnimalSound] = useState(false)
   const [showChess, setShowChess] = useState(false)
   const [showTapRace, setShowTapRace] = useState(false)
+  const [showRockPaperScissors, setShowRockPaperScissors] = useState(false)
   const [gameType, setGameType] = useState('tictactoe')
   const [gameTapRaceDuration, setGameTapRaceDuration] = useState(30)
   const [gameRounds, setGameRounds] = useState(3)
+  const [gameRpsRounds, setGameRpsRounds] = useState(10)
   const [gamePictureCount, setGamePictureCount] = useState(10)
   const [gameTimeLimit, setGameTimeLimit] = useState(60)
   const [gameWhackGrid, setGameWhackGrid] = useState(5)
@@ -66,12 +70,13 @@ function GameTabContentInner(
         if (showGuessAnimalSound) return { type: 'guessanimalsound', initiator: gameInitiator, rounds: gameAnimalSoundRounds }
         if (showChess) return { type: 'chess', initiator: gameInitiator, timeControl: chessTimeControl }
         if (showTapRace) return { type: 'taprace', initiator: gameInitiator, durationSec: gameTapRaceDuration }
+        if (showRockPaperScissors) return { type: 'rockpaperscissors', initiator: gameInitiator, roundsTotal: gameRpsRounds }
         return null
       },
       onGameInviteAccept(msg) {
         setGameInvitePending(null)
         setGameInviteSent(false)
-        const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : 'tictactoe'
+        const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : msg.game === 'rockpaperscissors' ? 'rockpaperscissors' : 'tictactoe'
         setGameType(game)
         if (game === 'typingrace') {
           const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
@@ -107,6 +112,11 @@ function GameTabContentInner(
           setGameTapRaceDuration(dur)
           setGameInitiator(true)
           setShowTapRace(true)
+        } else if (game === 'rockpaperscissors') {
+          const rounds = [5, 10, 15, 20, 30].includes(msg.rounds) ? msg.rounds : 10
+          setGameRpsRounds(rounds)
+          setGameInitiator(true)
+          setShowRockPaperScissors(true)
         } else {
           setGameRounds(msg.rounds ?? 3)
           setGameInitiator(true)
@@ -126,6 +136,7 @@ function GameTabContentInner(
         setShowGuessAnimalSound(false)
         setShowChess(false)
         setShowTapRace(false)
+        setShowRockPaperScissors(false)
       },
       reset() {
         setShowTicTacToe(false)
@@ -136,6 +147,8 @@ function GameTabContentInner(
         setShowGuessAnimalSound(false)
         setShowChess(false)
         setShowTapRace(false)
+        setShowRockPaperScissors(false)
+        setGameRpsRounds(10)
         setGameInviteSent(false)
         setGameInitiator(false)
       },
@@ -157,10 +170,12 @@ function GameTabContentInner(
       gameAnimalSoundRounds,
       chessTimeControl,
       gameTapRaceDuration,
+      showRockPaperScissors,
+      gameRpsRounds,
     ]
   )
 
-  const noGameActive = !showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole && !showGuessAnimalSound && !showChess && !showTapRace
+  const noGameActive = !showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole && !showGuessAnimalSound && !showChess && !showTapRace && !showRockPaperScissors
 
   const handleAcceptInvite = () => {
     const game = gameInvitePending.game
@@ -221,6 +236,15 @@ function GameTabContentInner(
       setGameInitiator(false)
       setShowTapRace(true)
       descriptor = { type: 'taprace', initiator: false, durationSec }
+    } else if (game === 'rockpaperscissors') {
+      const rounds = [5, 10, 15, 20, 30].includes(gameInvitePending.rounds) ? gameInvitePending.rounds : 10
+      sendGameMessage({ type: 'gameInviteAccept', game, rounds })
+      setGameRpsRounds(rounds)
+      setGameType(game)
+      setGameInvitePending(null)
+      setGameInitiator(false)
+      setShowRockPaperScissors(true)
+      descriptor = { type: 'rockpaperscissors', initiator: false, roundsTotal: rounds }
     } else {
       const roundsTotal = gameInvitePending.rounds ?? 3
       sendGameMessage({ type: 'gameInviteAccept', game, rounds: roundsTotal })
@@ -260,6 +284,9 @@ function GameTabContentInner(
     } else if (gameType === 'taprace') {
       const dur = [15, 30, 60, 120].includes(gameTapRaceDuration) ? gameTapRaceDuration : 30
       sendGameMessage({ type: 'gameInvite', game: gameType, durationSec: dur })
+    } else if (gameType === 'rockpaperscissors') {
+      const rounds = [5, 10, 15, 20, 30].includes(gameRpsRounds) ? gameRpsRounds : 10
+      sendGameMessage({ type: 'gameInvite', game: gameType, rounds })
     } else {
       sendGameMessage({ type: 'gameInvite', game: gameType, rounds: gameRounds })
     }
@@ -286,7 +313,9 @@ function GameTabContentInner(
                         ? `Chess — ${gameInvitePending.timeControl ? (gameInvitePending.timeControl < 3600 ? `${gameInvitePending.timeControl / 60} min` : `${gameInvitePending.timeControl / 3600}h`) : 'Unlimited'}`
                         : gameInvitePending.game === 'taprace'
                           ? `Tap Race — ${gameInvitePending.durationSec === 60 ? '1 min' : gameInvitePending.durationSec === 120 ? '2 min' : `${gameInvitePending.durationSec}s`}`
-                          : gameInvitePending.game === 'scribble'
+                          : gameInvitePending.game === 'rockpaperscissors'
+                            ? `Rock Paper Scissors — ${gameInvitePending.rounds ?? 3} round${(gameInvitePending.rounds ?? 3) !== 1 ? 's' : ''}`
+                            : gameInvitePending.game === 'scribble'
                             ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
                             : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
             </p>
@@ -329,7 +358,7 @@ function GameTabContentInner(
             <p className="text-gray-400 text-sm">Play a game with your partner. Choose game, then send an invite.</p>
             <p className="text-xs text-gray-500">Game:</p>
             <div className="flex gap-2 flex-wrap">
-              {['tictactoe', 'scribble', 'typingrace', 'taprace', 'identifypicture', 'whackamole', 'guessanimalsound', 'chess'].map((game) => (
+              {['tictactoe', 'scribble', 'typingrace', 'taprace', 'rockpaperscissors', 'identifypicture', 'whackamole', 'guessanimalsound', 'chess'].map((game) => (
                 <button
                   key={game}
                   type="button"
@@ -341,6 +370,7 @@ function GameTabContentInner(
                   {game === 'scribble' && 'Scribble'}
                   {game === 'typingrace' && 'Typing Race'}
                   {game === 'taprace' && 'Tap Race'}
+                  {game === 'rockpaperscissors' && 'Rock Paper Scissors'}
                   {game === 'identifypicture' && 'Identify Picture'}
                   {game === 'whackamole' && 'Whack-a-Mole'}
                   {game === 'guessanimalsound' && 'Guess the Animal Sound'}
@@ -476,6 +506,24 @@ function GameTabContentInner(
                       type="button"
                       onClick={() => setGameRounds(r)}
                       className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gameRounds === r ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
+                        }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {gameType === 'rockpaperscissors' && (
+              <>
+                <p className="text-xs text-gray-500 mt-1">Rounds:</p>
+                <div className="flex gap-2 flex-wrap">
+                  {RPS_ROUND_OPTIONS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setGameRpsRounds(r)}
+                      className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gameRpsRounds === r ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
                         }`}
                     >
                       {r}
@@ -705,6 +753,34 @@ function GameTabContentInner(
           onClose={() => {
             sendGameMessage({ type: 'gameEnd' })
             setShowTapRace(false)
+            onGameEndByUser?.()
+          }}
+          embedded
+        />
+      </div>
+    )
+  }
+
+  if (showRockPaperScissors) {
+    if (gameOnMainScreen) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-gray-500 text-sm">
+          Game on main screen. Use &quot;End game&quot; above or switch tabs.
+        </div>
+      )
+    }
+    return (
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <RockPaperScissorsInCall
+          sendGameMessage={sendGameMessage}
+          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+          initiator={gameInitiator}
+          roundsTotal={[5, 10, 15, 20, 30].includes(gameRpsRounds) ? gameRpsRounds : 10}
+          myName={userName}
+          peerName={peerUsername}
+          onClose={() => {
+            sendGameMessage({ type: 'gameEnd' })
+            setShowRockPaperScissors(false)
             onGameEndByUser?.()
           }}
           embedded
