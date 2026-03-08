@@ -1,6 +1,6 @@
-# AnyConnect Application Flow Diagram
+# Oolo Application Flow Diagram
 
-This document explains how the AnyConnect video chat application works, including the flow of connections, matching, and WebRTC signaling.
+This document explains how the Oolo video chat application works, including the flow of connections, matching, and WebRTC signaling.
 
 ## High-Level Architecture
 

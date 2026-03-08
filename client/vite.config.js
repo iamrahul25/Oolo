@@ -22,8 +22,8 @@ export default defineConfig({
       filename: 'sw.js',
       injectManifest: { injectionPoint: undefined },
       manifest: {
-        name: 'AnyConnect - Video Chat',
-        short_name: 'AnyConnect',
+        name: 'Oolo - Video Chat',
+        short_name: 'Oolo',
         description: 'Connect with people around the world via video chat',
         theme_color: '#667eea',
         background_color: '#667eea',

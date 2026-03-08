@@ -34,17 +34,12 @@ export default function DashboardNav({
       }`}
     >
       {/* Logo */}
-      <div className="flex items-center gap-2.5">
-        <div className="w-8 h-8 bg-[#1337ec] rounded-xl flex items-center justify-center p-1.5 flex-shrink-0">
-          <div className="grid grid-cols-2 gap-[3px] w-full h-full">
-            <div className="bg-white rounded-[2px]" />
-            <div className="bg-white rounded-[2px]" />
-            <div className="bg-white rounded-[2px]" />
-            <div className="bg-white rounded-[2px]" />
-          </div>
+      <div className="flex items-center gap-1.5">
+        <div className={`w-9 h-9 rounded-xl flex items-center justify-center p-0 flex-shrink-0 overflow-hidden ${isLight ? 'bg-white' : 'bg-slate-800'}`}>
+          <img src="/images/image-logo.png" alt="Oolo" className="w-full h-full object-contain" />
         </div>
         <span className={`font-bold text-lg tracking-tight ${isLight ? 'text-gray-900' : 'text-white'}`}>
-          AnyConnect
+          Oolo
         </span>
       </div>
 

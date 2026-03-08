@@ -113,10 +113,10 @@ export default function App() {
         setLobbyNotification({ userName: msg.userName, message: msg.message, shownAt: Date.now() })
         if (typeof Notification !== 'undefined') {
           if (Notification.permission === 'granted') {
-            new Notification('AnyConnect', { body: msg.message })
+            new Notification('Oolo', { body: msg.message })
           } else if (Notification.permission === 'default') {
             Notification.requestPermission().then((p) => {
-              if (p === 'granted') new Notification('AnyConnect', { body: msg.message })
+              if (p === 'granted') new Notification('Oolo', { body: msg.message })
             })
           }
         }

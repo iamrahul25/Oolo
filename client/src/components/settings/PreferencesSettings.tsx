@@ -17,7 +17,7 @@ export default function PreferencesSettings({ theme, onThemeChange }) {
             Preferences & Theme
           </h1>
           <p className={`text-sm ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-            Customize your AnyConnect experience.
+            Customize your Oolo experience.
           </p>
         </div>
 

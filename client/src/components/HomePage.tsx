@@ -75,7 +75,7 @@ export default function HomePage({ onlineCount, queueCount, onStartCall, ws, use
       <div className="bg-white rounded-[15px] p-[45px_30px] max-w-[375px] w-full shadow-[0_15px_45px_rgba(0,0,0,0.3)] text-center md:p-[30px_22.5px] sm:p-[22.5px_15px]">
         <div className="mb-[30px]">
           <h1 className="text-[2.25rem] mb-[7.5px] bg-gradient-to-br from-[#667eea] to-[#764ba2] bg-clip-text text-transparent md:text-[1.875rem] sm:text-[1.5rem]">
-            AnyConnect
+            Oolo
           </h1>
           <p className="text-[0.825rem] text-gray-600 m-0 sm:text-[0.75rem]">
             Connect with people around the world
@@ -86,7 +86,7 @@ export default function HomePage({ onlineCount, queueCount, onStartCall, ws, use
               type="button"
               onClick={handleInstallClick}
               className="mt-3 w-full py-2 px-4 rounded-lg border-2 border-[#667eea] text-[#667eea] bg-white/80 text-sm font-medium hover:bg-[#667eea]/10 transition-colors inline-flex items-center justify-center gap-2"
-              aria-label="Install AnyConnect as app"
+              aria-label="Install Oolo as app"
             >
               <span aria-hidden>📲</span>
               Install as App
