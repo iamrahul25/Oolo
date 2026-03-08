@@ -19,8 +19,8 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount }:
       <div className="flex-1 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="flex justify-center mb-8">
-          <div className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center p-2 shadow-2xl overflow-hidden">
-            <img src="/icon-192.png" alt="Oolo" className="w-full h-full object-contain" />
+          <div className="w-[4.75rem] h-[4.75rem] bg-white rounded-2xl flex items-center justify-center p-2 shadow-2xl overflow-hidden">
+            <img src="/images/image3.png" alt="Oolo" className="w-full h-full object-contain" />
           </div>
         </div>
 
