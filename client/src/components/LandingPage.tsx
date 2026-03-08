@@ -1,0 +1,698 @@
+import React, { useEffect, useRef, useState } from 'react'
+import {
+    Video,
+    MessageCircle,
+    Gamepad2,
+    Shield,
+    Moon,
+    Bell,
+    Smartphone,
+    Globe,
+    ChevronRight,
+    Play,
+    Users,
+    Zap,
+    Lock,
+    Palette,
+    ArrowRight,
+    Star,
+    Sparkles,
+    Trophy,
+    MousePointerClick,
+    Flag,
+    Volume2,
+    Pencil,
+    Keyboard,
+    Image as ImageIcon,
+    Swords,
+    Hand,
+    ChevronDown,
+    X,
+    Menu
+} from 'lucide-react'
+
+/* ------------------------------------------------------------------ */
+/*  Types                                                              */
+/* ------------------------------------------------------------------ */
+interface LandingPageProps {
+    onGetStarted: () => void
+    onlineCount?: number
+}
+
+/* ------------------------------------------------------------------ */
+/*  Intersection‑Observer hook for scroll‑triggered animations         */
+/* ------------------------------------------------------------------ */
+function useOnScreen(options?: IntersectionObserverInit) {
+    const ref = useRef<HTMLDivElement>(null)
+    const [visible, setVisible] = useState(false)
+    useEffect(() => {
+        const el = ref.current
+        if (!el) return
+        const obs = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) {
+                setVisible(true)
+                obs.disconnect()
+            }
+        }, { threshold: 0.15, ...options })
+        obs.observe(el)
+        return () => obs.disconnect()
+    }, [])
+    return { ref, visible }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Animated counter                                                   */
+/* ------------------------------------------------------------------ */
+function AnimatedCounter({ end, duration = 2000, suffix = '' }: { end: number; duration?: number; suffix?: string }) {
+    const [count, setCount] = useState(0)
+    const { ref, visible } = useOnScreen()
+    useEffect(() => {
+        if (!visible) return
+        let start = 0
+        const step = Math.ceil(end / (duration / 16))
+        const id = setInterval(() => {
+            start += step
+            if (start >= end) { setCount(end); clearInterval(id) }
+            else setCount(start)
+        }, 16)
+        return () => clearInterval(id)
+    }, [visible, end, duration])
+    return <span ref={ref}>{count.toLocaleString()}{suffix}</span>
+}
+
+/* ------------------------------------------------------------------ */
+/*  Data                                                               */
+/* ------------------------------------------------------------------ */
+const FEATURES = [
+    {
+        icon: Video,
+        title: 'Video & Audio Calling',
+        desc: 'Crystal-clear peer-to-peer video with camera/mic toggle, PiP self-view, and immersive fullscreen.',
+        gradient: 'from-blue-500 to-cyan-400',
+    },
+    {
+        icon: MessageCircle,
+        title: 'Real-Time Chat',
+        desc: 'Send text & emojis alongside your video call — chat history stays throughout the session.',
+        gradient: 'from-violet-500 to-purple-400',
+    },
+    {
+        icon: Gamepad2,
+        title: 'In-Call Games',
+        desc: '10+ built-in multiplayer games you can launch right inside your call — no installs needed.',
+        gradient: 'from-orange-500 to-amber-400',
+    },
+    {
+        icon: Shield,
+        title: 'Safety & Security',
+        desc: 'Google SSO, one-click reporting, built-in safety tips, and encrypted connections.',
+        gradient: 'from-emerald-500 to-green-400',
+    },
+    {
+        icon: Palette,
+        title: 'Personalization',
+        desc: 'Dark / light theme, push notifications, sound effects, multi-language UI, and auto-connect.',
+        gradient: 'from-pink-500 to-rose-400',
+    },
+    {
+        icon: Smartphone,
+        title: 'Progressive Web App',
+        desc: 'Install on mobile & desktop like a native app — with push notifications even when closed.',
+        gradient: 'from-indigo-500 to-blue-400',
+    },
+]
+
+const GAMES = [
+    { icon: X, name: 'Tic Tac Toe', emoji: '❌⭕' },
+    { icon: Pencil, name: 'Scribble', emoji: '🎨' },
+    { icon: Keyboard, name: 'Typing Race', emoji: '⌨️' },
+    { icon: ImageIcon, name: 'Identify Picture', emoji: '🖼️' },
+    { icon: MousePointerClick, name: 'Whack‑a‑Mole', emoji: '🔨' },
+    { icon: Volume2, name: 'Guess Animal Sound', emoji: '🐾' },
+    { icon: Zap, name: 'Tap Race', emoji: '⚡' },
+    { icon: Hand, name: 'Rock Paper Scissors', emoji: '✊' },
+    { icon: Flag, name: 'Guess Country Flag', emoji: '🌍' },
+    { icon: Swords, name: 'Chess', emoji: '♟️' },
+]
+
+const STEPS = [
+    { num: '01', title: 'Sign In', desc: 'Use Google SSO or jump in as a guest — it takes 2 seconds.' },
+    { num: '02', title: 'Set Up', desc: 'Allow camera & mic access and confirm you\'re 18+.' },
+    { num: '03', title: 'Start Calling', desc: 'Hit "Start Calling" and we\'ll match you with someone instantly.' },
+    { num: '04', title: 'Chat, Play & Enjoy', desc: 'Video chat, send messages, or challenge them to a game!' },
+]
+
+const UPCOMING = [
+    { emoji: '🚫', title: 'AI Nudity Detection', desc: 'Automatic content moderation powered by AI.' },
+    { emoji: '👥', title: 'Gender Filter', desc: 'Choose who you want to be matched with.' },
+    { emoji: '🌍', title: 'Country Selection', desc: 'Connect with people from specific regions.' },
+    { emoji: '📊', title: 'User Reputation', desc: 'Community-driven trust and safety scores.' },
+    { emoji: '🎁', title: 'Premium Features', desc: 'Ad-free experience with advanced filters.' },
+]
+
+/* ------------------------------------------------------------------ */
+/*  Component                                                          */
+/* ------------------------------------------------------------------ */
+export default function LandingPage({ onGetStarted, onlineCount = 0 }: LandingPageProps) {
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+    const [scrolled, setScrolled] = useState(false)
+
+    useEffect(() => {
+        const onScroll = () => setScrolled(window.scrollY > 40)
+        window.addEventListener('scroll', onScroll, { passive: true })
+        return () => window.removeEventListener('scroll', onScroll)
+    }, [])
+
+    /* ---------- reusable section observer ---------- */
+    const featRef = useOnScreen()
+    const gamesRef = useOnScreen()
+    const stepsRef = useOnScreen()
+    const upcomingRef = useOnScreen()
+    const safetyRef = useOnScreen()
+    const statsRef = useOnScreen()
+
+    return (
+        <div className="fixed inset-0 w-full overflow-x-hidden overflow-y-auto bg-[#09090f] text-white font-['Inter',sans-serif] z-[100]"
+        >
+            {/* ============== INLINE STYLES (keyframes + custom utilities) ============== */}
+            <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+        /* ---- scrollbar ---- */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #111; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 999px; }
+
+        /* ---- keyframes ---- */
+        @keyframes float {
+          0%,100% { transform: translateY(0); }
+          50%     { transform: translateY(-14px); }
+        }
+        @keyframes pulse-glow {
+          0%,100% { box-shadow: 0 0 20px 2px rgba(99,102,241,.3); }
+          50%     { box-shadow: 0 0 40px 8px rgba(99,102,241,.5); }
+        }
+        @keyframes gradient-shift {
+          0%   { background-position: 0% 50%; }
+          50%  { background-position: 100% 50%; }
+          100% { background-position: 0% 50%; }
+        }
+        @keyframes slide-up {
+          from { opacity: 0; transform: translateY(40px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes slide-in-left {
+          from { opacity: 0; transform: translateX(-60px); }
+          to   { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes slide-in-right {
+          from { opacity: 0; transform: translateX(60px); }
+          to   { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes fade-in {
+          from { opacity: 0; }
+          to   { opacity: 1; }
+        }
+        @keyframes spin-slow {
+          from { transform: rotate(0deg); }
+          to   { transform: rotate(360deg); }
+        }
+        @keyframes bounce-light {
+          0%,100% { transform: translateY(0); }
+          50%     { transform: translateY(-6px); }
+        }
+        @keyframes shimmer {
+          0%   { background-position: -200% 0; }
+          100% { background-position: 200% 0; }
+        }
+
+        .anim-float    { animation: float 5s ease-in-out infinite; }
+        .anim-glow     { animation: pulse-glow 3s ease-in-out infinite; }
+        .anim-gradient { background-size: 200% 200%; animation: gradient-shift 6s ease infinite; }
+        .anim-slide-up { animation: slide-up .7s ease both; }
+        .anim-slide-left  { animation: slide-in-left .7s ease both; }
+        .anim-slide-right { animation: slide-in-right .7s ease both; }
+        .anim-fade     { animation: fade-in .8s ease both; }
+        .anim-spin-slow{ animation: spin-slow 20s linear infinite; }
+        .anim-bounce   { animation: bounce-light 2s ease-in-out infinite; }
+
+        .delay-1 { animation-delay: .1s; }
+        .delay-2 { animation-delay: .2s; }
+        .delay-3 { animation-delay: .3s; }
+        .delay-4 { animation-delay: .4s; }
+        .delay-5 { animation-delay: .5s; }
+        .delay-6 { animation-delay: .6s; }
+
+        .shimmer-text {
+          background: linear-gradient(90deg, #fff 0%, #a5b4fc 50%, #fff 100%);
+          background-size: 200% auto;
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          animation: shimmer 3s linear infinite;
+        }
+
+        .glass {
+          background: rgba(255,255,255,0.04);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+          border: 1px solid rgba(255,255,255,0.08);
+        }
+
+        .card-hover {
+          transition: transform .35s cubic-bezier(.25,.46,.45,.94), box-shadow .35s ease;
+        }
+        .card-hover:hover {
+          transform: translateY(-6px);
+          box-shadow: 0 20px 40px -12px rgba(0,0,0,.5);
+        }
+      `}</style>
+
+            {/* ============== NAVBAR ============== */}
+            <nav
+                className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled
+                        ? 'bg-[#09090f]/80 backdrop-blur-xl border-b border-white/5 shadow-lg shadow-black/20'
+                        : 'bg-[#09090f]'
+                    }`}
+            >
+                <div className="max-w-7xl mx-auto flex items-center justify-between px-6 py-4">
+                    {/* Logo */}
+                    <div className="flex items-center gap-3">
+                        <div className="p-0.5 bg-white rounded-xl">
+                            <img src="/images/image3.png" alt="Oolo" className="w-10 h-10 rounded-xl" />
+                        </div>
+                        <span className="text-xl font-extrabold tracking-tight">Oolo</span>
+                    </div>
+
+                    {/* Desktop links */}
+                    <div className="hidden md:flex items-center gap-8 text-sm text-gray-400">
+                        <a href="#features" className="hover:text-white transition-colors">Features</a>
+                        <a href="#games" className="hover:text-white transition-colors">Games</a>
+                        <a href="#how" className="hover:text-white transition-colors">How It Works</a>
+                        <a href="#upcoming" className="hover:text-white transition-colors">Upcoming</a>
+                    </div>
+
+                    {/* CTA */}
+                    <div className="hidden md:flex items-center gap-3">
+                        {onlineCount > 0 && (
+                            <div className="flex items-center gap-2 text-sm text-gray-400 mr-2">
+                                <span className="relative flex h-2.5 w-2.5">
+                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
+                                </span>
+                                {onlineCount.toLocaleString()} online
+                            </div>
+                        )}
+                        <button
+                            onClick={onGetStarted}
+                            className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-sm px-6 py-2.5 rounded-xl transition-all hover:shadow-lg hover:shadow-indigo-500/25 cursor-pointer"
+                        >
+                            Get Started
+                        </button>
+                    </div>
+
+                    {/* Mobile hamburger */}
+                    <button
+                        className="md:hidden text-gray-300 cursor-pointer"
+                        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                    >
+                        {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+                    </button>
+                </div>
+
+                {/* Mobile menu */}
+                {mobileMenuOpen && (
+                    <div className="md:hidden bg-[#111118]/95 backdrop-blur-xl border-t border-white/5 px-6 pb-6 pt-2 space-y-4">
+                        <a href="#features" className="block text-gray-300 hover:text-white py-2" onClick={() => setMobileMenuOpen(false)}>Features</a>
+                        <a href="#games" className="block text-gray-300 hover:text-white py-2" onClick={() => setMobileMenuOpen(false)}>Games</a>
+                        <a href="#how" className="block text-gray-300 hover:text-white py-2" onClick={() => setMobileMenuOpen(false)}>How It Works</a>
+                        <a href="#upcoming" className="block text-gray-300 hover:text-white py-2" onClick={() => setMobileMenuOpen(false)}>Upcoming</a>
+                        <button
+                            onClick={() => { setMobileMenuOpen(false); onGetStarted() }}
+                            className="w-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold py-3 rounded-xl cursor-pointer"
+                        >
+                            Get Started
+                        </button>
+                    </div>
+                )}
+            </nav>
+
+            {/* ============== HERO ============== */}
+            <section className="relative pt-32 pb-20 md:pt-44 md:pb-32 overflow-hidden">
+                {/* Ambient background blobs */}
+                <div className="absolute inset-0 -z-10 overflow-hidden">
+                    <div className="absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full bg-indigo-700/20 blur-[120px] anim-float" />
+                    <div className="absolute top-20 right-0 w-[400px] h-[400px] rounded-full bg-violet-600/15 blur-[100px] anim-float delay-2" />
+                    <div className="absolute bottom-0 left-1/3 w-[350px] h-[350px] rounded-full bg-cyan-600/10 blur-[100px] anim-float delay-4" />
+                </div>
+
+                <div className="max-w-7xl mx-auto px-6 flex flex-col lg:flex-row items-center gap-12 lg:gap-20">
+                    {/* Left — Text */}
+                    <div className="flex-1 text-center lg:text-left space-y-8">
+                        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass text-sm text-indigo-300 anim-fade">
+                            <Sparkles size={14} />
+                            <span>Now with 10+ in-call games</span>
+                        </div>
+
+                        <h1 className="text-5xl sm:text-6xl lg:text-7xl font-black leading-[1.08] tracking-tight">
+                            <span className="shimmer-text">Chat. Video.</span>
+                            <br />
+                            <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-cyan-400 bg-clip-text text-transparent anim-gradient">
+                                Play.
+                            </span>
+                        </h1>
+
+                        <p className="text-lg sm:text-xl text-gray-400 max-w-xl mx-auto lg:mx-0 leading-relaxed">
+                            Oolo connects you with random people worldwide via crystal-clear video, real-time chat, and <strong className="text-gray-200">10+ multiplayer games</strong> you can play right inside the call.
+                        </p>
+
+                        <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
+                            <button
+                                onClick={onGetStarted}
+                                className="group relative inline-flex items-center gap-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-lg px-8 py-4 rounded-2xl transition-all hover:shadow-xl hover:shadow-indigo-500/30 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer anim-glow"
+                            >
+                                <Play size={20} className="fill-white" />
+                                Start Connecting
+                                <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
+                            </button>
+                            <a
+                                href="#features"
+                                className="inline-flex items-center gap-2 text-gray-400 hover:text-white transition-colors text-sm font-medium"
+                            >
+                                Learn more
+                                <ChevronDown size={16} className="anim-bounce" />
+                            </a>
+                        </div>
+
+                        {/* Mini stats */}
+                        <div className="flex items-center gap-8 justify-center lg:justify-start pt-4 text-sm text-gray-500">
+                            <div className="flex items-center gap-2">
+                                <Globe size={16} className="text-indigo-400" />
+                                <span>50+ countries</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <Lock size={16} className="text-emerald-400" />
+                                <span>End-to-end encrypted</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <Zap size={16} className="text-amber-400" />
+                                <span>Instant match</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Right — Visual */}
+                    <div className="flex-1 relative flex items-center justify-center">
+                        {/* Decorative ring */}
+                        <div className="absolute w-[340px] h-[340px] md:w-[420px] md:h-[420px] rounded-full border border-indigo-500/10 anim-spin-slow" />
+                        <div className="absolute w-[380px] h-[380px] md:w-[470px] md:h-[470px] rounded-full border border-violet-500/5 anim-spin-slow" style={{ animationDirection: 'reverse', animationDuration: '30s' }} />
+
+                        {/* Main hero image / gif */}
+                        <div className="relative z-10 w-[280px] h-[280px] md:w-[360px] md:h-[360px] rounded-3xl overflow-hidden shadow-2xl shadow-indigo-900/40 anim-float">
+                            <img
+                                src="/images/animated.gif"
+                                alt="Oolo in action"
+                                className="w-full h-full object-cover"
+                            />
+                            {/* Overlay shimmer */}
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#09090f]/70 via-transparent to-transparent" />
+                        </div>
+
+                        {/* Floating cards */}
+                        <div className="absolute -top-4 -right-4 md:top-0 md:-right-8 glass rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-1 shadow-lg">
+                            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-green-500 flex items-center justify-center">
+                                <Shield size={18} />
+                            </div>
+                            <div>
+                                <div className="text-xs font-bold text-white">Secure</div>
+                                <div className="text-[10px] text-gray-400">Google SSO</div>
+                            </div>
+                        </div>
+
+                        <div className="absolute -bottom-4 -left-4 md:-bottom-6 md:-left-8 glass rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-3 shadow-lg">
+                            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center">
+                                <Gamepad2 size={18} />
+                            </div>
+                            <div>
+                                <div className="text-xs font-bold text-white">10+ Games</div>
+                                <div className="text-[10px] text-gray-400">In-call fun</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* ============== STATS BAR ============== */}
+            <section ref={statsRef.ref}>
+                <div className="max-w-5xl mx-auto px-6">
+                    <div className={`glass rounded-3xl p-8 md:p-12 grid grid-cols-2 md:grid-cols-4 gap-8 text-center transition-all duration-700 ${statsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                        {[
+                            { value: onlineCount || 150, label: 'Online Now', color: 'text-green-400' },
+                            { value: 50, label: 'Countries', suffix: '+', color: 'text-indigo-400' },
+                            { value: 10, label: 'Games', suffix: '+', color: 'text-orange-400' },
+                            { value: 99, label: 'Uptime', suffix: '%', color: 'text-cyan-400' },
+                        ].map((s, i) => (
+                            <div key={i}>
+                                <div className={`text-3xl md:text-4xl font-black ${s.color}`}>
+                                    <AnimatedCounter end={s.value} suffix={s.suffix} />
+                                </div>
+                                <div className="text-sm text-gray-500 mt-1">{s.label}</div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </section>
+
+            {/* ============== FEATURES ============== */}
+            <section id="features" className="py-24 md:py-36" ref={featRef.ref}>
+                <div className="max-w-7xl mx-auto px-6">
+                    <div className={`text-center mb-16 transition-all duration-700 ${featRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                        <span className="inline-block px-4 py-1 rounded-full bg-indigo-500/10 text-indigo-400 text-xs font-semibold uppercase tracking-wider mb-4">Features</span>
+                        <h2 className="text-4xl md:text-5xl font-black">
+                            Everything you need,{' '}
+                            <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">built in</span>
+                        </h2>
+                        <p className="text-gray-500 mt-4 max-w-2xl mx-auto text-lg">
+                            No downloads, no plugins — just open Oolo and start connecting with the world.
+                        </p>
+                    </div>
+
+                    <div className={`mb-16 flex justify-center transition-all duration-700 ${featRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`} style={{ animationDelay: '0.1s' }}>
+                        <div className="w-full max-w-4xl rounded-2xl overflow-hidden shadow-2xl shadow-indigo-900/20 border border-white/5">
+                            <img src="/images/website-demo-image.png" alt="Oolo — video call and in-call games" className="w-full h-auto object-contain" />
+                        </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {FEATURES.map((f, i) => (
+                            <div
+                                key={i}
+                                className={`glass rounded-2xl p-7 card-hover group transition-all duration-700 ${featRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'
+                                    }`}
+                                style={{ animationDelay: `${i * 0.1}s` }}
+                            >
+                                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${f.gradient} flex items-center justify-center mb-5 shadow-lg group-hover:scale-110 transition-transform`}>
+                                    <f.icon size={22} className="text-white" />
+                                </div>
+                                <h3 className="text-lg font-bold mb-2">{f.title}</h3>
+                                <p className="text-gray-400 text-sm leading-relaxed">{f.desc}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </section>
+
+            {/* ============== GAMES SHOWCASE ============== */}
+            <section id="games" className="py-24 md:py-32 relative overflow-hidden" ref={gamesRef.ref}>
+                {/* bg accent */}
+                <div className="absolute inset-0 -z-10">
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/30 to-transparent" />
+                    <div className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-indigo-700/5 blur-[120px]" />
+                </div>
+
+                <div className="max-w-7xl mx-auto px-6">
+                    <div className={`flex flex-col lg:flex-row items-center gap-16 transition-all duration-700 ${gamesRef.visible ? '' : 'opacity-0'}`}>
+                        {/* Left — Big visual */}
+                        <div className={`flex-1 flex justify-center transition-all duration-700 ${gamesRef.visible ? 'anim-slide-left' : 'opacity-0 -translate-x-16'}`}>
+                            <div className="relative">
+                                <div className="w-[300px] h-[300px] md:w-[400px] md:h-[400px] rounded-3xl overflow-hidden shadow-2xl shadow-indigo-900/30 border border-white/5">
+                                    <img src="/images/chess-game.png" alt="Oolo Games" className="w-full h-full object-contain" />
+                                </div>
+                                {/* Floating badge */}
+                                <div className="absolute -bottom-5 -right-5 bg-gradient-to-br from-orange-500 to-amber-500 rounded-2xl px-5 py-3 shadow-xl shadow-orange-500/20 flex items-center gap-2">
+                                    <Trophy size={20} />
+                                    <span className="font-bold text-sm">10+ Games</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Right — Games list */}
+                        <div className={`flex-1 transition-all duration-700 ${gamesRef.visible ? 'anim-slide-right' : 'opacity-0 translate-x-16'}`}>
+                            <span className="inline-block px-4 py-1 rounded-full bg-orange-500/10 text-orange-400 text-xs font-semibold uppercase tracking-wider mb-4">In-Call Games</span>
+                            <h2 className="text-4xl md:text-5xl font-black mb-4">
+                                Play while you{' '}
+                                <span className="bg-gradient-to-r from-orange-400 to-amber-400 bg-clip-text text-transparent">chat</span>
+                            </h2>
+                            <p className="text-gray-400 mb-8 max-w-md text-lg leading-relaxed">
+                                Challenge your call partner to any of our built-in games — no setup required. Just pick one and play!
+                            </p>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                {GAMES.map((g, i) => (
+                                    <div
+                                        key={i}
+                                        className="glass rounded-xl px-4 py-3 flex items-center gap-3 card-hover group cursor-default"
+                                        style={{ animationDelay: `${i * 0.05}s` }}
+                                    >
+                                        <span className="text-xl">{g.emoji}</span>
+                                        <span className="text-sm font-medium text-gray-300 group-hover:text-white transition-colors">{g.name}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* ============== HOW IT WORKS ============== */}
+            <section id="how" className="py-24 md:py-36" ref={stepsRef.ref}>
+                <div className="max-w-5xl mx-auto px-6">
+                    <div className={`text-center mb-16 transition-all duration-700 ${stepsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                        <span className="inline-block px-4 py-1 rounded-full bg-cyan-500/10 text-cyan-400 text-xs font-semibold uppercase tracking-wider mb-4">How It Works</span>
+                        <h2 className="text-4xl md:text-5xl font-black">
+                            Ready in{' '}
+                            <span className="bg-gradient-to-r from-cyan-400 to-blue-400 bg-clip-text text-transparent">seconds</span>
+                        </h2>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                        {STEPS.map((s, i) => (
+                            <div
+                                key={i}
+                                className={`relative glass rounded-2xl p-7 card-hover transition-all duration-700 ${stepsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'
+                                    }`}
+                                style={{ animationDelay: `${i * 0.15}s` }}
+                            >
+                                <span className="text-5xl font-black text-white/[0.04] absolute top-4 right-5 select-none">{s.num}</span>
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-500 flex items-center justify-center mb-5 text-sm font-bold">
+                                    {s.num}
+                                </div>
+                                <h3 className="text-lg font-bold mb-2">{s.title}</h3>
+                                <p className="text-gray-400 text-sm leading-relaxed">{s.desc}</p>
+                                {i < STEPS.length - 1 && (
+                                    <ChevronRight className="hidden lg:block absolute -right-4 top-1/2 -translate-y-1/2 text-gray-700" size={20} />
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </section>
+
+            {/* ============== APP PREVIEW / CTA ============== */}
+            <section className="py-24 md:py-32 relative overflow-hidden">
+                <div className="absolute inset-0 -z-10">
+                    <div className="absolute inset-0 bg-gradient-to-b from-indigo-950/30 via-transparent to-transparent" />
+                </div>
+                <div className="max-w-6xl mx-auto px-6 flex flex-col items-center text-center gap-10">
+                    <div className="relative">
+                        <div className="w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-indigo-800/30 border border-white/10 anim-float">
+                            <img src="/images/image.png" alt="Oolo Preview" className="w-full h-full object-cover" />
+                        </div>
+                        {/* Glow behind */}
+                        <div className="absolute -inset-8 rounded-[3rem] bg-gradient-to-br from-indigo-600/20 to-violet-600/20 blur-2xl -z-10" />
+                    </div>
+                    <h2 className="text-4xl md:text-5xl font-black max-w-2xl">
+                        Your next conversation is{' '}
+                        <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">one click away</span>
+                    </h2>
+                    <p className="text-gray-400 max-w-xl text-lg">
+                        Join thousands of people already connecting, chatting, and playing on Oolo. Safe, fun, and completely free.
+                    </p>
+                    <button
+                        onClick={onGetStarted}
+                        className="group inline-flex items-center gap-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-lg px-10 py-5 rounded-2xl transition-all hover:shadow-xl hover:shadow-indigo-500/30 hover:-translate-y-0.5 cursor-pointer"
+                    >
+                        <Play size={22} className="fill-white" />
+                        Start Now — It's Free
+                        <ArrowRight size={20} className="transition-transform group-hover:translate-x-1" />
+                    </button>
+                </div>
+            </section>
+
+            {/* ============== UPCOMING ============== */}
+            <section id="upcoming" className="py-24 md:py-32" ref={upcomingRef.ref}>
+                <div className="max-w-5xl mx-auto px-6">
+                    <div className={`text-center mb-16 transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                        <span className="inline-block px-4 py-1 rounded-full bg-violet-500/10 text-violet-400 text-xs font-semibold uppercase tracking-wider mb-4">Coming Soon</span>
+                        <h2 className="text-4xl md:text-5xl font-black">
+                            What's{' '}
+                            <span className="bg-gradient-to-r from-violet-400 to-pink-400 bg-clip-text text-transparent">next</span>
+                        </h2>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {UPCOMING.map((u, i) => (
+                            <div
+                                key={i}
+                                className={`glass rounded-2xl p-7 card-hover transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'
+                                    }`}
+                                style={{ animationDelay: `${i * 0.1}s` }}
+                            >
+                                <span className="text-3xl mb-4 block">{u.emoji}</span>
+                                <h3 className="text-lg font-bold mb-2">{u.title}</h3>
+                                <p className="text-gray-400 text-sm leading-relaxed">{u.desc}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </section>
+
+            {/* ============== SAFETY ============== */}
+            <section className="py-24 md:py-32" ref={safetyRef.ref}>
+                <div className="max-w-4xl mx-auto px-6">
+                    <div className={`glass rounded-3xl p-10 md:p-14 transition-all duration-700 ${safetyRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                        <div className="flex items-center gap-3 mb-6">
+                            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-green-500 flex items-center justify-center">
+                                <Shield size={22} />
+                            </div>
+                            <h2 className="text-2xl md:text-3xl font-black">Safety First</h2>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-6">
+                            {[
+                                'Never share passwords, financial info, or private addresses.',
+                                'End the call immediately if someone makes you uncomfortable.',
+                                'Use the report button whenever something feels unsafe.',
+                                'You must be 18+ to use this platform.',
+                            ].map((tip, i) => (
+                                <div key={i} className="flex items-start gap-3">
+                                    <div className="mt-1 w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center flex-shrink-0">
+                                        <div className="w-2 h-2 rounded-full bg-emerald-400" />
+                                    </div>
+                                    <p className="text-gray-300 text-sm leading-relaxed">{tip}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* ============== FOOTER ============== */}
+            <footer className="border-t border-white/5 py-12">
+                <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
+                    <div className="flex items-center gap-3">
+                        <img src="/images/image3.png" alt="Oolo" className="w-8 h-8 rounded-lg" />
+                        <span className="text-lg font-bold">Oolo</span>
+                        <span className="text-sm text-gray-600">— Chat · Video · Play</span>
+                    </div>
+                    <div className="flex items-center gap-6 text-sm text-gray-500">
+                        <a href="#features" className="hover:text-white transition-colors">Features</a>
+                        <a href="#games" className="hover:text-white transition-colors">Games</a>
+                        <a href="#how" className="hover:text-white transition-colors">How It Works</a>
+                        <a href="#upcoming" className="hover:text-white transition-colors">Upcoming</a>
+                    </div>
+                    <p className="text-xs text-gray-600">© {new Date().getFullYear()} Oolo. All rights reserved.</p>
+                </div>
+            </footer>
+        </div>
+    )
+}
