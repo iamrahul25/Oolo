@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import LandingPage from './components/LandingPage'
 import SignInPage from './components/auth/SignInPage'
 import OnboardingPage from './components/auth/OnboardingPage'
 import CallPage from './components/dashboard/CallPage'
@@ -67,6 +68,7 @@ export default function App() {
   const [userName, setUserName] = useState(getRandomName())
   const [lobbyNotification, setLobbyNotification] = useState<LobbyNotification | null>(null)
 
+  const [showLanding, setShowLanding] = useState(true)
   const [isSignedIn, setIsSignedIn] = useState(false)
   const [isOnboarded, setIsOnboarded] = useState(false)
 
@@ -150,12 +152,14 @@ export default function App() {
     setIsInCall(false)
     setIsOnboarded(false)
     setIsSignedIn(false)
+    setShowLanding(true)
   }
 
   const handleLogout = () => {
     setIsInCall(false)
     setIsOnboarded(false)
     setIsSignedIn(false)
+    setShowLanding(true)
   }
 
   const handleSignIn = () => {
@@ -173,6 +177,15 @@ export default function App() {
     console.log('Onboarding complete:', data)
     setIsOnboarded(true)
     startCall()
+  }
+
+  if (showLanding && !isSignedIn) {
+    return (
+      <LandingPage
+        onGetStarted={() => setShowLanding(false)}
+        onlineCount={onlineCount}
+      />
+    )
   }
 
   if (!isSignedIn) {
