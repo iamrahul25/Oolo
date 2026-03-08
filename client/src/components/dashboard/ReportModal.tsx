@@ -33,7 +33,7 @@ export default function ReportModal({ isOpen, onClose, theme }) {
                 Report & Safety
               </h2>
               <p className="text-xs text-gray-500">
-                Help us keep AnyConnect safe for everyone.
+                Help us keep Oolo safe for everyone.
               </p>
             </div>
           </div>

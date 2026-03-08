@@ -18,7 +18,7 @@ if (!vapidPublicKey || !vapidPrivateKey) {
   console.warn('VAPID_PUBLIC_KEY=' + vapidPublicKey);
   console.warn('VAPID_PRIVATE_KEY=' + vapidPrivateKey);
 }
-webpush.setVapidDetails('mailto:support@anyconnect.app', vapidPublicKey, vapidPrivateKey);
+webpush.setVapidDetails('mailto:support@Oolo.app', vapidPublicKey, vapidPrivateKey);
 
 // Get allowed origins from environment variable (comma-separated)
 // Supports both development and production URLs
@@ -330,7 +330,7 @@ wss.on('connection', (ws) => {
         }
       }
       // Web Push to all registered subscriptions (delivers even when PWA is closed)
-      const pushPayload = JSON.stringify({ title: 'AnyConnect', body: message });
+      const pushPayload = JSON.stringify({ title: 'Oolo', body: message });
       for (const [clientId, subscription] of pushSubscriptions.entries()) {
         if (clientId === id) continue;
         webpush.sendNotification(subscription, pushPayload).catch((err) => {

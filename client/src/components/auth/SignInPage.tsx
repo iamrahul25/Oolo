@@ -19,19 +19,14 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount }:
       <div className="flex-1 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="flex justify-center mb-8">
-          <div className="w-14 h-14 bg-[#1337ec] rounded-2xl flex items-center justify-center p-2 shadow-2xl">
-            <div className="grid grid-cols-2 gap-[3px] w-full h-full">
-              <div className="bg-white rounded-[3px]" />
-              <div className="bg-white rounded-[3px]" />
-              <div className="bg-white rounded-[3px]" />
-              <div className="bg-white rounded-[3px]" />
-            </div>
+          <div className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center p-2 shadow-2xl overflow-hidden">
+            <img src="/icon-192.png" alt="Oolo" className="w-full h-full object-contain" />
           </div>
         </div>
 
         <div className="bg-white rounded-3xl p-10 shadow-2xl text-center">
           <h1 className="text-3xl font-bold text-gray-900 mb-3">
-            Welcome to AnyConnect
+            Welcome to Oolo
           </h1>
           <p className="text-gray-600 mb-8 leading-relaxed">
             Join the world&apos;s most secure and premium community for spontaneous human connections.

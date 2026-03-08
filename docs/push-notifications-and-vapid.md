@@ -39,7 +39,7 @@ So you only add VAPID keys to the **server’s** `.env`, not the client’s.
 | `VAPID_PUBLIC_KEY`  | **Server** `.env` | Used by server and sent to client to subscribe |
 | `VAPID_PRIVATE_KEY` | **Server** `.env` | Used by server to send push (never send to client) |
 
-**Path:** `AnyConnect/server/.env`
+**Path:** `Oolo/server/.env`
 
 Example:
 

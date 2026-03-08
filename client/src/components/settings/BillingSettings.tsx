@@ -6,9 +6,9 @@ export default function BillingSettings({ theme }) {
   const [_showCancelModal, setShowCancelModal] = useState(false)
 
   const paymentHistory = [
-    { date: 'Oct 12, 2023', plan: 'AnyConnect+ Monthly', amount: '$14.99', status: 'Paid' },
-    { date: 'Sep 12, 2023', plan: 'AnyConnect+ Monthly', amount: '$14.99', status: 'Paid' },
-    { date: 'Aug 12, 2023', plan: 'AnyConnect+ Monthly', amount: '$14.99', status: 'Paid' },
+    { date: 'Oct 12, 2023', plan: 'Oolo+ Monthly', amount: '$14.99', status: 'Paid' },
+    { date: 'Sep 12, 2023', plan: 'Oolo+ Monthly', amount: '$14.99', status: 'Paid' },
+    { date: 'Aug 12, 2023', plan: 'Oolo+ Monthly', amount: '$14.99', status: 'Paid' },
   ]
 
   return (
@@ -20,7 +20,7 @@ export default function BillingSettings({ theme }) {
             Subscription & Billing
           </h1>
           <p className={`text-sm ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-            Elevate your experience with AnyConnect+. Secure billing, transparent management, and premium social features.
+            Elevate your experience with Oolo+. Secure billing, transparent management, and premium social features.
           </p>
         </div>
 
@@ -46,7 +46,7 @@ export default function BillingSettings({ theme }) {
           </div>
 
           <h2 className={`text-xl font-bold mb-2 ${isLight ? 'text-gray-900' : 'text-white'}`}>
-            AnyConnect+
+            Oolo+
           </h2>
           <p className={`text-sm mb-4 ${isLight ? 'text-gray-600' : 'text-slate-400'}`}>
             Your gateway to an ad-free world with priority connections and verified status.
@@ -105,7 +105,7 @@ export default function BillingSettings({ theme }) {
                   Exclusive Badges
                 </p>
                 <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-500'}`}>
-                  Stand out with the AnyConnect+ VIP badge.
+                  Stand out with the Oolo+ VIP badge.
                 </p>
               </div>
             </div>

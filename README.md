@@ -1,4 +1,4 @@
-# AnyConnect - Video Chat App
+# Oolo - Video Chat App
 
 A React web application similar to OmeTV/Omegle that allows users to connect with random people via peer-to-peer video and audio calls with real-time chat support.
 
@@ -96,7 +96,7 @@ For production deployment, consider:
 ## Project Structure
 
 ```
-AnyConnect/
+Oolo/
 ├── client/
 │   ├── src/
 │   │   ├── components/

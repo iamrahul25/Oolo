@@ -5,7 +5,7 @@ export default function AccountSettings({ theme, userName }) {
   const isLight = theme === 'light'
   const [formData, setFormData] = useState({
     displayName: userName || 'Wolf',
-    email: 'wolf@anyconnect.app',
+    email: 'wolf@Oolo.app',
     phone: '+1 (555) 123-4567',
     location: 'San Francisco, CA',
     bio: 'Love connecting with people from around the world! Always up for interesting conversations.',
