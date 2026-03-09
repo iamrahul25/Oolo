@@ -45,8 +45,17 @@ function Bubble({ msg, isMe, senderName, isLight }) {
       <div className="flex justify-end">
         <div className="max-w-[78%] bg-[#1337ec] text-white rounded-2xl rounded-br-sm px-3.5 py-2.5 shadow-sm">
           <p className="text-[13px] leading-relaxed break-words">{msg.text}</p>
-          {msg.timestamp && (
-            <p className="text-[10px] mt-0.5 text-blue-200 text-right">{fmt(msg.timestamp)}</p>
+          {(msg.timestamp || msg.seen) && (
+            <div className="mt-0.5 flex items-center justify-end gap-1">
+              {msg.timestamp && (
+                <p className="text-[10px] text-blue-200">{fmt(msg.timestamp)}</p>
+              )}
+              {msg.seen && (
+                <span className="text-[10px] font-semibold text-[#8fd3ff]">
+                  ✓✓
+                </span>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -73,6 +82,31 @@ function Bubble({ msg, isMe, senderName, isLight }) {
 }
 
 /* ── Main ChatPanel component ── */
+interface ChatPanelProps {
+  messages: any
+  onSend: any
+  disabled: any
+  theme: any
+  peerUsername: any
+  userName: any
+  showEmojiPicker: any
+  setShowEmojiPicker: any
+  emojis: any
+  sidePanelTab: any
+  setSidePanelTab: any
+  matched: any
+  sendGameMessage: any
+  gameMessageHandlerRef: any
+  gameInvitePending: any
+  setGameInvitePending: any
+  gameTabHandlersRef: any
+  gameOnMainScreen: any
+  onAcceptGameCountdownStart: any
+  onGameEndByUser: any
+  onClose: any
+  onSeenMessages?: (partnerMessageIds: string[]) => void
+}
+
 export default function ChatPanel({
   messages,
   onSend,
@@ -95,7 +129,8 @@ export default function ChatPanel({
   onAcceptGameCountdownStart,
   onGameEndByUser,
   onClose,
-}) {
+  onSeenMessages,
+}: ChatPanelProps) {
   const [value, setValue] = useState('')
   const messagesRef = useRef(null)
   const inputRef = useRef(null)
@@ -107,6 +142,37 @@ export default function ChatPanel({
       messagesRef.current.scrollTo({ top: messagesRef.current.scrollHeight, behavior: 'smooth' })
     }
   }, [messages])
+
+  // Notify parent when user has scrolled to bottom (all partner messages considered seen)
+  useEffect(() => {
+    if (!messagesRef.current || !onSeenMessages) return
+
+    const container = messagesRef.current
+
+    const maybeNotifySeen = () => {
+      const el = container
+      if (!el) return
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+      const atBottom = distanceFromBottom <= 8
+      if (!atBottom) return
+
+      const partnerMessageIds = messages
+        .filter((m) => m.from === 'partner' && m.id)
+        .map((m) => m.id)
+
+      if (partnerMessageIds.length > 0) {
+        onSeenMessages(partnerMessageIds)
+      }
+    }
+
+    // Run once on mount/update in case we're already at bottom
+    maybeNotifySeen()
+
+    container.addEventListener('scroll', maybeNotifySeen)
+    return () => {
+      container.removeEventListener('scroll', maybeNotifySeen)
+    }
+  }, [messages, onSeenMessages])
 
   function submit() {
     if (!value.trim() || disabled) return
@@ -218,7 +284,7 @@ export default function ChatPanel({
 
             {messages.map((m, i) => (
               <Bubble
-                key={i}
+                key={m.id ?? i}
                 msg={m}
                 isMe={m.from === 'you'}
                 senderName={m.from === 'you' ? userName : peerUsername}

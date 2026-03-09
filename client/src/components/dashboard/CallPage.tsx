@@ -35,7 +35,14 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [peerId, setPeerId] = useState<string | null>(null)
   const [peerUsername, setPeerUsername] = useState<string | null>(null)
   const [_initiator, setInitiator] = useState(false)
-  const [messages, setMessages] = useState<{ from: string; text: string; senderName?: string | null; timestamp: Date }[]>([])
+  const [messages, setMessages] = useState<{
+    from: string
+    text: string
+    senderName?: string | null
+    timestamp: Date
+    id?: string
+    seen?: boolean
+  }[]>([])
   const [isConnecting, setIsConnecting] = useState(true)
   const [videoEnabled, setVideoEnabled] = useState(true)
   const [audioEnabled, setAudioEnabled] = useState(true)
@@ -93,6 +100,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
+
+  const messageIdCounterRef = useRef(0)
+  const acknowledgedPartnerMessageIdsRef = useRef<Set<string>>(new Set())
 
   // Resizable layout: panel width (px, desktop); video height % (mobile)
   const [panelWidth, setPanelWidth] = useState(389) // default ~35% wider than 288 (chat/message panel)
@@ -386,8 +396,27 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     setMessages((m) => [...m, { from: 'system', text, timestamp: new Date() }])
   }
 
-  function appendMessage(from, text, senderName = null) {
-    setMessages((m) => [...m, { from, text, senderName, timestamp: new Date() }])
+  function appendMessage(from, text, senderName = null, options?: { id?: string; seen?: boolean }) {
+    setMessages((m) => [
+      ...m,
+      {
+        from,
+        text,
+        senderName,
+        timestamp: new Date(),
+        ...(options?.id ? { id: options.id } : {}),
+        ...(options?.seen !== undefined ? { seen: options.seen } : {}),
+      },
+    ])
+  }
+
+  function markMessagesSeenByIds(ids: string[]) {
+    if (!ids || ids.length === 0) return
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.from === 'you' && msg.id && ids.includes(msg.id) ? { ...msg, seen: true } : msg
+      )
+    )
   }
 
   async function startCall(isInitiator, remotePeerId) {
@@ -584,6 +613,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             setGameInvitePending({ game, rounds: msg.rounds ?? 3 })
           }
           setSidePanelTab('game')
+          // On mobile, ensure the panel (Chat/Game) is actually visible even if it was minimized
+          setMobilePanelOpen(true)
           return
         }
         if (msg.type === 'gameInviteAccept') {
@@ -618,6 +649,18 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         if (gameMsgTypes.includes(msg.type)) {
           if (gameMessageHandlerRef.current) {
             gameMessageHandlerRef.current(msg)
+          }
+          return
+        }
+        if (msg.type === 'chat') {
+          const senderName = peerUsernameRef.current || 'Partner'
+          appendMessage('partner', msg.text, senderName, { id: msg.id })
+          return
+        }
+        if (msg.type === 'seen') {
+          const ids = Array.isArray(msg.seenIds) ? msg.seenIds.filter((id) => typeof id === 'string') : []
+          if (ids.length > 0) {
+            markMessagesSeenByIds(ids)
           }
           return
         }
@@ -840,14 +883,41 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   function sendChat(text) {
     if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
       try {
-        dataChannelRef.current.send(text)
-        appendMessage('you', text, userName || 'You')
+        const id = String(++messageIdCounterRef.current)
+        const payload = JSON.stringify({ type: 'chat', text, id })
+        dataChannelRef.current.send(payload)
+        appendMessage('you', text, userName || 'You', { id, seen: false })
       } catch (err) {
         console.error('Error sending chat message:', err)
         appendSystem('Failed to send message')
       }
     } else {
       console.warn('Data channel not ready. State:', dataChannelRef.current?.readyState)
+    }
+  }
+
+  function sendSeenForMessages(partnerMessageIds: string[]) {
+    if (!partnerMessageIds || partnerMessageIds.length === 0) return
+    if (!dataChannelRef.current || dataChannelRef.current.readyState !== 'open') return
+
+    const set = acknowledgedPartnerMessageIdsRef.current
+    let hasNew = false
+    for (const id of partnerMessageIds) {
+      if (!set.has(id)) {
+        set.add(id)
+        hasNew = true
+      }
+    }
+    if (!hasNew) return
+
+    try {
+      const payload = JSON.stringify({
+        type: 'seen',
+        seenIds: Array.from(set),
+      })
+      dataChannelRef.current.send(payload)
+    } catch (err) {
+      console.error('Error sending seen status:', err)
     }
   }
 
@@ -1859,6 +1929,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       onAcceptGameCountdownStart={() => setSidePanelTab('game')}
                       onGameEndByUser={() => { gameTabHandlersRef.current?.onGameEnd?.() }}
                       onClose={!isDesktopLayout ? () => setMobilePanelOpen(false) : undefined}
+                      onSeenMessages={sendSeenForMessages}
                     />
                   </div>
                 </div>
