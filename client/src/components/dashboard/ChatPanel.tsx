@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react'
 import { Send, Smile, X, Gamepad2, MessageSquare } from 'lucide-react'
+import EmojiPicker, { EmojiClickData, Theme as EmojiTheme } from 'emoji-picker-react'
 import GameTabContent from '../GameTabContent'
 
 /* ── Avatar circle ── */
@@ -21,6 +22,37 @@ function Avatar({ name, size = 'sm' }) {
 
 /* ── Single message bubble ── */
 function Bubble({ msg, isMe, senderName, isLight }) {
+  function renderMessageText(text: string) {
+    if (!text) return null
+    // Rough emoji range; good enough for sizing
+    const emojiRegex = /([\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}])/gu
+    const parts: React.ReactNode[] = []
+    let lastIndex = 0
+
+    text.replace(emojiRegex, (match, emoji, offset) => {
+      if (lastIndex < offset) {
+        parts.push(
+          <span key={lastIndex}>{text.slice(lastIndex, offset)}</span>,
+        )
+      }
+      parts.push(
+        <span
+          key={`e-${offset}`}
+          className="inline-block align-middle text-[18px] leading-[1]"
+        >
+          {emoji}
+        </span>,
+      )
+      lastIndex = offset + emoji.length
+      return match
+    })
+
+    if (lastIndex < text.length) {
+      parts.push(<span key={lastIndex}>{text.slice(lastIndex)}</span>)
+    }
+
+    return parts
+  }
   function fmt(ts) {
     if (!ts) return ''
     return new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
@@ -44,7 +76,9 @@ function Bubble({ msg, isMe, senderName, isLight }) {
     return (
       <div className="flex justify-end">
         <div className="max-w-[78%] bg-[#1337ec] text-white rounded-2xl rounded-br-sm px-3.5 py-2.5 shadow-sm">
-          <p className="text-[13px] leading-relaxed break-words">{msg.text}</p>
+          <p className="text-[13px] leading-relaxed break-words">
+            {renderMessageText(msg.text)}
+          </p>
           {(msg.timestamp || msg.seen) && (
             <div className="mt-0.5 flex items-center justify-end gap-1">
               {msg.timestamp && (
@@ -70,7 +104,9 @@ function Bubble({ msg, isMe, senderName, isLight }) {
           isLight ? 'bg-gray-100 text-gray-900' : 'bg-gray-700 text-gray-100'
         }`}
       >
-        <p className="text-[13px] leading-relaxed break-words">{msg.text}</p>
+        <p className="text-[13px] leading-relaxed break-words">
+          {renderMessageText(msg.text)}
+        </p>
         {msg.timestamp && (
           <p className={`text-[10px] mt-0.5 ${isLight ? 'text-gray-400' : 'text-gray-500'}`}>
             {fmt(msg.timestamp)}
@@ -135,6 +171,13 @@ export default function ChatPanel({
   const messagesRef = useRef(null)
   const inputRef = useRef(null)
   const isLight = theme === 'light'
+
+  function handleEmojiClick(emojiData: EmojiClickData) {
+    if (!emojiData) return
+    const emoji = emojiData.emoji || ''
+    if (!emoji) return
+    setValue((v) => v + emoji)
+  }
 
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
@@ -293,34 +336,6 @@ export default function ChatPanel({
             ))}
           </div>
 
-          {/* Emoji picker */}
-          {showEmojiPicker && (
-            <div
-              className={`px-3 py-2.5 border-t flex-shrink-0 ${
-                isLight ? 'bg-gray-50 border-gray-100' : 'bg-slate-900 border-slate-800'
-              }`}
-            >
-              <div className="grid grid-cols-8 gap-1">
-                {emojis.map((emoji, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => {
-                      setValue((v) => v + emoji)
-                      setShowEmojiPicker(false)
-                      inputRef.current?.focus()
-                    }}
-                    className={`text-xl p-0.5 rounded-lg transition-colors ${
-                      isLight ? 'hover:bg-gray-200' : 'hover:bg-gray-600'
-                    }`}
-                    type="button"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {/* Input area */}
           <div
             className={`px-3 pt-2 pb-3 border-t flex-shrink-0 ${
@@ -329,15 +344,47 @@ export default function ChatPanel({
           >
             {/* Message input row with inline emoji + send */}
             <div
-              className={`flex items-center gap-2 rounded-xl px-3 py-2 ${
+              className={`relative flex items-center gap-2 rounded-xl px-3 py-2 ${
                 isLight ? 'bg-gray-100' : 'bg-slate-800'
               }`}
             >
+              {showEmojiPicker && (
+                <div
+                  className={`absolute bottom-12 right-0 z-20 rounded-xl shadow-xl border ${
+                    isLight ? 'bg-white border-gray-200' : 'bg-slate-900 border-slate-700'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center justify-between px-3 py-2 border-b text-xs font-medium ${
+                      isLight ? 'border-gray-100 text-gray-600' : 'border-slate-800 text-gray-300'
+                    }`}
+                  >
+                    <span>Emoji</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowEmojiPicker(false)}
+                      className={`p-1 rounded-md transition-colors ${
+                        isLight
+                          ? 'hover:bg-gray-100 text-gray-500 hover:text-gray-700'
+                          : 'hover:bg-slate-800 text-gray-400 hover:text-gray-200'
+                      }`}
+                      aria-label="Close emoji picker"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <EmojiPicker
+                    onEmojiClick={(emojiObject) => handleEmojiClick(emojiObject)}
+                    theme={isLight ? EmojiTheme.LIGHT : EmojiTheme.DARK}
+                  />
+                </div>
+              )}
               <input
                 ref={inputRef}
                 type="text"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
+                onFocus={() => setShowEmojiPicker(false)}
                 onKeyPress={handleKey}
                 placeholder={disabled ? 'Waiting for connection…' : 'Type a message…'}
                 disabled={disabled}
