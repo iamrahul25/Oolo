@@ -143,6 +143,8 @@ interface ChatPanelProps {
   onSeenMessages?: (partnerMessageIds: string[]) => void
   unreadChatCount?: number
   onOpenChat?: () => void
+  peerIsTyping?: boolean
+  onTyping?: () => void
 }
 
 export default function ChatPanel({
@@ -170,10 +172,13 @@ export default function ChatPanel({
   onSeenMessages,
   unreadChatCount = 0,
   onOpenChat,
+  peerIsTyping = false,
+  onTyping,
 }: ChatPanelProps) {
   const [value, setValue] = useState('')
   const messagesRef = useRef(null)
   const inputRef = useRef(null)
+  const lastTypingSentRef = useRef(0)
   const isLight = theme === 'light'
 
   function handleEmojiClick(emojiData: EmojiClickData) {
@@ -354,6 +359,22 @@ export default function ChatPanel({
             ))}
           </div>
 
+          {/* Typing indicator */}
+            {peerIsTyping && (
+              <div
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium ${
+                  isLight ? 'bg-gray-100 text-gray-600' : 'bg-slate-800/80 text-gray-400'
+                }`}
+              >
+                <span className="flex gap-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 animate-bounce" style={{ animationDelay: '300ms' }} />
+                </span>
+                <span>{peerUsername || 'Partner'} is typing...</span>
+              </div>
+            )}
+
           {/* Input area */}
           <div
             className={`px-3 pt-2 pb-3 border-t flex-shrink-0 ${
@@ -405,6 +426,13 @@ export default function ChatPanel({
                   const el = e.target
                   const newVal = el.value
                   setValue(newVal)
+                  if (onTyping && newVal.trim()) {
+                    const now = Date.now()
+                    if (now - lastTypingSentRef.current > 1500) {
+                      lastTypingSentRef.current = now
+                      onTyping()
+                    }
+                  }
                   requestAnimationFrame(() => {
                     if (el.selectionStart === el.value.length) {
                       el.scrollLeft = el.scrollWidth

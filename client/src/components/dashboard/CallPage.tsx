@@ -48,6 +48,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [audioEnabled, setAudioEnabled] = useState(true)
   const [peerAudioMuted, setPeerAudioMuted] = useState(false)
   const [peerVideoEnabled, setPeerVideoEnabled] = useState(true)
+  const [peerIsTyping, setPeerIsTyping] = useState(false)
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [videoSize, setVideoSize] = useState({ width: null, height: null }) // null means use flex-1
   const [isResizing, setIsResizing] = useState(false)
@@ -84,6 +85,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const pcRef = useRef<RTCPeerConnection | null>(null)
   const localStreamRef = useRef<MediaStream | null>(null)
   const dataChannelRef = useRef<RTCDataChannel | null>(null)
+  const peerTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wsRef = useRef(ws)
   const pendingCandidatesRef = useRef<unknown[]>([])
   const isProcessingNextRef = useRef(false)
@@ -665,9 +667,19 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           return
         }
         if (msg.type === 'chat') {
+          setPeerIsTyping(false)
           const senderName = peerUsernameRef.current || 'Partner'
           appendMessage('partner', msg.text, senderName, { id: msg.id })
           if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
+          return
+        }
+        if (msg.type === 'chatTyping') {
+          setPeerIsTyping(true)
+          if (peerTypingTimeoutRef.current) clearTimeout(peerTypingTimeoutRef.current)
+          peerTypingTimeoutRef.current = window.setTimeout(() => {
+            setPeerIsTyping(false)
+            peerTypingTimeoutRef.current = null
+          }, 3000)
           return
         }
         if (msg.type === 'seen') {
@@ -697,6 +709,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       appendSystem('Chat disconnected')
       setPeerAudioMuted(false) // Reset mute status when channel closes
       setPeerVideoEnabled(true) // Reset video status when channel closes
+      setPeerIsTyping(false)
+      if (peerTypingTimeoutRef.current) {
+        clearTimeout(peerTypingTimeoutRef.current)
+        peerTypingTimeoutRef.current = null
+      }
     }
   }
 
@@ -908,6 +925,16 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
     } else {
       console.warn('Data channel not ready. State:', dataChannelRef.current?.readyState)
+    }
+  }
+
+  function sendChatTyping() {
+    if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
+      try {
+        dataChannelRef.current.send(JSON.stringify({ type: 'chatTyping' }))
+      } catch {
+        // ignore
+      }
     }
   }
 
@@ -1929,6 +1956,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       theme={theme}
                       peerUsername={peerUsername}
                       userName={userName}
+                      peerIsTyping={peerIsTyping}
+                      onTyping={sendChatTyping}
                       showEmojiPicker={showEmojiPicker}
                       setShowEmojiPicker={setShowEmojiPicker}
                       emojis={emojis}
