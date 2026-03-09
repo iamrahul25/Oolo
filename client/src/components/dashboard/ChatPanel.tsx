@@ -75,17 +75,17 @@ function Bubble({ msg, isMe, senderName, isLight }) {
   if (isMe) {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[78%] bg-[#1337ec] text-white rounded-2xl rounded-br-sm px-3.5 py-2.5 shadow-sm">
+        <div className="max-w-[78%] bg-emerald-50 text-black rounded-2xl rounded-br-sm px-3.5 py-2.5 shadow-sm border border-emerald-100">
           <p className="text-[13px] leading-relaxed break-words">
             {renderMessageText(msg.text)}
           </p>
           {(msg.timestamp || msg.seen) && (
             <div className="mt-0.5 flex items-center justify-end gap-1">
               {msg.timestamp && (
-                <p className="text-[10px] text-blue-200">{fmt(msg.timestamp)}</p>
+                <p className="text-[10px] text-black">{fmt(msg.timestamp)}</p>
               )}
               {msg.seen && (
-                <span className="text-[10px] font-semibold text-[#8fd3ff]">
+                <span className="text-[10px] font-semibold text-blue-600">
                   ✓✓
                 </span>
               )}
@@ -181,6 +181,12 @@ export default function ChatPanel({
     const emoji = emojiData.emoji || ''
     if (!emoji) return
     setValue((v) => v + emoji)
+    setTimeout(() => {
+      const el = inputRef.current
+      if (el) {
+        el.scrollLeft = el.scrollWidth
+      }
+    }, 0)
   }
 
   // Auto-scroll to bottom when new messages arrive
@@ -395,12 +401,21 @@ export default function ChatPanel({
                 ref={inputRef}
                 type="text"
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
+                onChange={(e) => {
+                  const el = e.target
+                  const newVal = el.value
+                  setValue(newVal)
+                  requestAnimationFrame(() => {
+                    if (el.selectionStart === el.value.length) {
+                      el.scrollLeft = el.scrollWidth
+                    }
+                  })
+                }}
                 onFocus={() => setShowEmojiPicker(false)}
                 onKeyPress={handleKey}
                 placeholder={disabled ? 'Waiting for connection…' : 'Type a message…'}
                 disabled={disabled}
-                className={`flex-1 bg-transparent outline-none text-sm min-w-0 ${
+                className={`flex-1 bg-transparent outline-none text-sm min-w-0 pr-2 ${
                   isLight
                     ? 'text-gray-900 placeholder-gray-400'
                     : 'text-white placeholder-gray-500'
@@ -409,10 +424,10 @@ export default function ChatPanel({
               <button
                 onClick={() => !disabled && setShowEmojiPicker(!showEmojiPicker)}
                 disabled={disabled}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`h-9 w-9 min-w-[2.25rem] rounded-xl flex items-center justify-center transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
                   isLight
-                    ? 'text-gray-400 hover:text-gray-600 bg-transparent'
-                    : 'text-gray-300 hover:text-white bg-transparent'
+                    ? 'text-amber-600 hover:text-amber-700 bg-amber-100 hover:bg-amber-200'
+                    : 'text-amber-400 hover:text-amber-300 bg-amber-900/50 hover:bg-amber-800/50'
                 }`}
                 type="button"
                 title="Emoji"
@@ -422,10 +437,11 @@ export default function ChatPanel({
               <button
                 onClick={submit}
                 disabled={disabled || !value.trim()}
-                className="w-8 h-8 bg-[#1337ec] hover:bg-[#0f2bb5] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl flex items-center justify-center text-white transition-colors flex-shrink-0"
+                className="h-9 min-w-[2.25rem] px-3 bg-[#1337ec] hover:bg-[#0f2bb5] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl flex items-center justify-center gap-1.5 text-white transition-colors flex-shrink-0 text-sm font-medium"
                 type="button"
               >
                 <Send className="w-3.5 h-3.5" />
+                Send
               </button>
             </div>
           </div>

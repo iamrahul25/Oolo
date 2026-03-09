@@ -1425,7 +1425,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       />
       <div
         ref={mainContainerRef}
-        className={`${isLight ? 'bg-[#f0f0f5]' : 'bg-gradient-to-br from-[#050816] via-[#020617] to-black'} p-2 md:p-4`}
+        className={`${isLight ? 'bg-[#f0f0f5]' : 'bg-gradient-to-br from-[#050816] via-[#020617] to-black'} p-0`}
         style={{
           height: viewportHeight,
           maxHeight: viewportHeight,
@@ -1440,7 +1440,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       >
         {/* ── Main white card ── */}
         <div
-          className={`h-full flex flex-col rounded-2xl md:rounded-3xl overflow-hidden ${isLight ? 'bg-white shadow-md' : 'bg-[#020617] shadow-2xl border border-slate-800'
+          className={`h-full flex flex-col overflow-hidden ${isLight ? 'bg-white shadow-md' : 'bg-[#020617] shadow-2xl border border-slate-800'
             }`}
         >
           {/* ── Navigation bar (hidden in mobile when video fullscreen) ── */}
@@ -1472,7 +1472,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             ref={containerRef}
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
-            <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 p-3 md:p-4 min-h-0 overflow-hidden relative">
+            <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 pt-3 px-3 pb-0 md:p-4 min-h-0 overflow-hidden relative">
               {/* ── Left: main area (remote video when no game on main; game rendered here when game on main) ── */}
               {(() => {
                 const activeGameForMain = gameOnMainScreen ? activeGameDescriptor : null
@@ -1955,19 +1955,19 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             </div>
             {/* ── Mobile: control bar at bottom (hidden when mobile video fullscreen) ── */}
             {(!isDesktopLayout && mobileVideoFullscreen) ? null : (
-              <div className="md:hidden flex-shrink-0 flex items-center justify-center gap-2 py-3 px-2">
+              <div className="md:hidden flex-shrink-0 flex items-center justify-center gap-2 py-3 px-2 bg-gray-100">
                 <button
                   onClick={() => setIsReportOpen(true)}
-                  className="w-10 h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md hover:bg-white transition-colors cursor-pointer"
+                  className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center hover:bg-gray-300 transition-colors cursor-pointer"
                   title="Report & safety tips"
                 >
                   <ShieldAlert className="w-4 h-4 text-red-500" />
                 </button>
                 <button
                   onClick={toggleAudio}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!audioEnabled
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!audioEnabled
                       ? 'bg-red-500 text-white hover:bg-red-600'
-                      : 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                      : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                     }`}
                   title={audioEnabled ? 'Mute' : 'Unmute'}
                 >
@@ -1975,9 +1975,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </button>
                 <button
                   onClick={toggleVideo}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!videoEnabled
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!videoEnabled
                       ? 'bg-red-500 text-white hover:bg-red-600'
-                      : 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                      : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                     }`}
                   title={videoEnabled ? 'Turn off video' : 'Turn on video'}
                 >
@@ -1990,17 +1990,17 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                     setMobilePanelOpen(true)
                     setUnreadChatCount(0)
                   }}
-                  className={`relative w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'chat'
-                      ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5] ring-2 ring-[#1337ec]/50'
+                  className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'chat'
+                      ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5]'
                       : isLight
-                        ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
-                        : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
+                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
                     }`}
                   title="Chat"
                 >
                   <MessageCircle className="w-4 h-4" />
                   {unreadChatCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold shadow">
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold">
                       {unreadChatCount > 99 ? '99+' : unreadChatCount}
                     </span>
                   )}
@@ -2011,11 +2011,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                     setSidePanelTab('game')
                     setMobilePanelOpen(true)
                   }}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'game'
-                      ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5] ring-2 ring-[#1337ec]/50'
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'game'
+                      ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5]'
                       : isLight
-                        ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
-                        : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
+                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
                     }`}
                   title="Game"
                 >
@@ -2023,7 +2023,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </button>
                 <button
                   onClick={handleEndCall}
-                  className="w-10 h-10 rounded-full flex items-center justify-center shadow-md bg-red-500 text-white hover:bg-red-600 transition-colors cursor-pointer"
+                  className="w-10 h-10 rounded-full flex items-center justify-center bg-red-500 text-white hover:bg-red-600 transition-colors cursor-pointer"
                   title="End"
                 >
                   <PhoneOff className="w-4 h-4" />
@@ -2031,7 +2031,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 <button
                   onClick={handleNext}
                   disabled={isConnecting && !matched}
-                  className="flex items-center gap-1.5 bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-full shadow-md transition-colors font-semibold text-sm cursor-pointer"
+                  className="flex items-center gap-1.5 bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-full transition-colors font-semibold text-sm cursor-pointer"
                 >
                   Next
                   <SkipForward className="w-4 h-4" />
