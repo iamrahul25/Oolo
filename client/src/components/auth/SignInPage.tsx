@@ -6,9 +6,10 @@ export interface SignInPageProps {
   onSignIn: () => void
   onContinueAsGuest: () => void
   onlineCount: number
+  queueCount: number
 }
 
-export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount }: SignInPageProps) {
+export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, queueCount }: SignInPageProps) {
   const handleGoogleSignIn = () => {
     onSignIn()
   }
@@ -77,8 +78,8 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount }:
             <div className="opacity-80">Online Now</div>
           </div>
           <div className="text-center">
-            <div className="font-bold text-lg">--</div>
-            <div className="opacity-80">Matches Today</div>
+            <div className="font-bold text-lg">{(queueCount || 0).toLocaleString()}</div>
+            <div className="opacity-80">Waiting in Lobby</div>
           </div>
           <div className="text-center">
             <div className="font-bold text-lg">--</div>
