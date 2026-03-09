@@ -112,12 +112,24 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [isDesktopLayout, setIsDesktopLayout] = useState(typeof window !== 'undefined' && window.innerWidth >= 768)
   // On mobile: panel (chat/game) hidden by default; open when user taps Chat or Game; close maximizes video
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  // Unread chat count: partner messages received while chat tab was not visible
+  const [unreadChatCount, setUnreadChatCount] = useState(0)
+  const viewingChatRef = useRef(false)
+  const setUnreadChatCountRef = useRef(setUnreadChatCount)
+  setUnreadChatCountRef.current = setUnreadChatCount
 
   useEffect(() => {
     const onResize = () => setIsDesktopLayout(window.innerWidth >= 768)
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
+
+  // Keep ref in sync so data channel handler can know if user is viewing chat (no stale closure)
+  useEffect(() => {
+    viewingChatRef.current =
+      (isDesktopLayout && sidePanelTab === 'chat') ||
+      (!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'chat')
+  }, [isDesktopLayout, sidePanelTab, mobilePanelOpen])
 
   // Game on main screen: when game is accepted, show it on main immediately
   const [gameOnMainScreen, setGameOnMainScreen] = useState(false)
@@ -655,6 +667,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         if (msg.type === 'chat') {
           const senderName = peerUsernameRef.current || 'Partner'
           appendMessage('partner', msg.text, senderName, { id: msg.id })
+          if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
           return
         }
         if (msg.type === 'seen') {
@@ -666,9 +679,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         }
         const senderName = peerUsernameRef.current || 'Partner'
         appendMessage('partner', e.data, senderName)
+        if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
       } catch {
         const senderName = peerUsernameRef.current || 'Partner'
         appendMessage('partner', e.data, senderName)
+        if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
       }
     }
 
@@ -1930,6 +1945,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       onGameEndByUser={() => { gameTabHandlersRef.current?.onGameEnd?.() }}
                       onClose={!isDesktopLayout ? () => setMobilePanelOpen(false) : undefined}
                       onSeenMessages={sendSeenForMessages}
+                      unreadChatCount={unreadChatCount}
+                      onOpenChat={() => setUnreadChatCount(0)}
                     />
                   </div>
                 </div>
@@ -1971,8 +1988,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                   onClick={() => {
                     setSidePanelTab('chat')
                     setMobilePanelOpen(true)
+                    setUnreadChatCount(0)
                   }}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'chat'
+                  className={`relative w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'chat'
                       ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5] ring-2 ring-[#1337ec]/50'
                       : isLight
                         ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
@@ -1981,6 +1999,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                   title="Chat"
                 >
                   <MessageCircle className="w-4 h-4" />
+                  {unreadChatCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold shadow">
+                      {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"

@@ -141,6 +141,8 @@ interface ChatPanelProps {
   onGameEndByUser: any
   onClose: any
   onSeenMessages?: (partnerMessageIds: string[]) => void
+  unreadChatCount?: number
+  onOpenChat?: () => void
 }
 
 export default function ChatPanel({
@@ -166,6 +168,8 @@ export default function ChatPanel({
   onGameEndByUser,
   onClose,
   onSeenMessages,
+  unreadChatCount = 0,
+  onOpenChat,
 }: ChatPanelProps) {
   const [value, setValue] = useState('')
   const messagesRef = useRef(null)
@@ -248,8 +252,11 @@ export default function ChatPanel({
       >
         <div className="flex items-center gap-1">
           <button
-            onClick={() => setSidePanelTab('chat')}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+            onClick={() => {
+              onOpenChat?.()
+              setSidePanelTab('chat')
+            }}
+            className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
               sidePanelTab === 'chat'
                 ? isLight
                   ? 'text-gray-900 bg-gray-100'
@@ -261,6 +268,11 @@ export default function ChatPanel({
           >
             <MessageSquare className="w-3.5 h-3.5" />
             Chat
+            {unreadChatCount > 0 && (
+              <span className="ml-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold">
+                {unreadChatCount > 99 ? '99+' : unreadChatCount}
+              </span>
+            )}
           </button>
 
           <button
