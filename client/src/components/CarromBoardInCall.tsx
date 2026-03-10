@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
-import { X } from 'lucide-react'
 
 /* ─── Types ─── */
 type Phase = 'playing' | 'gameOver'
@@ -987,10 +986,9 @@ export default function CarromBoardInCall({
         <button
           type="button"
           onClick={onClose}
-          className="p-1 rounded hover:bg-gray-700 text-gray-400 hover:text-white transition"
-          title="Close game"
+          className="py-1 px-3 rounded-xl bg-amber-500 text-gray-900 hover:bg-amber-400 text-xs font-medium transition-all active:scale-[0.98]"
         >
-          <X size={18} />
+          Stop game
         </button>
       </div>
 
