@@ -194,12 +194,18 @@ export default function App() {
         onSignIn={handleSignIn}
         onContinueAsGuest={handleContinueAsGuest}
         onlineCount={onlineCount}
+        queueCount={queueCount}
       />
     )
   }
 
   if (!isOnboarded) {
-    return <OnboardingPage onComplete={handleOnboardingComplete} onlineCount={onlineCount} />
+    return (
+      <OnboardingPage
+        onComplete={handleOnboardingComplete}
+        onlineCount={onlineCount}
+      />
+    )
   }
 
   if (isInCall) {
@@ -228,6 +234,7 @@ export default function App() {
       onSignIn={handleSignIn}
       onContinueAsGuest={handleContinueAsGuest}
       onlineCount={onlineCount}
+      queueCount={queueCount}
     />
   )
 }

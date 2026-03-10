@@ -11,6 +11,7 @@ export type GameType =
   | 'taprace'
   | 'rockpaperscissors'
   | 'guesscountryflag'
+  | 'battleship'
 
 export interface ActiveGameDescriptor {
   type: GameType

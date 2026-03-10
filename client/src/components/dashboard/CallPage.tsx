@@ -35,12 +35,20 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [peerId, setPeerId] = useState<string | null>(null)
   const [peerUsername, setPeerUsername] = useState<string | null>(null)
   const [_initiator, setInitiator] = useState(false)
-  const [messages, setMessages] = useState<{ from: string; text: string; senderName?: string | null; timestamp: Date }[]>([])
+  const [messages, setMessages] = useState<{
+    from: string
+    text: string
+    senderName?: string | null
+    timestamp: Date
+    id?: string
+    seen?: boolean
+  }[]>([])
   const [isConnecting, setIsConnecting] = useState(true)
   const [videoEnabled, setVideoEnabled] = useState(true)
   const [audioEnabled, setAudioEnabled] = useState(true)
   const [peerAudioMuted, setPeerAudioMuted] = useState(false)
   const [peerVideoEnabled, setPeerVideoEnabled] = useState(true)
+  const [peerIsTyping, setPeerIsTyping] = useState(false)
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [videoSize, setVideoSize] = useState({ width: null, height: null }) // null means use flex-1
   const [isResizing, setIsResizing] = useState(false)
@@ -77,6 +85,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const pcRef = useRef<RTCPeerConnection | null>(null)
   const localStreamRef = useRef<MediaStream | null>(null)
   const dataChannelRef = useRef<RTCDataChannel | null>(null)
+  const peerTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const wsRef = useRef(ws)
   const pendingCandidatesRef = useRef<unknown[]>([])
   const isProcessingNextRef = useRef(false)
@@ -94,6 +103,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
 
+  const messageIdCounterRef = useRef(0)
+  const acknowledgedPartnerMessageIdsRef = useRef<Set<string>>(new Set())
+
   // Resizable layout: panel width (px, desktop); video height % (mobile)
   const [panelWidth, setPanelWidth] = useState(389) // default ~35% wider than 288 (chat/message panel)
   const [isDraggingPanelDivider, setIsDraggingPanelDivider] = useState(false)
@@ -102,12 +114,24 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [isDesktopLayout, setIsDesktopLayout] = useState(typeof window !== 'undefined' && window.innerWidth >= 768)
   // On mobile: panel (chat/game) hidden by default; open when user taps Chat or Game; close maximizes video
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  // Unread chat count: partner messages received while chat tab was not visible
+  const [unreadChatCount, setUnreadChatCount] = useState(0)
+  const viewingChatRef = useRef(false)
+  const setUnreadChatCountRef = useRef(setUnreadChatCount)
+  setUnreadChatCountRef.current = setUnreadChatCount
 
   useEffect(() => {
     const onResize = () => setIsDesktopLayout(window.innerWidth >= 768)
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
+
+  // Keep ref in sync so data channel handler can know if user is viewing chat (no stale closure)
+  useEffect(() => {
+    viewingChatRef.current =
+      (isDesktopLayout && sidePanelTab === 'chat') ||
+      (!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'chat')
+  }, [isDesktopLayout, sidePanelTab, mobilePanelOpen])
 
   // Game on main screen: when game is accepted, show it on main immediately
   const [gameOnMainScreen, setGameOnMainScreen] = useState(false)
@@ -386,8 +410,27 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     setMessages((m) => [...m, { from: 'system', text, timestamp: new Date() }])
   }
 
-  function appendMessage(from, text, senderName = null) {
-    setMessages((m) => [...m, { from, text, senderName, timestamp: new Date() }])
+  function appendMessage(from, text, senderName = null, options?: { id?: string; seen?: boolean }) {
+    setMessages((m) => [
+      ...m,
+      {
+        from,
+        text,
+        senderName,
+        timestamp: new Date(),
+        ...(options?.id ? { id: options.id } : {}),
+        ...(options?.seen !== undefined ? { seen: options.seen } : {}),
+      },
+    ])
+  }
+
+  function markMessagesSeenByIds(ids: string[]) {
+    if (!ids || ids.length === 0) return
+    setMessages((prev) =>
+      prev.map((msg) =>
+        msg.from === 'you' && msg.id && ids.includes(msg.id) ? { ...msg, seen: true } : msg
+      )
+    )
   }
 
   async function startCall(isInitiator, remotePeerId) {
@@ -553,7 +596,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           return
         }
         if (msg.type === 'gameInvite') {
-          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : msg.game === 'rockpaperscissors' ? 'rockpaperscissors' : msg.game === 'guesscountryflag' ? 'guesscountryflag' : 'tictactoe'
+          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : msg.game === 'rockpaperscissors' ? 'rockpaperscissors' : msg.game === 'guesscountryflag' ? 'guesscountryflag' : msg.game === 'battleship' ? 'battleship' : 'tictactoe'
           if (game === 'typingrace') {
             const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
             setGameInvitePending({ game, timeLimit: limit })
@@ -580,10 +623,14 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           } else if (game === 'guesscountryflag') {
             const rounds = msg.rounds === null || [10, 20, 30, 50].includes(msg.rounds) ? msg.rounds : 10
             setGameInvitePending({ game, rounds })
+          } else if (game === 'battleship') {
+            setGameInvitePending({ game })
           } else {
             setGameInvitePending({ game, rounds: msg.rounds ?? 3 })
           }
           setSidePanelTab('game')
+          // On mobile, ensure the panel (Chat/Game) is actually visible even if it was minimized
+          setMobilePanelOpen(true)
           return
         }
         if (msg.type === 'gameInviteAccept') {
@@ -614,18 +661,43 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           setActiveGameDescriptor(null)
           return
         }
-        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'whackAMoleStart', 'whackAMoleWhack', 'guessAnimalSoundStart', 'guessAnimalSoundAnswer', 'guessAnimalSoundNextRound', 'guessCountryFlagStart', 'guessCountryFlagAnswer', 'guessCountryFlagNextRound', 'chessMove', 'chessResign', 'chessTimeout', 'tapRaceStart', 'tapRaceTap', 'tapRaceFinish', 'rpsChoice']
+        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'whackAMoleStart', 'whackAMoleWhack', 'guessAnimalSoundStart', 'guessAnimalSoundAnswer', 'guessAnimalSoundNextRound', 'guessCountryFlagStart', 'guessCountryFlagAnswer', 'guessCountryFlagNextRound', 'chessMove', 'chessResign', 'chessTimeout', 'tapRaceStart', 'tapRaceTap', 'tapRaceFinish', 'rpsChoice', 'battleshipReady', 'battleshipShot', 'battleshipResult', 'battleshipSunkAll']
         if (gameMsgTypes.includes(msg.type)) {
           if (gameMessageHandlerRef.current) {
             gameMessageHandlerRef.current(msg)
           }
           return
         }
+        if (msg.type === 'chat') {
+          setPeerIsTyping(false)
+          const senderName = peerUsernameRef.current || 'Partner'
+          appendMessage('partner', msg.text, senderName, { id: msg.id })
+          if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
+          return
+        }
+        if (msg.type === 'chatTyping') {
+          setPeerIsTyping(true)
+          if (peerTypingTimeoutRef.current) clearTimeout(peerTypingTimeoutRef.current)
+          peerTypingTimeoutRef.current = window.setTimeout(() => {
+            setPeerIsTyping(false)
+            peerTypingTimeoutRef.current = null
+          }, 3000)
+          return
+        }
+        if (msg.type === 'seen') {
+          const ids = Array.isArray(msg.seenIds) ? msg.seenIds.filter((id) => typeof id === 'string') : []
+          if (ids.length > 0) {
+            markMessagesSeenByIds(ids)
+          }
+          return
+        }
         const senderName = peerUsernameRef.current || 'Partner'
         appendMessage('partner', e.data, senderName)
+        if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
       } catch {
         const senderName = peerUsernameRef.current || 'Partner'
         appendMessage('partner', e.data, senderName)
+        if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
       }
     }
 
@@ -639,6 +711,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       appendSystem('Chat disconnected')
       setPeerAudioMuted(false) // Reset mute status when channel closes
       setPeerVideoEnabled(true) // Reset video status when channel closes
+      setPeerIsTyping(false)
+      if (peerTypingTimeoutRef.current) {
+        clearTimeout(peerTypingTimeoutRef.current)
+        peerTypingTimeoutRef.current = null
+      }
     }
   }
 
@@ -840,14 +917,51 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   function sendChat(text) {
     if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
       try {
-        dataChannelRef.current.send(text)
-        appendMessage('you', text, userName || 'You')
+        const id = String(++messageIdCounterRef.current)
+        const payload = JSON.stringify({ type: 'chat', text, id })
+        dataChannelRef.current.send(payload)
+        appendMessage('you', text, userName || 'You', { id, seen: false })
       } catch (err) {
         console.error('Error sending chat message:', err)
         appendSystem('Failed to send message')
       }
     } else {
       console.warn('Data channel not ready. State:', dataChannelRef.current?.readyState)
+    }
+  }
+
+  function sendChatTyping() {
+    if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
+      try {
+        dataChannelRef.current.send(JSON.stringify({ type: 'chatTyping' }))
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  function sendSeenForMessages(partnerMessageIds: string[]) {
+    if (!partnerMessageIds || partnerMessageIds.length === 0) return
+    if (!dataChannelRef.current || dataChannelRef.current.readyState !== 'open') return
+
+    const set = acknowledgedPartnerMessageIdsRef.current
+    let hasNew = false
+    for (const id of partnerMessageIds) {
+      if (!set.has(id)) {
+        set.add(id)
+        hasNew = true
+      }
+    }
+    if (!hasNew) return
+
+    try {
+      const payload = JSON.stringify({
+        type: 'seen',
+        seenIds: Array.from(set),
+      })
+      dataChannelRef.current.send(payload)
+    } catch (err) {
+      console.error('Error sending seen status:', err)
     }
   }
 
@@ -1340,7 +1454,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       />
       <div
         ref={mainContainerRef}
-        className={`${isLight ? 'bg-[#f0f0f5]' : 'bg-gradient-to-br from-[#050816] via-[#020617] to-black'} p-2 md:p-4`}
+        className={`${isLight ? 'bg-[#f0f0f5]' : 'bg-gradient-to-br from-[#050816] via-[#020617] to-black'} p-0`}
         style={{
           height: viewportHeight,
           maxHeight: viewportHeight,
@@ -1355,7 +1469,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       >
         {/* ── Main white card ── */}
         <div
-          className={`h-full flex flex-col rounded-2xl md:rounded-3xl overflow-hidden ${isLight ? 'bg-white shadow-md' : 'bg-[#020617] shadow-2xl border border-slate-800'
+          className={`h-full flex flex-col overflow-hidden ${isLight ? 'bg-white shadow-md' : 'bg-[#020617] shadow-2xl border border-slate-800'
             }`}
         >
           {/* ── Navigation bar (hidden in mobile when video fullscreen) ── */}
@@ -1387,7 +1501,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             ref={containerRef}
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
-            <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 p-3 md:p-4 min-h-0 overflow-hidden relative">
+            <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 pt-3 px-3 pb-0 md:p-4 min-h-0 overflow-hidden relative">
               {/* ── Left: main area (remote video when no game on main; game rendered here when game on main) ── */}
               {(() => {
                 const activeGameForMain = gameOnMainScreen ? activeGameDescriptor : null
@@ -1844,6 +1958,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       theme={theme}
                       peerUsername={peerUsername}
                       userName={userName}
+                      peerIsTyping={peerIsTyping}
+                      onTyping={sendChatTyping}
                       showEmojiPicker={showEmojiPicker}
                       setShowEmojiPicker={setShowEmojiPicker}
                       emojis={emojis}
@@ -1859,6 +1975,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       onAcceptGameCountdownStart={() => setSidePanelTab('game')}
                       onGameEndByUser={() => { gameTabHandlersRef.current?.onGameEnd?.() }}
                       onClose={!isDesktopLayout ? () => setMobilePanelOpen(false) : undefined}
+                      onSeenMessages={sendSeenForMessages}
+                      unreadChatCount={unreadChatCount}
+                      onOpenChat={() => setUnreadChatCount(0)}
                     />
                   </div>
                 </div>
@@ -1867,19 +1986,19 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             </div>
             {/* ── Mobile: control bar at bottom (hidden when mobile video fullscreen) ── */}
             {(!isDesktopLayout && mobileVideoFullscreen) ? null : (
-              <div className="md:hidden flex-shrink-0 flex items-center justify-center gap-2 py-3 px-2">
+              <div className="md:hidden flex-shrink-0 flex items-center justify-center gap-2 py-3 px-2 bg-gray-100">
                 <button
                   onClick={() => setIsReportOpen(true)}
-                  className="w-10 h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md hover:bg-white transition-colors cursor-pointer"
+                  className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center hover:bg-gray-300 transition-colors cursor-pointer"
                   title="Report & safety tips"
                 >
                   <ShieldAlert className="w-4 h-4 text-red-500" />
                 </button>
                 <button
                   onClick={toggleAudio}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!audioEnabled
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!audioEnabled
                       ? 'bg-red-500 text-white hover:bg-red-600'
-                      : 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                      : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                     }`}
                   title={audioEnabled ? 'Mute' : 'Unmute'}
                 >
@@ -1887,9 +2006,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </button>
                 <button
                   onClick={toggleVideo}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!videoEnabled
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!videoEnabled
                       ? 'bg-red-500 text-white hover:bg-red-600'
-                      : 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                      : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                     }`}
                   title={videoEnabled ? 'Turn off video' : 'Turn on video'}
                 >
@@ -1900,16 +2019,22 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                   onClick={() => {
                     setSidePanelTab('chat')
                     setMobilePanelOpen(true)
+                    setUnreadChatCount(0)
                   }}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'chat'
-                      ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5] ring-2 ring-[#1337ec]/50'
+                  className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'chat'
+                      ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5]'
                       : isLight
-                        ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
-                        : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
+                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
                     }`}
                   title="Chat"
                 >
                   <MessageCircle className="w-4 h-4" />
+                  {unreadChatCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold">
+                      {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1917,11 +2042,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                     setSidePanelTab('game')
                     setMobilePanelOpen(true)
                   }}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'game'
-                      ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5] ring-2 ring-[#1337ec]/50'
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'game'
+                      ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5]'
                       : isLight
-                        ? 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
-                        : 'bg-gray-800/90 backdrop-blur-sm text-gray-200 hover:bg-gray-800'
+                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
                     }`}
                   title="Game"
                 >
@@ -1929,7 +2054,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </button>
                 <button
                   onClick={handleEndCall}
-                  className="w-10 h-10 rounded-full flex items-center justify-center shadow-md bg-red-500 text-white hover:bg-red-600 transition-colors cursor-pointer"
+                  className="w-10 h-10 rounded-full flex items-center justify-center bg-red-500 text-white hover:bg-red-600 transition-colors cursor-pointer"
                   title="End"
                 >
                   <PhoneOff className="w-4 h-4" />
@@ -1937,7 +2062,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 <button
                   onClick={handleNext}
                   disabled={isConnecting && !matched}
-                  className="flex items-center gap-1.5 bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-full shadow-md transition-colors font-semibold text-sm cursor-pointer"
+                  className="flex items-center gap-1.5 bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-full transition-colors font-semibold text-sm cursor-pointer"
                 >
                   Next
                   <SkipForward className="w-4 h-4" />

@@ -235,7 +235,7 @@ export default function OnboardingPage({ onComplete, onlineCount }: OnboardingPa
           </div>
           <div className="text-center">
             <div className="font-bold text-lg">--</div>
-            <div className="opacity-80">Matches Today</div>
+            <div className="opacity-80">Waiting in Lobby</div>
           </div>
           <div className="text-center">
             <div className="font-bold text-lg">--</div>

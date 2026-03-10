@@ -10,6 +10,7 @@ import ChessInCall from './ChessInCall'
 import TapRaceInCall from './TapRaceInCall'
 import RockPaperScissorsInCall from './RockPaperScissorsInCall'
 import GuessCountryFlagInCall from './GuessCountryFlagInCall'
+import BattleshipInCall from './BattleshipInCall'
 
 const ROUND_OPTIONS = [1, 3, 5, 7]
 const RPS_ROUND_OPTIONS = [5, 10, 15, 20, 30]
@@ -61,6 +62,7 @@ function GameTabContentInner(
   const [showTapRace, setShowTapRace] = useState(false)
   const [showRockPaperScissors, setShowRockPaperScissors] = useState(false)
   const [showGuessCountryFlag, setShowGuessCountryFlag] = useState(false)
+  const [showBattleship, setShowBattleship] = useState(false)
   const [gameType, setGameType] = useState<GameType>('tictactoe')
   const [gameTapRaceDuration, setGameTapRaceDuration] = useState(30)
   const [gameRounds, setGameRounds] = useState(3)
@@ -89,12 +91,13 @@ function GameTabContentInner(
         if (showTapRace) return { type: 'taprace', initiator: gameInitiator, durationSec: gameTapRaceDuration }
         if (showRockPaperScissors) return { type: 'rockpaperscissors', initiator: gameInitiator, roundsTotal: gameRpsRounds }
         if (showGuessCountryFlag) return { type: 'guesscountryflag', initiator: gameInitiator, rounds: gameCountryFlagRounds }
+        if (showBattleship) return { type: 'battleship', initiator: gameInitiator }
         return null
       },
       onGameInviteAccept(msg) {
         setGameInvitePending(null)
         setGameInviteSent(false)
-        const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : msg.game === 'rockpaperscissors' ? 'rockpaperscissors' : msg.game === 'guesscountryflag' ? 'guesscountryflag' : 'tictactoe'
+        const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : msg.game === 'rockpaperscissors' ? 'rockpaperscissors' : msg.game === 'guesscountryflag' ? 'guesscountryflag' : msg.game === 'battleship' ? 'battleship' : 'tictactoe'
         setGameType(game)
         if (game === 'typingrace') {
           const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
@@ -140,6 +143,9 @@ function GameTabContentInner(
           setGameCountryFlagRounds(rounds ?? 10)
           setGameInitiator(true)
           setShowGuessCountryFlag(true)
+        } else if (game === 'battleship') {
+          setGameInitiator(true)
+          setShowBattleship(true)
         } else {
           setGameRounds(msg.rounds ?? 3)
           setGameInitiator(true)
@@ -161,6 +167,7 @@ function GameTabContentInner(
         setShowTapRace(false)
         setShowRockPaperScissors(false)
         setShowGuessCountryFlag(false)
+        setShowBattleship(false)
       },
       reset() {
         setShowTicTacToe(false)
@@ -173,6 +180,7 @@ function GameTabContentInner(
         setShowTapRace(false)
         setShowRockPaperScissors(false)
         setShowGuessCountryFlag(false)
+        setShowBattleship(false)
         setGameRpsRounds(10)
         setGameInviteSent(false)
         setGameInitiator(false)
@@ -199,10 +207,11 @@ function GameTabContentInner(
       gameRpsRounds,
       showGuessCountryFlag,
       gameCountryFlagRounds,
+      showBattleship,
     ]
   )
 
-  const noGameActive = !showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole && !showGuessAnimalSound && !showChess && !showTapRace && !showRockPaperScissors && !showGuessCountryFlag
+  const noGameActive = !showTicTacToe && !showScribble && !showTypingRace && !showIdentifyPicture && !showWhackAMole && !showGuessAnimalSound && !showChess && !showTapRace && !showRockPaperScissors && !showGuessCountryFlag && !showBattleship
 
   const handleAcceptInvite = () => {
     if (!gameInvitePending) return
@@ -283,6 +292,13 @@ function GameTabContentInner(
       setGameInitiator(false)
       setShowGuessCountryFlag(true)
       descriptor = { type: 'guesscountryflag', initiator: false, rounds: validRounds }
+    } else if (game === 'battleship') {
+      sendGameMessage({ type: 'gameInviteAccept', game })
+      setGameType(game)
+      setGameInvitePending(null)
+      setGameInitiator(false)
+      setShowBattleship(true)
+      descriptor = { type: 'battleship', initiator: false }
     } else {
       const roundsTotal = gameInvitePending.rounds ?? 3
       sendGameMessage({ type: 'gameInviteAccept', game, rounds: roundsTotal })
@@ -330,6 +346,8 @@ function GameTabContentInner(
     } else if (gameType === 'guesscountryflag') {
       const rounds = (gameCountryFlagRounds === null || [10, 20, 30, 50].includes(gameCountryFlagRounds)) ? gameCountryFlagRounds : 10
       sendGameMessage({ type: 'gameInvite', game: gameType, rounds })
+    } else if (gameType === 'battleship') {
+      sendGameMessage({ type: 'gameInvite', game: gameType })
     } else {
       sendGameMessage({ type: 'gameInvite', game: gameType, rounds: gameRounds })
     }
@@ -360,6 +378,8 @@ function GameTabContentInner(
                             ? `Rock Paper Scissors — ${gameInvitePending.rounds ?? 3} round${(gameInvitePending.rounds ?? 3) !== 1 ? 's' : ''}`
                             : gameInvitePending.game === 'guesscountryflag'
                             ? `Guess the Country Flag — ${gameInvitePending.rounds == null ? 'All' : gameInvitePending.rounds} round${(gameInvitePending.rounds ?? 10) !== 1 ? 's' : ''}`
+                            : gameInvitePending.game === 'battleship'
+                            ? 'Battleship'
                             : gameInvitePending.game === 'scribble'
                             ? `Scribble — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`
                             : `Tic Tac Toe — ${gameInvitePending.rounds} round${gameInvitePending.rounds !== 1 ? 's' : ''}`}.
@@ -403,7 +423,7 @@ function GameTabContentInner(
             <p className="text-gray-400 text-sm">Play a game with your partner. Choose game, then send an invite.</p>
             <p className="text-xs text-gray-500">Game:</p>
             <div className="flex gap-2 flex-wrap">
-              {(['tictactoe', 'scribble', 'typingrace', 'taprace', 'rockpaperscissors', 'identifypicture', 'whackamole', 'guessanimalsound', 'guesscountryflag', 'chess'] as const).map((game) => (
+              {(['tictactoe', 'scribble', 'typingrace', 'taprace', 'rockpaperscissors', 'identifypicture', 'whackamole', 'guessanimalsound', 'guesscountryflag', 'chess', 'battleship'] as const).map((game) => (
                 <button
                   key={game}
                   type="button"
@@ -421,6 +441,7 @@ function GameTabContentInner(
                   {game === 'guessanimalsound' && 'Guess the Animal Sound'}
                   {game === 'guesscountryflag' && 'Guess the Flag'}
                   {game === 'chess' && '♛ Chess'}
+                  {game === 'battleship' && '⚓ Battleship'}
                 </button>
               ))}
             </div>
@@ -873,6 +894,33 @@ function GameTabContentInner(
           onClose={() => {
             sendGameMessage({ type: 'gameEnd' })
             setShowGuessCountryFlag(false)
+            onGameEndByUser?.()
+          }}
+          embedded
+        />
+      </div>
+    )
+  }
+
+  if (showBattleship) {
+    if (gameOnMainScreen) {
+      return (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-gray-500 text-sm">
+          Game on main screen. Use &quot;End game&quot; above or switch tabs.
+        </div>
+      )
+    }
+    return (
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <BattleshipInCall
+          sendGameMessage={sendGameMessage}
+          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+          initiator={gameInitiator}
+          myName={userName}
+          peerName={peerUsername}
+          onClose={() => {
+            sendGameMessage({ type: 'gameEnd' })
+            setShowBattleship(false)
             onGameEndByUser?.()
           }}
           embedded

@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react'
 import { Send, Smile, X, Gamepad2, MessageSquare } from 'lucide-react'
+import EmojiPicker, { EmojiClickData, Theme as EmojiTheme } from 'emoji-picker-react'
 import GameTabContent from '../GameTabContent'
 
 /* ── Avatar circle ── */
@@ -21,6 +22,37 @@ function Avatar({ name, size = 'sm' }) {
 
 /* ── Single message bubble ── */
 function Bubble({ msg, isMe, senderName, isLight }) {
+  function renderMessageText(text: string) {
+    if (!text) return null
+    // Rough emoji range; good enough for sizing
+    const emojiRegex = /([\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}])/gu
+    const parts: React.ReactNode[] = []
+    let lastIndex = 0
+
+    text.replace(emojiRegex, (match, emoji, offset) => {
+      if (lastIndex < offset) {
+        parts.push(
+          <span key={lastIndex}>{text.slice(lastIndex, offset)}</span>,
+        )
+      }
+      parts.push(
+        <span
+          key={`e-${offset}`}
+          className="inline-block align-middle text-[18px] leading-[1]"
+        >
+          {emoji}
+        </span>,
+      )
+      lastIndex = offset + emoji.length
+      return match
+    })
+
+    if (lastIndex < text.length) {
+      parts.push(<span key={lastIndex}>{text.slice(lastIndex)}</span>)
+    }
+
+    return parts
+  }
   function fmt(ts) {
     if (!ts) return ''
     return new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
@@ -43,10 +75,21 @@ function Bubble({ msg, isMe, senderName, isLight }) {
   if (isMe) {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[78%] bg-[#1337ec] text-white rounded-2xl rounded-br-sm px-3.5 py-2.5 shadow-sm">
-          <p className="text-[13px] leading-relaxed break-words">{msg.text}</p>
-          {msg.timestamp && (
-            <p className="text-[10px] mt-0.5 text-blue-200 text-right">{fmt(msg.timestamp)}</p>
+        <div className="max-w-[78%] bg-emerald-50 text-black rounded-2xl rounded-br-sm px-3.5 py-2.5 shadow-sm border border-emerald-100">
+          <p className="text-[13px] leading-relaxed break-words">
+            {renderMessageText(msg.text)}
+          </p>
+          {(msg.timestamp || msg.seen) && (
+            <div className="mt-0.5 flex items-center justify-end gap-1">
+              {msg.timestamp && (
+                <p className="text-[10px] text-black">{fmt(msg.timestamp)}</p>
+              )}
+              {msg.seen && (
+                <span className="text-[10px] font-semibold text-blue-600">
+                  ✓✓
+                </span>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -61,7 +104,9 @@ function Bubble({ msg, isMe, senderName, isLight }) {
           isLight ? 'bg-gray-100 text-gray-900' : 'bg-gray-700 text-gray-100'
         }`}
       >
-        <p className="text-[13px] leading-relaxed break-words">{msg.text}</p>
+        <p className="text-[13px] leading-relaxed break-words">
+          {renderMessageText(msg.text)}
+        </p>
         {msg.timestamp && (
           <p className={`text-[10px] mt-0.5 ${isLight ? 'text-gray-400' : 'text-gray-500'}`}>
             {fmt(msg.timestamp)}
@@ -73,6 +118,35 @@ function Bubble({ msg, isMe, senderName, isLight }) {
 }
 
 /* ── Main ChatPanel component ── */
+interface ChatPanelProps {
+  messages: any
+  onSend: any
+  disabled: any
+  theme: any
+  peerUsername: any
+  userName: any
+  showEmojiPicker: any
+  setShowEmojiPicker: any
+  emojis: any
+  sidePanelTab: any
+  setSidePanelTab: any
+  matched: any
+  sendGameMessage: any
+  gameMessageHandlerRef: any
+  gameInvitePending: any
+  setGameInvitePending: any
+  gameTabHandlersRef: any
+  gameOnMainScreen: any
+  onAcceptGameCountdownStart: any
+  onGameEndByUser: any
+  onClose: any
+  onSeenMessages?: (partnerMessageIds: string[]) => void
+  unreadChatCount?: number
+  onOpenChat?: () => void
+  peerIsTyping?: boolean
+  onTyping?: () => void
+}
+
 export default function ChatPanel({
   messages,
   onSend,
@@ -95,11 +169,30 @@ export default function ChatPanel({
   onAcceptGameCountdownStart,
   onGameEndByUser,
   onClose,
-}) {
+  onSeenMessages,
+  unreadChatCount = 0,
+  onOpenChat,
+  peerIsTyping = false,
+  onTyping,
+}: ChatPanelProps) {
   const [value, setValue] = useState('')
   const messagesRef = useRef(null)
   const inputRef = useRef(null)
+  const lastTypingSentRef = useRef(0)
   const isLight = theme === 'light'
+
+  function handleEmojiClick(emojiData: EmojiClickData) {
+    if (!emojiData) return
+    const emoji = emojiData.emoji || ''
+    if (!emoji) return
+    setValue((v) => v + emoji)
+    setTimeout(() => {
+      const el = inputRef.current
+      if (el) {
+        el.scrollLeft = el.scrollWidth
+      }
+    }, 0)
+  }
 
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
@@ -107,6 +200,37 @@ export default function ChatPanel({
       messagesRef.current.scrollTo({ top: messagesRef.current.scrollHeight, behavior: 'smooth' })
     }
   }, [messages])
+
+  // Notify parent when user has scrolled to bottom (all partner messages considered seen)
+  useEffect(() => {
+    if (!messagesRef.current || !onSeenMessages) return
+
+    const container = messagesRef.current
+
+    const maybeNotifySeen = () => {
+      const el = container
+      if (!el) return
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
+      const atBottom = distanceFromBottom <= 8
+      if (!atBottom) return
+
+      const partnerMessageIds = messages
+        .filter((m) => m.from === 'partner' && m.id)
+        .map((m) => m.id)
+
+      if (partnerMessageIds.length > 0) {
+        onSeenMessages(partnerMessageIds)
+      }
+    }
+
+    // Run once on mount/update in case we're already at bottom
+    maybeNotifySeen()
+
+    container.addEventListener('scroll', maybeNotifySeen)
+    return () => {
+      container.removeEventListener('scroll', maybeNotifySeen)
+    }
+  }, [messages, onSeenMessages])
 
   function submit() {
     if (!value.trim() || disabled) return
@@ -139,8 +263,11 @@ export default function ChatPanel({
       >
         <div className="flex items-center gap-1">
           <button
-            onClick={() => setSidePanelTab('chat')}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+            onClick={() => {
+              onOpenChat?.()
+              setSidePanelTab('chat')
+            }}
+            className={`relative flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
               sidePanelTab === 'chat'
                 ? isLight
                   ? 'text-gray-900 bg-gray-100'
@@ -152,6 +279,11 @@ export default function ChatPanel({
           >
             <MessageSquare className="w-3.5 h-3.5" />
             Chat
+            {unreadChatCount > 0 && (
+              <span className="ml-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold">
+                {unreadChatCount > 99 ? '99+' : unreadChatCount}
+              </span>
+            )}
           </button>
 
           <button
@@ -218,7 +350,7 @@ export default function ChatPanel({
 
             {messages.map((m, i) => (
               <Bubble
-                key={i}
+                key={m.id ?? i}
                 msg={m}
                 isMe={m.from === 'you'}
                 senderName={m.from === 'you' ? userName : peerUsername}
@@ -227,33 +359,21 @@ export default function ChatPanel({
             ))}
           </div>
 
-          {/* Emoji picker */}
-          {showEmojiPicker && (
-            <div
-              className={`px-3 py-2.5 border-t flex-shrink-0 ${
-                isLight ? 'bg-gray-50 border-gray-100' : 'bg-slate-900 border-slate-800'
-              }`}
-            >
-              <div className="grid grid-cols-8 gap-1">
-                {emojis.map((emoji, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => {
-                      setValue((v) => v + emoji)
-                      setShowEmojiPicker(false)
-                      inputRef.current?.focus()
-                    }}
-                    className={`text-xl p-0.5 rounded-lg transition-colors ${
-                      isLight ? 'hover:bg-gray-200' : 'hover:bg-gray-600'
-                    }`}
-                    type="button"
-                  >
-                    {emoji}
-                  </button>
-                ))}
+          {/* Typing indicator */}
+            {peerIsTyping && (
+              <div
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium ${
+                  isLight ? 'bg-gray-100 text-gray-600' : 'bg-slate-800/80 text-gray-400'
+                }`}
+              >
+                <span className="flex gap-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 animate-bounce" style={{ animationDelay: '0ms' }} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 animate-bounce" style={{ animationDelay: '150ms' }} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-current opacity-60 animate-bounce" style={{ animationDelay: '300ms' }} />
+                </span>
+                <span>{peerUsername || 'Partner'} is typing...</span>
               </div>
-            </div>
-          )}
+            )}
 
           {/* Input area */}
           <div
@@ -263,19 +383,67 @@ export default function ChatPanel({
           >
             {/* Message input row with inline emoji + send */}
             <div
-              className={`flex items-center gap-2 rounded-xl px-3 py-2 ${
+              className={`relative flex items-center gap-2 rounded-xl px-3 py-2 ${
                 isLight ? 'bg-gray-100' : 'bg-slate-800'
               }`}
             >
+              {showEmojiPicker && (
+                <div
+                  className={`absolute bottom-12 right-0 z-20 rounded-xl shadow-xl border ${
+                    isLight ? 'bg-white border-gray-200' : 'bg-slate-900 border-slate-700'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center justify-between px-3 py-2 border-b text-xs font-medium ${
+                      isLight ? 'border-gray-100 text-gray-600' : 'border-slate-800 text-gray-300'
+                    }`}
+                  >
+                    <span>Emoji</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowEmojiPicker(false)}
+                      className={`p-1 rounded-md transition-colors ${
+                        isLight
+                          ? 'hover:bg-gray-100 text-gray-500 hover:text-gray-700'
+                          : 'hover:bg-slate-800 text-gray-400 hover:text-gray-200'
+                      }`}
+                      aria-label="Close emoji picker"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <EmojiPicker
+                    onEmojiClick={(emojiObject) => handleEmojiClick(emojiObject)}
+                    theme={isLight ? EmojiTheme.LIGHT : EmojiTheme.DARK}
+                  />
+                </div>
+              )}
               <input
                 ref={inputRef}
                 type="text"
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
+                onChange={(e) => {
+                  const el = e.target
+                  const newVal = el.value
+                  setValue(newVal)
+                  if (onTyping && newVal.trim()) {
+                    const now = Date.now()
+                    if (now - lastTypingSentRef.current > 1500) {
+                      lastTypingSentRef.current = now
+                      onTyping()
+                    }
+                  }
+                  requestAnimationFrame(() => {
+                    if (el.selectionStart === el.value.length) {
+                      el.scrollLeft = el.scrollWidth
+                    }
+                  })
+                }}
+                onFocus={() => setShowEmojiPicker(false)}
                 onKeyPress={handleKey}
                 placeholder={disabled ? 'Waiting for connection…' : 'Type a message…'}
                 disabled={disabled}
-                className={`flex-1 bg-transparent outline-none text-sm min-w-0 ${
+                className={`flex-1 bg-transparent outline-none text-sm min-w-0 pr-2 ${
                   isLight
                     ? 'text-gray-900 placeholder-gray-400'
                     : 'text-white placeholder-gray-500'
@@ -284,10 +452,10 @@ export default function ChatPanel({
               <button
                 onClick={() => !disabled && setShowEmojiPicker(!showEmojiPicker)}
                 disabled={disabled}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`h-9 w-9 min-w-[2.25rem] rounded-xl flex items-center justify-center transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
                   isLight
-                    ? 'text-gray-400 hover:text-gray-600 bg-transparent'
-                    : 'text-gray-300 hover:text-white bg-transparent'
+                    ? 'text-amber-600 hover:text-amber-700 bg-amber-100 hover:bg-amber-200'
+                    : 'text-amber-400 hover:text-amber-300 bg-amber-900/50 hover:bg-amber-800/50'
                 }`}
                 type="button"
                 title="Emoji"
@@ -297,10 +465,11 @@ export default function ChatPanel({
               <button
                 onClick={submit}
                 disabled={disabled || !value.trim()}
-                className="w-8 h-8 bg-[#1337ec] hover:bg-[#0f2bb5] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl flex items-center justify-center text-white transition-colors flex-shrink-0"
+                className="h-9 min-w-[2.25rem] px-3 bg-[#1337ec] hover:bg-[#0f2bb5] disabled:opacity-40 disabled:cursor-not-allowed rounded-xl flex items-center justify-center gap-1.5 text-white transition-colors flex-shrink-0 text-sm font-medium"
                 type="button"
               >
                 <Send className="w-3.5 h-3.5" />
+                Send
               </button>
             </div>
           </div>
