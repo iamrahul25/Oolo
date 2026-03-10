@@ -12,6 +12,7 @@ export type GameType =
   | 'rockpaperscissors'
   | 'guesscountryflag'
   | 'battleship'
+  | 'carromboard'
 
 export interface ActiveGameDescriptor {
   type: GameType
