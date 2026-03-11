@@ -596,7 +596,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           return
         }
         if (msg.type === 'gameInvite') {
-          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : msg.game === 'rockpaperscissors' ? 'rockpaperscissors' : msg.game === 'guesscountryflag' ? 'guesscountryflag' : msg.game === 'battleship' ? 'battleship' : 'tictactoe'
+          const game = msg.game === 'typingrace' ? 'typingrace' : msg.game === 'scribble' ? 'scribble' : msg.game === 'identifypicture' ? 'identifypicture' : msg.game === 'whackamole' ? 'whackamole' : msg.game === 'guessanimalsound' ? 'guessanimalsound' : msg.game === 'chess' ? 'chess' : msg.game === 'taprace' ? 'taprace' : msg.game === 'rockpaperscissors' ? 'rockpaperscissors' : msg.game === 'guesscountryflag' ? 'guesscountryflag' : msg.game === 'battleship' ? 'battleship' : msg.game === 'carromboard' ? 'carromboard' : 'tictactoe'
           if (game === 'typingrace') {
             const limit = [30, 45, 60, 120].includes(msg.timeLimit) ? msg.timeLimit : 60
             setGameInvitePending({ game, timeLimit: limit })
@@ -624,6 +624,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             const rounds = msg.rounds === null || [10, 20, 30, 50].includes(msg.rounds) ? msg.rounds : 10
             setGameInvitePending({ game, rounds })
           } else if (game === 'battleship') {
+            setGameInvitePending({ game })
+          } else if (game === 'carromboard') {
             setGameInvitePending({ game })
           } else {
             setGameInvitePending({ game, rounds: msg.rounds ?? 3 })
@@ -661,7 +663,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           setActiveGameDescriptor(null)
           return
         }
-        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'whackAMoleStart', 'whackAMoleWhack', 'guessAnimalSoundStart', 'guessAnimalSoundAnswer', 'guessAnimalSoundNextRound', 'guessCountryFlagStart', 'guessCountryFlagAnswer', 'guessCountryFlagNextRound', 'chessMove', 'chessResign', 'chessTimeout', 'tapRaceStart', 'tapRaceTap', 'tapRaceFinish', 'rpsChoice', 'battleshipReady', 'battleshipShot', 'battleshipResult', 'battleshipSunkAll']
+        const gameMsgTypes = ['gameMove', 'gameOver', 'gameNextRound', 'scribbleRoundStart', 'scribbleStroke', 'scribbleClear', 'scribbleUndo', 'scribbleRedo', 'scribbleGuess', 'scribbleWrong', 'scribbleHint', 'scribbleCorrect', 'scribbleNextRound', 'typingRaceStart', 'typingRaceProgress', 'typingRaceFinish', 'typingRaceTimeout', 'identifyPictureStart', 'identifyPictureAnswer', 'identifyPictureNextRound', 'whackAMoleStart', 'whackAMoleWhack', 'guessAnimalSoundStart', 'guessAnimalSoundAnswer', 'guessAnimalSoundNextRound', 'guessCountryFlagStart', 'guessCountryFlagAnswer', 'guessCountryFlagNextRound', 'chessMove', 'chessResign', 'chessTimeout', 'tapRaceStart', 'tapRaceTap', 'tapRaceFinish', 'rpsChoice', 'battleshipReady', 'battleshipShot', 'battleshipResult', 'battleshipSunkAll', 'carromStrike', 'carromTurnResult']
         if (gameMsgTypes.includes(msg.type)) {
           if (gameMessageHandlerRef.current) {
             gameMessageHandlerRef.current(msg)

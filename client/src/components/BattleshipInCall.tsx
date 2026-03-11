@@ -16,7 +16,7 @@ type Phase = 'placement' | 'waiting' | 'battle' | 'gameOver'
 type WeaponId = 'shot' | 'cross' | 'radar' | 'torpedo'
 interface PlacedShip { name: string; size: number; icon: string; cells: [number, number][]; orientation: Orientation }
 interface BoardCell { ship: string | null; hit: boolean; miss: boolean; revealed: boolean }
-interface EnemyCell { hit: boolean; miss: boolean; revealed: boolean; sunkShip: string | null }
+interface EnemyCell { hit: boolean; miss: boolean; revealed: boolean; shipDetected: boolean; sunkShip: string | null }
 interface WeaponDef { id: WeaponId; label: string; icon: string; desc: string; unlockAt: number; uses: number | null }
 
 const WEAPONS: WeaponDef[] = [
@@ -35,7 +35,7 @@ function createEmptyBoard(): BoardCell[][] {
 }
 function createEmptyEnemyBoard(): EnemyCell[][] {
   return Array.from({ length: GRID }, () =>
-    Array.from({ length: GRID }, () => ({ hit: false, miss: false, revealed: false, sunkShip: null }))
+    Array.from({ length: GRID }, () => ({ hit: false, miss: false, revealed: false, shipDetected: false, sunkShip: null }))
   )
 }
 
@@ -213,6 +213,8 @@ export default function BattleshipInCall({
             resultCells.push({ x: cx, y: cy, hit: !!cell.ship, sunk: false, shipName: cell.ship })
           }
           sendGameMessage({ type: 'battleshipResult', cells: resultCells, weapon: 'radar' })
+          setMyTurn(true)
+          setStatusMsg('Your turn — fire!')
           return
         }
 
@@ -270,7 +272,7 @@ export default function BattleshipInCall({
           for (const c of resultCells) {
             if (weapon === 'radar') {
               nb[c.x][c.y].revealed = true
-              if (c.hit) nb[c.x][c.y].hit = true
+              if (c.hit) nb[c.x][c.y].shipDetected = true
             } else {
               if (c.hit) { nb[c.x][c.y].hit = true; hitC.push([c.x, c.y]) }
               else if (!nb[c.x][c.y].hit) { nb[c.x][c.y].miss = true; missC.push([c.x, c.y]) }
@@ -283,14 +285,15 @@ export default function BattleshipInCall({
           return nb
         })
 
-        const anySunk = resultCells.some(c => c.sunk)
+        const sunkShipNames = new Set(resultCells.filter(c => c.sunk && c.shipName).map(c => c.shipName))
+        const sunkCount = sunkShipNames.size
         const anyHit = resultCells.some(c => c.hit)
 
         if (weapon === 'radar') {
           playRadar()
           setShotsFired(p => p + 1)
         } else {
-          if (anySunk) { playSink(); setEnemySunken(p => p + 1) }
+          if (sunkCount > 0) { playSink(); setEnemySunken(p => p + sunkCount) }
           else if (anyHit) playExplosion()
           else playSplash()
 
@@ -503,80 +506,82 @@ export default function BattleshipInCall({
 
       {/* ─── PLACEMENT PHASE ─── */}
       {phase === 'placement' && (
-        <div className="flex-1 flex flex-col min-h-0 overflow-auto">
-          <div className="text-center mb-2 flex-shrink-0">
-            <p className="text-cyan-200 text-xs font-medium">
-              {shipToBePlaced
-                ? <>Place your <span className="text-cyan-400 font-bold">{shipToBePlaced.icon} {shipToBePlaced.name}</span> ({shipToBePlaced.size} cells)</>
-                : 'All ships placed! Confirm when ready.'}
-            </p>
-            <div className="flex justify-center gap-2 mt-1.5">
-              {shipToBePlaced && (
-                <button type="button" onClick={() => setOrientation(o => o === 'h' ? 'v' : 'h')}
-                  className="py-1 px-3 rounded-lg bg-cyan-600/40 text-cyan-200 text-xs hover:bg-cyan-600/60 transition-all border border-cyan-500/30">
-                  🔄 {orientation === 'h' ? 'Horizontal' : 'Vertical'}
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="flex-1 overflow-auto min-h-0">
+            <div className="text-center mb-2">
+              <p className="text-cyan-200 text-xs font-medium">
+                {shipToBePlaced
+                  ? <>Place your <span className="text-cyan-400 font-bold">{shipToBePlaced.icon} {shipToBePlaced.name}</span> ({shipToBePlaced.size} cells)</>
+                  : 'All ships placed! Confirm when ready.'}
+              </p>
+              <div className="flex justify-center gap-2 mt-1.5">
+                {shipToBePlaced && (
+                  <button type="button" onClick={() => setOrientation(o => o === 'h' ? 'v' : 'h')}
+                    className="py-1 px-3 rounded-lg bg-cyan-600/40 text-cyan-200 text-xs hover:bg-cyan-600/60 transition-all border border-cyan-500/30">
+                    🔄 {orientation === 'h' ? 'Horizontal' : 'Vertical'}
+                  </button>
+                )}
+                <button type="button" onClick={handleRandomPlace}
+                  className="py-1 px-3 rounded-lg bg-indigo-600/40 text-indigo-200 text-xs hover:bg-indigo-600/60 transition-all border border-indigo-500/30">
+                  🎲 Random
                 </button>
-              )}
-              <button type="button" onClick={handleRandomPlace}
-                className="py-1 px-3 rounded-lg bg-indigo-600/40 text-indigo-200 text-xs hover:bg-indigo-600/60 transition-all border border-indigo-500/30">
-                🎲 Random
-              </button>
-              {placedShips.length > 0 && (
-                <button type="button" onClick={handleResetPlacement}
-                  className="py-1 px-3 rounded-lg bg-rose-600/30 text-rose-200 text-xs hover:bg-rose-600/50 transition-all border border-rose-500/30">
-                  ↩ Reset
-                </button>
-              )}
+                {placedShips.length > 0 && (
+                  <button type="button" onClick={handleResetPlacement}
+                    className="py-1 px-3 rounded-lg bg-rose-600/30 text-rose-200 text-xs hover:bg-rose-600/50 transition-all border border-rose-500/30">
+                    ↩ Reset
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Ship list */}
+            <div className="flex justify-center gap-1 mb-2 flex-wrap">
+              {SHIPS.map((s, i) => (
+                <div key={s.name} className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-[0.6rem] border ${
+                  i < placedShips.length ? 'bg-cyan-800/40 border-cyan-500/40 text-cyan-300' :
+                  i === currentShipIdx ? 'bg-yellow-600/30 border-yellow-400/50 text-yellow-200 animate-pulse' :
+                  'bg-gray-800/40 border-gray-600/30 text-gray-500'
+                }`}>
+                  <span>{s.icon}</span>
+                  <span>{s.name}</span>
+                  <span className="opacity-60">({s.size})</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Placement grid */}
+            <div className="flex justify-center">
+              <div className="bs-grid-wrap">
+                <div className="bs-grid" onMouseLeave={() => setHoverCells([])}>
+                  <div className="bs-corner" />
+                  {COL_LABELS.map(l => <div key={l} className="bs-col-label">{l}</div>)}
+                  {Array.from({ length: GRID }, (_, row) => (
+                    <React.Fragment key={row}>
+                      <div className="bs-row-label">{row + 1}</div>
+                      {Array.from({ length: GRID }, (_, col) => {
+                        const cell = myBoard[row][col]
+                        const isHover = hoverCells.some(([r, c]) => r === row && c === col)
+                        const isShip = !!cell.ship
+                        return (
+                          <button
+                            key={col}
+                            type="button"
+                            className={`bs-cell ${isShip ? 'bs-cell-ship' : 'bs-cell-water'} ${isHover ? (hoverValid ? 'bs-cell-hover-ok' : 'bs-cell-hover-bad') : ''}`}
+                            onMouseEnter={() => handlePlacementHover(row, col)}
+                            onClick={() => handlePlaceShip(row, col)}
+                          />
+                        )
+                      })}
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Ship list */}
-          <div className="flex justify-center gap-1 mb-2 flex-wrap flex-shrink-0">
-            {SHIPS.map((s, i) => (
-              <div key={s.name} className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-[0.6rem] border ${
-                i < placedShips.length ? 'bg-cyan-800/40 border-cyan-500/40 text-cyan-300' :
-                i === currentShipIdx ? 'bg-yellow-600/30 border-yellow-400/50 text-yellow-200 animate-pulse' :
-                'bg-gray-800/40 border-gray-600/30 text-gray-500'
-              }`}>
-                <span>{s.icon}</span>
-                <span>{s.name}</span>
-                <span className="opacity-60">({s.size})</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Placement grid */}
-          <div className="flex justify-center flex-1 min-h-0">
-            <div className="bs-grid-wrap">
-              <div className="bs-grid" onMouseLeave={() => setHoverCells([])}>
-                <div className="bs-corner" />
-                {COL_LABELS.map(l => <div key={l} className="bs-col-label">{l}</div>)}
-                {Array.from({ length: GRID }, (_, row) => (
-                  <React.Fragment key={row}>
-                    <div className="bs-row-label">{row + 1}</div>
-                    {Array.from({ length: GRID }, (_, col) => {
-                      const cell = myBoard[row][col]
-                      const isHover = hoverCells.some(([r, c]) => r === row && c === col)
-                      const isShip = !!cell.ship
-                      return (
-                        <button
-                          key={col}
-                          type="button"
-                          className={`bs-cell ${isShip ? 'bs-cell-ship' : 'bs-cell-water'} ${isHover ? (hoverValid ? 'bs-cell-hover-ok' : 'bs-cell-hover-bad') : ''}`}
-                          onMouseEnter={() => handlePlacementHover(row, col)}
-                          onClick={() => handlePlaceShip(row, col)}
-                        />
-                      )
-                    })}
-                  </React.Fragment>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Confirm */}
+          {/* Confirm - always pinned below the grid */}
           {placedShips.length >= SHIPS.length && (
-            <div className="flex justify-center mt-2 flex-shrink-0">
+            <div className="flex justify-center py-3 flex-shrink-0 border-t border-cyan-400/10">
               <button type="button" onClick={handleConfirmPlacement}
                 className="py-2 px-6 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-semibold text-sm hover:from-cyan-400 hover:to-blue-500 transition-all active:scale-[0.97] shadow-lg shadow-cyan-500/30">
                 ✅ Ready for Battle!
@@ -596,69 +601,71 @@ export default function BattleshipInCall({
 
       {/* ─── BATTLE PHASE ─── */}
       {phase === 'battle' && (
-        <div className="flex-1 flex flex-col min-h-0 overflow-auto gap-2">
-          <div className="bs-battle-grids">
-            {/* My fleet */}
-            <div className="bs-board-section">
-              <p className="text-[0.6rem] uppercase tracking-wider text-cyan-300/70 text-center mb-1 font-semibold">🛡️ Your Fleet</p>
-              <div className="bs-grid bs-grid-small">
-                <div className="bs-corner" />
-                {COL_LABELS.map(l => <div key={l} className="bs-col-label">{l}</div>)}
-                {Array.from({ length: GRID }, (_, row) => (
-                  <React.Fragment key={row}>
-                    <div className="bs-row-label">{row + 1}</div>
-                    {Array.from({ length: GRID }, (_, col) => {
-                      const cell = myBoard[row][col]
-                      return (
-                        <div key={col} className={`bs-cell-battle ${cell.ship ? 'bs-cell-ship-battle' : 'bs-cell-water-battle'} ${cell.hit ? 'bs-cell-hit' : ''} ${cell.miss ? 'bs-cell-miss' : ''}`}>
-                          {cell.hit && <span className="bs-fire">🔥</span>}
-                          {cell.miss && <span className="bs-splash">💧</span>}
-                        </div>
-                      )
-                    })}
-                  </React.Fragment>
-                ))}
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="flex-1 overflow-auto min-h-0">
+            <div className="bs-battle-grids">
+              {/* My fleet */}
+              <div className="bs-board-section">
+                <p className="text-[0.6rem] uppercase tracking-wider text-cyan-300/70 text-center mb-1 font-semibold">🛡️ Your Fleet</p>
+                <div className="bs-grid bs-grid-small">
+                  <div className="bs-corner" />
+                  {COL_LABELS.map(l => <div key={l} className="bs-col-label">{l}</div>)}
+                  {Array.from({ length: GRID }, (_, row) => (
+                    <React.Fragment key={row}>
+                      <div className="bs-row-label">{row + 1}</div>
+                      {Array.from({ length: GRID }, (_, col) => {
+                        const cell = myBoard[row][col]
+                        return (
+                          <div key={col} className={`bs-cell-battle ${cell.ship ? 'bs-cell-ship-battle' : 'bs-cell-water-battle'} ${cell.hit ? 'bs-cell-hit' : ''} ${cell.miss ? 'bs-cell-miss' : ''}`}>
+                            {cell.hit && <span className="bs-fire">🔥</span>}
+                            {cell.miss && <span className="bs-splash">💧</span>}
+                          </div>
+                        )
+                      })}
+                    </React.Fragment>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            {/* Enemy waters */}
-            <div className="bs-board-section">
-              <p className="text-[0.6rem] uppercase tracking-wider text-rose-300/70 text-center mb-1 font-semibold">🎯 Enemy Waters</p>
-              <div className="bs-grid bs-grid-small" onMouseLeave={() => setAttackPreview([])}>
-                <div className="bs-corner" />
-                {COL_LABELS.map(l => <div key={l} className="bs-col-label">{l}</div>)}
-                {Array.from({ length: GRID }, (_, row) => (
-                  <React.Fragment key={row}>
-                    <div className="bs-row-label">{row + 1}</div>
-                    {Array.from({ length: GRID }, (_, col) => {
-                      const cell = enemyBoard[row][col]
-                      const isPreview = attackPreview.some(([r, c]) => r === row && c === col)
-                      const isLastHit = lastHitCells.some(([r, c]) => r === row && c === col)
-                      const isLastMiss = lastMissCells.some(([r, c]) => r === row && c === col)
-                      return (
-                        <button
-                          key={col}
-                          type="button"
-                          disabled={!myTurn}
-                          className={`bs-cell-battle bs-cell-water-battle ${cell.hit ? 'bs-cell-hit' : ''} ${cell.miss ? 'bs-cell-miss' : ''} ${cell.revealed && !cell.hit && !cell.miss ? 'bs-cell-revealed' : ''} ${isPreview && myTurn ? 'bs-cell-aim' : ''} ${isLastHit ? 'bs-cell-boom' : ''} ${isLastMiss ? 'bs-cell-splash-anim' : ''} ${myTurn ? 'cursor-crosshair' : 'cursor-not-allowed opacity-80'}`}
-                          onMouseEnter={() => myTurn && handleAttackHover(row, col)}
-                          onClick={() => handleFire(row, col)}
-                        >
-                          {cell.hit && <span className="bs-fire">🔥</span>}
-                          {cell.miss && <span className="bs-splash">•</span>}
-                          {cell.revealed && !cell.hit && !cell.miss && <span className="bs-scan">◎</span>}
-                          {cell.sunkShip && <span className="bs-skull">💀</span>}
-                        </button>
-                      )
-                    })}
-                  </React.Fragment>
-                ))}
+              {/* Enemy waters */}
+              <div className="bs-board-section">
+                <p className="text-[0.6rem] uppercase tracking-wider text-rose-300/70 text-center mb-1 font-semibold">🎯 Enemy Waters</p>
+                <div className="bs-grid bs-grid-small" onMouseLeave={() => setAttackPreview([])}>
+                  <div className="bs-corner" />
+                  {COL_LABELS.map(l => <div key={l} className="bs-col-label">{l}</div>)}
+                  {Array.from({ length: GRID }, (_, row) => (
+                    <React.Fragment key={row}>
+                      <div className="bs-row-label">{row + 1}</div>
+                      {Array.from({ length: GRID }, (_, col) => {
+                        const cell = enemyBoard[row][col]
+                        const isPreview = attackPreview.some(([r, c]) => r === row && c === col)
+                        const isLastHit = lastHitCells.some(([r, c]) => r === row && c === col)
+                        const isLastMiss = lastMissCells.some(([r, c]) => r === row && c === col)
+                        return (
+                          <button
+                            key={col}
+                            type="button"
+                            disabled={!myTurn}
+                            className={`bs-cell-battle bs-cell-water-battle ${cell.hit ? 'bs-cell-hit' : ''} ${cell.miss ? 'bs-cell-miss' : ''} ${cell.revealed && !cell.hit && !cell.miss ? (cell.shipDetected ? 'bs-cell-detected' : 'bs-cell-revealed') : ''} ${isPreview && myTurn ? 'bs-cell-aim' : ''} ${isLastHit ? 'bs-cell-boom' : ''} ${isLastMiss ? 'bs-cell-splash-anim' : ''} ${myTurn ? 'cursor-crosshair' : 'cursor-not-allowed opacity-80'}`}
+                            onMouseEnter={() => myTurn && handleAttackHover(row, col)}
+                            onClick={() => handleFire(row, col)}
+                          >
+                            {cell.hit && <span className="bs-fire">🔥</span>}
+                            {cell.miss && <span className="bs-splash">•</span>}
+                            {cell.revealed && !cell.hit && !cell.miss && <span className="bs-scan">{cell.shipDetected ? '⚠️' : '◎'}</span>}
+                            {cell.sunkShip && <span className="bs-skull">💀</span>}
+                          </button>
+                        )
+                      })}
+                    </React.Fragment>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Weapon bar */}
-          <div className="flex justify-center gap-1.5 flex-wrap flex-shrink-0 mt-auto pt-1">
+          {/* Weapon bar - pinned below grids */}
+          <div className="flex justify-center gap-1.5 flex-wrap flex-shrink-0 py-2 border-t border-cyan-400/10">
             {unlockedWeapons.map(w => {
               const uses = w.uses === null ? '∞' : weaponUses[w.id] ?? 0
               const disabled = w.uses !== null && (weaponUses[w.id] ?? 0) <= 0
@@ -753,6 +760,7 @@ export default function BattleshipInCall({
         .bs-cell-hit { background: rgba(239,68,68,0.4) !important; border-color: rgba(239,68,68,0.6) !important; }
         .bs-cell-miss { background: rgba(100,116,139,0.25) !important; border-color: rgba(100,116,139,0.3) !important; }
         .bs-cell-revealed { background: rgba(250,204,21,0.15) !important; border-color: rgba(250,204,21,0.3) !important; }
+        .bs-cell-detected { background: rgba(251,146,60,0.3) !important; border-color: rgba(251,146,60,0.5) !important; }
         .bs-cell-aim { background: rgba(251,191,36,0.3) !important; border-color: rgba(251,191,36,0.6) !important; box-shadow: 0 0 8px rgba(251,191,36,0.2); }
         .bs-cell-boom { animation: bsBoom 0.6s ease-out; }
         .bs-cell-splash-anim { animation: bsSplash 0.5s ease-out; }
@@ -762,7 +770,7 @@ export default function BattleshipInCall({
         .bs-skull { font-size: 0.6em; position: absolute; filter: drop-shadow(0 0 3px rgba(0,0,0,0.5)); }
 
         .bs-battle-grids {
-          display: flex; gap: 8px; justify-content: center; align-items: flex-start; flex-wrap: wrap; flex: 1; min-height: 0;
+          display: flex; gap: 8px; justify-content: center; align-items: flex-start; flex-wrap: wrap;
         }
         .bs-board-section { display: flex; flex-direction: column; align-items: center; }
 
