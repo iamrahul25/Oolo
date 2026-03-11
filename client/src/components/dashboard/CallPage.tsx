@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, Maximize2, Minimize2 } from 'lucide-react'
+import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, Maximize2, Minimize2, Settings } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import DashboardNav from './DashboardNav'
 import ChatPanel from './ChatPanel'
@@ -19,6 +19,16 @@ const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' }
 ]
+
+// Video quality presets
+const VIDEO_QUALITY_PRESETS = {
+  '240p':  { width: 426,  height: 240,  frameRate: 30, maxBitrate: 300_000   },
+  '480p':  { width: 640,  height: 480,  frameRate: 30, maxBitrate: 800_000   },
+  '720p':  { width: 1280, height: 720,  frameRate: 30, maxBitrate: 2_000_000 },
+  '1080p': { width: 1920, height: 1080, frameRate: 30, maxBitrate: 5_000_000 },
+}
+
+type VideoQuality = keyof typeof VIDEO_QUALITY_PRESETS
 
 export interface CallPageProps {
   ws: WebSocket | null
@@ -102,6 +112,14 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
+  const [videoQuality, setVideoQuality] = useState<VideoQuality>('720p')
+  const videoQualityRef = useRef<VideoQuality>('720p')
+  const [showQualityDropdown, setShowQualityDropdown] = useState(false)
+  const qualityDropdownDesktopRef = useRef<HTMLDivElement>(null)
+  const qualityDropdownMobileRef = useRef<HTMLDivElement>(null)
+  const [uploadSpeed, setUploadSpeed] = useState<number | null>(null)
+  const [downloadSpeed, setDownloadSpeed] = useState<number | null>(null)
+  const prevStatsRef = useRef<{ bytesSent: number; bytesReceived: number; timestamp: number } | null>(null)
 
   const messageIdCounterRef = useRef(0)
   const acknowledgedPartnerMessageIdsRef = useRef<Set<string>>(new Set())
@@ -580,6 +598,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       // Send current mute and video status when data channel opens
       sendMuteStatus()
       sendVideoStatus()
+      // Tell the peer what quality we want to receive from them
+      try {
+        dc.send(JSON.stringify({ type: 'videoQualityRequest', quality: videoQualityRef.current }))
+      } catch { /* ignore */ }
     }
 
     dc.onmessage = (e) => {
@@ -593,6 +615,13 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         }
         if (msg.type === 'videoStatus') {
           setPeerVideoEnabled(msg.enabled)
+          return
+        }
+        if (msg.type === 'videoQualityRequest') {
+          const requested = msg.quality as VideoQuality
+          if (requested && VIDEO_QUALITY_PRESETS[requested]) {
+            applyLocalVideoQuality(requested)
+          }
           return
         }
         if (msg.type === 'gameInvite') {
@@ -1043,7 +1072,95 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     if (onLogout) onLogout()
   }
 
+  // Applied locally when the PEER requests a quality change (they want to receive us at this quality)
+  async function applyLocalVideoQuality(quality: VideoQuality) {
+    if (!localStreamRef.current) return
+    const preset = VIDEO_QUALITY_PRESETS[quality]
+    const videoTrack = localStreamRef.current.getVideoTracks()[0]
+    if (!videoTrack) return
+    try {
+      await videoTrack.applyConstraints({
+        width: { ideal: preset.width },
+        height: { ideal: preset.height },
+        frameRate: { ideal: preset.frameRate },
+      })
+      if (pcRef.current) {
+        const sender = pcRef.current.getSenders().find((s) => s.track?.kind === 'video')
+        if (sender) {
+          const params = sender.getParameters()
+          if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
+          params.encodings[0].maxBitrate = preset.maxBitrate
+          await sender.setParameters(params)
+        }
+      }
+    } catch (err) {
+      console.error('Error applying local video quality:', err)
+    }
+  }
+
+  // Called when the user picks a quality — requests the PEER to send at that quality
+  function changeVideoQuality(quality: VideoQuality) {
+    videoQualityRef.current = quality
+    setVideoQuality(quality)
+    setShowQualityDropdown(false)
+    if (dataChannelRef.current?.readyState === 'open') {
+      try {
+        dataChannelRef.current.send(JSON.stringify({ type: 'videoQualityRequest', quality }))
+      } catch (err) {
+        console.error('Error sending quality request:', err)
+      }
+    }
+  }
+
   const isConnected = matched && !isConnecting
+
+  // Poll WebRTC stats every second to compute upload/download bitrates
+  useEffect(() => {
+    if (!isConnected) {
+      setUploadSpeed(null)
+      setDownloadSpeed(null)
+      prevStatsRef.current = null
+      return
+    }
+
+    const interval = setInterval(async () => {
+      if (!pcRef.current) return
+      try {
+        const stats = await pcRef.current.getStats()
+        let bytesSent = 0
+        let bytesReceived = 0
+
+        stats.forEach((report) => {
+          if (report.type === 'outbound-rtp') bytesSent += report.bytesSent ?? 0
+          if (report.type === 'inbound-rtp') bytesReceived += report.bytesReceived ?? 0
+        })
+
+        const now = Date.now()
+        if (prevStatsRef.current) {
+          const dt = (now - prevStatsRef.current.timestamp) / 1000
+          const upBps = ((bytesSent - prevStatsRef.current.bytesSent) * 8) / dt
+          const downBps = ((bytesReceived - prevStatsRef.current.bytesReceived) * 8) / dt
+          setUploadSpeed(Math.max(0, upBps))
+          setDownloadSpeed(Math.max(0, downBps))
+        }
+        prevStatsRef.current = { bytesSent, bytesReceived, timestamp: now }
+      } catch {
+        // getStats can throw if peer connection is closed
+      }
+    }, 1000)
+
+    return () => {
+      clearInterval(interval)
+      prevStatsRef.current = null
+    }
+  }, [isConnected])
+
+  function formatSpeed(bps: number | null): string {
+    if (bps === null) return '—'
+    if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} Mbps`
+    if (bps >= 1_000) return `${Math.round(bps / 1_000)} Kbps`
+    return `${Math.round(bps)} bps`
+  }
 
   // Handle resize logic
   const _handleResizeStart = (e) => {
@@ -1414,6 +1531,25 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }, [isDragging, dragOffset, localVideoPosition])
 
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node
+      const insideDesktop = qualityDropdownDesktopRef.current?.contains(target) ?? false
+      const insideMobile = qualityDropdownMobileRef.current?.contains(target) ?? false
+      if (!insideDesktop && !insideMobile) {
+        setShowQualityDropdown(false)
+      }
+    }
+    if (showQualityDropdown) {
+      document.addEventListener('mousedown', handleClickOutside)
+      document.addEventListener('touchstart', handleClickOutside)
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('touchstart', handleClickOutside)
+    }
+  }, [showQualityDropdown])
+
   // Add event listeners for resizing local video
   useEffect(() => {
     if (isResizingLocal) {
@@ -1737,6 +1873,20 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           </div>
                         )}
 
+                        {/* ── Network speed badges (bottom-right, desktop) ── */}
+                        {isConnected && (
+                          <div className="absolute bottom-3 right-3 z-10 hidden md:flex flex-col items-end gap-1">
+                            <div className="flex items-center gap-1 bg-black/60 backdrop-blur-sm rounded-full px-2.5 py-1">
+                              <span className="text-green-400 text-xs font-bold">↓</span>
+                              <span className="text-white text-[11px] font-medium tabular-nums">{formatSpeed(downloadSpeed)}</span>
+                            </div>
+                            <div className="flex items-center gap-1 bg-black/60 backdrop-blur-sm rounded-full px-2.5 py-1">
+                              <span className="text-blue-400 text-xs font-bold">↑</span>
+                              <span className="text-white text-[11px] font-medium tabular-nums">{formatSpeed(uploadSpeed)}</span>
+                            </div>
+                          </div>
+                        )}
+
                         {/* ── Fullscreen: desktop = F11-like, mobile = hide nav + bottom bar ── */}
                         <button
                           type="button"
@@ -1794,6 +1944,31 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                             {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
                           </button>
 
+                          {/* Video Quality Dropdown */}
+                          <div ref={qualityDropdownDesktopRef} className="relative">
+                            <button
+                              onClick={() => setShowQualityDropdown(!showQualityDropdown)}
+                              className="h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md hover:bg-white transition-colors cursor-pointer px-3 gap-1.5"
+                              title="Video quality"
+                            >
+                              <Settings className="w-4 h-4 text-gray-700" />
+                              <span className="text-xs font-medium text-gray-700">{videoQuality}</span>
+                            </button>
+                            {showQualityDropdown && (
+                              <div className="absolute bottom-12 left-1/2 -translate-x-1/2 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden min-w-[100px]">
+                                {(Object.keys(VIDEO_QUALITY_PRESETS) as VideoQuality[]).map((quality) => (
+                                  <button
+                                    key={quality}
+                                    onClick={() => changeVideoQuality(quality)}
+                                    className={`w-full px-4 py-2.5 text-sm text-left hover:bg-gray-100 transition-colors cursor-pointer ${videoQuality === quality ? 'bg-blue-50 text-[#1337ec] font-medium' : 'text-gray-700'}`}
+                                  >
+                                    {quality}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
                           {/* End */}
                           <button
                             onClick={handleEndCall}
@@ -1844,6 +2019,18 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                             <div className="absolute bottom-1 left-1 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[80%] pointer-events-none">
                               {userName ? `${userName} (You)` : 'You'}
                             </div>
+                            {isConnected && (
+                              <div className="absolute bottom-1 right-1 flex flex-col items-end gap-0.5 pointer-events-none">
+                                <div className="flex items-center gap-0.5 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5">
+                                  <span className="text-blue-400 text-[9px] font-bold leading-none">↑</span>
+                                  <span className="text-white text-[9px] font-medium tabular-nums leading-none">{formatSpeed(uploadSpeed)}</span>
+                                </div>
+                                <div className="flex items-center gap-0.5 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5">
+                                  <span className="text-green-400 text-[9px] font-bold leading-none">↓</span>
+                                  <span className="text-white text-[9px] font-medium tabular-nums leading-none">{formatSpeed(downloadSpeed)}</span>
+                                </div>
+                              </div>
+                            )}
                             <button type="button" className="absolute top-1 right-1 w-6 h-6 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer pointer-events-auto">
                               <Video className="w-3 h-3 text-white" />
                             </button>
@@ -2016,6 +2203,43 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 >
                   {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
                 </button>
+                {/* Video Quality Dropdown - Mobile */}
+                <div ref={qualityDropdownMobileRef} className="relative">
+                  <button
+                    onClick={() => setShowQualityDropdown(!showQualityDropdown)}
+                    className="h-10 bg-gray-200 rounded-full flex items-center justify-center hover:bg-gray-300 transition-colors cursor-pointer px-2.5 gap-1"
+                    title="Video quality"
+                  >
+                    <Settings className="w-4 h-4 text-gray-700" />
+                    <span className="text-[10px] font-medium text-gray-700">{videoQuality}</span>
+                  </button>
+                  {showQualityDropdown && (
+                    <div className="absolute bottom-12 left-1/2 -translate-x-1/2 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden min-w-[80px]">
+                      {(Object.keys(VIDEO_QUALITY_PRESETS) as VideoQuality[]).map((quality) => (
+                        <button
+                          key={quality}
+                          onClick={() => changeVideoQuality(quality)}
+                          className={`w-full px-3 py-2 text-sm text-left hover:bg-gray-100 transition-colors cursor-pointer ${videoQuality === quality ? 'bg-blue-50 text-[#1337ec] font-medium' : 'text-gray-700'}`}
+                        >
+                          {quality}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {/* Network speed – mobile */}
+                {isConnected && (
+                  <div className="flex flex-col items-center gap-0.5">
+                    <div className="flex items-center gap-0.5 bg-gray-700 rounded-full px-2 py-0.5">
+                      <span className="text-blue-400 text-[9px] font-bold leading-none">↑</span>
+                      <span className="text-white text-[9px] font-medium tabular-nums leading-none">{formatSpeed(uploadSpeed)}</span>
+                    </div>
+                    <div className="flex items-center gap-0.5 bg-gray-700 rounded-full px-2 py-0.5">
+                      <span className="text-green-400 text-[9px] font-bold leading-none">↓</span>
+                      <span className="text-white text-[9px] font-medium tabular-nums leading-none">{formatSpeed(downloadSpeed)}</span>
+                    </div>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => {
