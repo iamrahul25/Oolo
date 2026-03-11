@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { Video, Mic, Sparkles, Rocket } from 'lucide-react'
+import type { LegalPage } from '../../types'
 
 const INTERESTS = [
   'tech', 'art', 'travel', 'gaming', 'music', 'fitness',
@@ -9,9 +10,10 @@ const INTERESTS = [
 export interface OnboardingPageProps {
   onComplete: (data?: { interests?: string[] }) => void
   onlineCount: number
+  onNavigateTo?: (page: LegalPage) => void
 }
 
-export default function OnboardingPage({ onComplete, onlineCount }: OnboardingPageProps) {
+export default function OnboardingPage({ onComplete, onlineCount, onNavigateTo }: OnboardingPageProps) {
   const [step, setStep] = useState(1)
   const [selectedInterests, setSelectedInterests] = useState<string[]>([])
   const [cameraAllowed, setCameraAllowed] = useState(false)
@@ -223,8 +225,8 @@ export default function OnboardingPage({ onComplete, onlineCount }: OnboardingPa
 
           <p className="mt-4 text-xs text-center text-gray-500">
             By clicking &quot;Start Connecting&quot;, you agree to our{' '}
-            <button type="button" className="text-[#1337ec] hover:underline cursor-pointer">Terms of Service</button> and{' '}
-            <button type="button" className="text-[#1337ec] hover:underline cursor-pointer">Community Guidelines</button>.
+            <button type="button" onClick={() => onNavigateTo?.('terms')} className="text-[#1337ec] hover:underline cursor-pointer">Terms of Service</button> and{' '}
+            <button type="button" onClick={() => onNavigateTo?.('safety')} className="text-[#1337ec] hover:underline cursor-pointer">Community Guidelines</button>.
           </p>
         </div>
 

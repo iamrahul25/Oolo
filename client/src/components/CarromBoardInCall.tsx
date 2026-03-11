@@ -88,6 +88,7 @@ function createInitialPieces(): Piece[] {
 const audioCtxRef: { current: AudioContext | null } = { current: null }
 function getAudioCtx(): AudioContext {
   if (!audioCtxRef.current) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     audioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)()
   }
   return audioCtxRef.current
@@ -210,6 +211,7 @@ function checkPocket(p: Vec2): boolean {
   return POCKETS.some(pk => dist(p, pk) < POCKET_RADIUS)
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function allStopped(pieces: Piece[], striker: Striker): boolean {
   if (striker.visible && (Math.abs(striker.vx) > MIN_SPEED || Math.abs(striker.vy) > MIN_SPEED)) return false
   return pieces.filter(p => !p.pocketed).every(p => Math.abs(p.vx) < MIN_SPEED && Math.abs(p.vy) < MIN_SPEED)
@@ -226,6 +228,7 @@ export default function CarromBoardInCall({
   embedded = false,
 }: {
   sendGameMessage: (msg: Record<string, unknown>) => void
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerMessageHandler: (cb: ((msg: any) => void) | null) => void
   initiator: boolean
   myName: string
@@ -775,6 +778,7 @@ export default function CarromBoardInCall({
 
   /* ─── Message handler ─── */
   useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const handler = (msg: any) => {
       if (msg.type === 'carromStrike') {
         const { strikerX: sx, vx, vy } = msg

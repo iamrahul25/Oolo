@@ -1,6 +1,11 @@
 import React from 'react'
+import type { LegalPage } from '../types'
 
-export default function GlobalHeader() {
+interface GlobalHeaderProps {
+  onNavigateTo?: (page: LegalPage) => void
+}
+
+export default function GlobalHeader({ onNavigateTo }: GlobalHeaderProps) {
   return (
     <header className="flex items-center justify-between px-3 py-2 md:px-4 md:py-2 bg-white border-b border-gray-100 shadow-sm">
       {/* Left: logo + Oolo */}
@@ -15,18 +20,18 @@ export default function GlobalHeader() {
 
       {/* Right: Safety & Help Center */}
       <div className="flex items-center gap-4 md:gap-6">
-        <a
-          href="#safety"
+        <button
+          onClick={() => onNavigateTo?.('safety')}
           className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors cursor-pointer"
         >
           Safety
-        </a>
-        <a
-          href="#help"
+        </button>
+        <button
+          onClick={() => onNavigateTo?.('help')}
           className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors cursor-pointer"
         >
           Help Center
-        </a>
+        </button>
       </div>
     </header>
   )

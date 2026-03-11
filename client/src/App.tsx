@@ -3,6 +3,11 @@ import LandingPage from './components/LandingPage'
 import SignInPage from './components/auth/SignInPage'
 import OnboardingPage from './components/auth/OnboardingPage'
 import CallPage from './components/dashboard/CallPage'
+import TermsPage from './components/legal/TermsPage'
+import PrivacyPolicyPage from './components/legal/PrivacyPolicyPage'
+import SafetyPage from './components/legal/SafetyPage'
+import HelpCenterPage from './components/legal/HelpCenterPage'
+import type { LegalPage } from './types'
 
 // Get signaling server URL from environment variable
 // Vite requires VITE_ prefix for environment variables
@@ -71,6 +76,10 @@ export default function App() {
   const [showLanding, setShowLanding] = useState(true)
   const [isSignedIn, setIsSignedIn] = useState(false)
   const [isOnboarded, setIsOnboarded] = useState(false)
+  const [currentLegalPage, setCurrentLegalPage] = useState<LegalPage | null>(null)
+
+  const navigateToLegal = (page: LegalPage) => setCurrentLegalPage(page)
+  const navigateBackFromLegal = () => setCurrentLegalPage(null)
 
   const NOTIFY_TOAST_MS = 5000
   useEffect(() => {
@@ -179,11 +188,25 @@ export default function App() {
     startCall()
   }
 
+  if (currentLegalPage === 'terms') {
+    return <TermsPage onBack={navigateBackFromLegal} onNavigateTo={navigateToLegal} />
+  }
+  if (currentLegalPage === 'privacy') {
+    return <PrivacyPolicyPage onBack={navigateBackFromLegal} onNavigateTo={navigateToLegal} />
+  }
+  if (currentLegalPage === 'safety') {
+    return <SafetyPage onBack={navigateBackFromLegal} onNavigateTo={navigateToLegal} />
+  }
+  if (currentLegalPage === 'help') {
+    return <HelpCenterPage onBack={navigateBackFromLegal} onNavigateTo={navigateToLegal} />
+  }
+
   if (showLanding && !isSignedIn) {
     return (
       <LandingPage
         onGetStarted={() => setShowLanding(false)}
         onlineCount={onlineCount}
+        onNavigateTo={navigateToLegal}
       />
     )
   }
@@ -195,6 +218,7 @@ export default function App() {
         onContinueAsGuest={handleContinueAsGuest}
         onlineCount={onlineCount}
         queueCount={queueCount}
+        onNavigateTo={navigateToLegal}
       />
     )
   }
@@ -204,6 +228,7 @@ export default function App() {
       <OnboardingPage
         onComplete={handleOnboardingComplete}
         onlineCount={onlineCount}
+        onNavigateTo={navigateToLegal}
       />
     )
   }
@@ -235,6 +260,7 @@ export default function App() {
       onContinueAsGuest={handleContinueAsGuest}
       onlineCount={onlineCount}
       queueCount={queueCount}
+      onNavigateTo={navigateToLegal}
     />
   )
 }

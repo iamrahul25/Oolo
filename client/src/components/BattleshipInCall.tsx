@@ -43,6 +43,7 @@ function createEmptyEnemyBoard(): EnemyCell[][] {
 const audioCtxRef: { current: AudioContext | null } = { current: null }
 function getAudioCtx(): AudioContext {
   if (!audioCtxRef.current) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     audioCtxRef.current = new (window.AudioContext || (window as any).webkitAudioContext)()
   }
   return audioCtxRef.current
@@ -140,6 +141,7 @@ export default function BattleshipInCall({
   embedded = false,
 }: {
   sendGameMessage: (msg: Record<string, unknown>) => void
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerMessageHandler: (cb: ((msg: any) => void) | null) => void
   initiator: boolean
   myName: string
@@ -189,6 +191,7 @@ export default function BattleshipInCall({
   }, [enemySunken])
 
   useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const handler = (msg: any) => {
       if (msg.type === 'battleshipReady') {
         setPeerShipsData(msg.ships)

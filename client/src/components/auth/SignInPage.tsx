@@ -1,22 +1,24 @@
 import React from 'react'
 import { Shield } from 'lucide-react'
 import GlobalHeader from '../GlobalHeader'
+import type { LegalPage } from '../../types'
 
 export interface SignInPageProps {
   onSignIn: () => void
   onContinueAsGuest: () => void
   onlineCount: number
   queueCount: number
+  onNavigateTo?: (page: LegalPage) => void
 }
 
-export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, queueCount }: SignInPageProps) {
+export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, queueCount, onNavigateTo }: SignInPageProps) {
   const handleGoogleSignIn = () => {
     onSignIn()
   }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f4f4f8]">
-      <GlobalHeader />
+      <GlobalHeader onNavigateTo={onNavigateTo} />
       <div className="flex-1 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="flex justify-center mb-8">
@@ -70,6 +72,25 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, q
             <Shield className="w-4 h-4 text-green-600" />
             <span>High-trust, encrypted connections</span>
           </div>
+
+          <p className="mt-6 text-xs text-gray-400 leading-relaxed">
+            By continuing, you agree to our{' '}
+            <button
+              type="button"
+              onClick={() => onNavigateTo?.('terms')}
+              className="text-[#1337ec] hover:underline font-medium cursor-pointer"
+            >
+              Terms of Service
+            </button>
+            {' '}and{' '}
+            <button
+              type="button"
+              onClick={() => onNavigateTo?.('privacy')}
+              className="text-[#1337ec] hover:underline font-medium cursor-pointer"
+            >
+              Privacy Policy.
+            </button>
+          </p>
         </div>
 
         <div className="mt-8 flex justify-center gap-6 text-gray-600 text-sm">

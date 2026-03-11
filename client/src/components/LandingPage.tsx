@@ -4,18 +4,14 @@ import {
     MessageCircle,
     Gamepad2,
     Shield,
-    Moon,
-    Bell,
     Smartphone,
     Globe,
     ChevronRight,
     Play,
-    Users,
     Zap,
     Lock,
     Palette,
     ArrowRight,
-    Star,
     Sparkles,
     Trophy,
     MousePointerClick,
@@ -30,6 +26,7 @@ import {
     X,
     Menu
 } from 'lucide-react'
+import type { LegalPage } from '../types'
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -37,6 +34,7 @@ import {
 interface LandingPageProps {
     onGetStarted: () => void
     onlineCount?: number
+    onNavigateTo: (page: LegalPage) => void
 }
 
 /* ------------------------------------------------------------------ */
@@ -153,7 +151,7 @@ const UPCOMING = [
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
-export default function LandingPage({ onGetStarted, onlineCount = 0 }: LandingPageProps) {
+export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateTo }: LandingPageProps) {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
     const [scrolled, setScrolled] = useState(false)
 
@@ -613,7 +611,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0 }: LandingPa
                         className="group inline-flex items-center gap-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-lg px-10 py-5 rounded-2xl transition-all hover:shadow-xl hover:shadow-indigo-500/30 hover:-translate-y-0.5 cursor-pointer"
                     >
                         <Play size={22} className="fill-white" />
-                        Start Now — It's Free
+                        Start Now — It&apos;s Free
                         <ArrowRight size={20} className="transition-transform group-hover:translate-x-1" />
                     </button>
                 </div>
@@ -625,7 +623,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0 }: LandingPa
                     <div className={`text-center mb-16 transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
                         <span className="inline-block px-4 py-1 rounded-full bg-violet-500/10 text-violet-400 text-xs font-semibold uppercase tracking-wider mb-4">Coming Soon</span>
                         <h2 className="text-4xl md:text-5xl font-black">
-                            What's{' '}
+                            What&apos;s{' '}
                             <span className="bg-gradient-to-r from-violet-400 to-pink-400 bg-clip-text text-transparent">next</span>
                         </h2>
                     </div>
@@ -677,20 +675,30 @@ export default function LandingPage({ onGetStarted, onlineCount = 0 }: LandingPa
             </section>
 
             {/* ============== FOOTER ============== */}
-            <footer className="border-t border-white/5 py-12">
-                <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
-                    <div className="flex items-center gap-3">
-                        <img src="/images/image3.png" alt="Oolo" className="w-8 h-8 rounded-lg" />
-                        <span className="text-lg font-bold">Oolo</span>
-                        <span className="text-sm text-gray-600">— Chat · Video · Play</span>
+            <footer className="border-t border-white/5 pt-12 pb-8">
+                <div className="max-w-7xl mx-auto px-6">
+                    <div className="flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
+                        <div className="flex items-center gap-3">
+                            <img src="/images/image3.png" alt="Oolo" className="w-8 h-8 rounded-lg" />
+                            <span className="text-lg font-bold">Oolo</span>
+                            <span className="text-sm text-gray-600">— Chat · Video · Play</span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-center gap-6 text-sm text-gray-500">
+                            <a href="#features" className="hover:text-white transition-colors">Features</a>
+                            <a href="#games" className="hover:text-white transition-colors">Games</a>
+                            <a href="#how" className="hover:text-white transition-colors">How It Works</a>
+                            <a href="#upcoming" className="hover:text-white transition-colors">Upcoming</a>
+                        </div>
                     </div>
-                    <div className="flex items-center gap-6 text-sm text-gray-500">
-                        <a href="#features" className="hover:text-white transition-colors">Features</a>
-                        <a href="#games" className="hover:text-white transition-colors">Games</a>
-                        <a href="#how" className="hover:text-white transition-colors">How It Works</a>
-                        <a href="#upcoming" className="hover:text-white transition-colors">Upcoming</a>
+                    <div className="border-t border-white/5 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div className="flex flex-wrap items-center justify-center gap-5 text-xs text-gray-600">
+                            <button onClick={() => onNavigateTo('terms')} className="hover:text-gray-300 transition-colors cursor-pointer">Terms of Service</button>
+                            <button onClick={() => onNavigateTo('privacy')} className="hover:text-gray-300 transition-colors cursor-pointer">Privacy Policy</button>
+                            <button onClick={() => onNavigateTo('safety')} className="hover:text-gray-300 transition-colors cursor-pointer">Safety & Guidelines</button>
+                            <button onClick={() => onNavigateTo('help')} className="hover:text-gray-300 transition-colors cursor-pointer">Help Center</button>
+                        </div>
+                        <p className="text-xs text-gray-700 flex-shrink-0">© {new Date().getFullYear()} Oolo. All rights reserved.</p>
                     </div>
-                    <p className="text-xs text-gray-600">© {new Date().getFullYear()} Oolo. All rights reserved.</p>
                 </div>
             </footer>
         </div>
