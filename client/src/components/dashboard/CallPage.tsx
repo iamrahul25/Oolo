@@ -479,7 +479,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
+        // Always capture at max resolution so applyLocalVideoQuality can scale down
+        // via scaleResolutionDownBy without being limited by initial capture size.
+        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
         audio: true
       })
       localStreamRef.current = stream
@@ -1075,25 +1077,23 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
   // Applied locally when the PEER requests a quality change (they want to receive us at this quality)
   async function applyLocalVideoQuality(quality: VideoQuality) {
-    if (!localStreamRef.current) return
+    if (!pcRef.current) return
     const preset = VIDEO_QUALITY_PRESETS[quality]
-    const videoTrack = localStreamRef.current.getVideoTracks()[0]
-    if (!videoTrack) return
+    const sender = pcRef.current.getSenders().find((s) => s.track?.kind === 'video')
+    if (!sender) return
     try {
-      await videoTrack.applyConstraints({
-        width: { ideal: preset.width },
-        height: { ideal: preset.height },
-        frameRate: { ideal: preset.frameRate },
-      })
-      if (pcRef.current) {
-        const sender = pcRef.current.getSenders().find((s) => s.track?.kind === 'video')
-        if (sender) {
-          const params = sender.getParameters()
-          if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
-          params.encodings[0].maxBitrate = preset.maxBitrate
-          await sender.setParameters(params)
-        }
-      }
+      const params = sender.getParameters()
+      if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
+
+      // scaleResolutionDownBy controls the actual encoded resolution at the RTP layer.
+      // The camera captures at 1080p (set in getUserMedia) and the encoder scales it
+      // down by this factor before transmitting — this is reliable unlike applyConstraints.
+      const captureHeight = 1080
+      params.encodings[0].scaleResolutionDownBy = Math.max(1, captureHeight / preset.height)
+      params.encodings[0].maxBitrate = preset.maxBitrate
+      params.encodings[0].maxFramerate = preset.frameRate
+
+      await sender.setParameters(params)
     } catch (err) {
       console.error('Error applying local video quality:', err)
     }
