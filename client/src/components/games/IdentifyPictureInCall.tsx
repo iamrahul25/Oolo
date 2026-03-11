@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { X, Volume2, Pause } from 'lucide-react'
-import { getSoundQuizSet } from '../data/animalSoundQuizData'
+import { X, ImageIcon } from 'lucide-react'
+import { getQuizSet } from '../../data/animalQuizData'
 
-export default function GuessAnimalSoundInCall({
+export default function IdentifyPictureInCall({
   sendGameMessage,
   registerMessageHandler,
   initiator,
@@ -19,18 +19,16 @@ export default function GuessAnimalSoundInCall({
   const [peerScore, setPeerScore] = useState(0)
   const [myAnswer, setMyAnswer] = useState(null)
   const [peerAnswer, setPeerAnswer] = useState(null)
-  const [audioError, setAudioError] = useState(false)
-  const [isPlaying, setIsPlaying] = useState(false)
+  const [imageError, setImageError] = useState(false)
   const [selectedCount, setSelectedCount] = useState(roundsTotal || 10)
   const roundIndexRef = useRef(0)
   const questionsRef = useRef([])
-  const audioRef = useRef(null)
   roundIndexRef.current = roundIndex
   questionsRef.current = questions
 
   useEffect(() => {
     const handler = (msg) => {
-      if (msg.type === 'guessAnimalSoundStart') {
+      if (msg.type === 'identifyPictureStart') {
         const q = msg.questions
         if (Array.isArray(q) && q.length > 0) {
           setQuestions(q)
@@ -41,10 +39,10 @@ export default function GuessAnimalSoundInCall({
           setMyAnswer(null)
           setPeerAnswer(null)
           setPhase('playing')
-          setAudioError(false)
+          setImageError(false)
         }
       }
-      if (msg.type === 'guessAnimalSoundAnswer') {
+      if (msg.type === 'identifyPictureAnswer') {
         const { roundIndex: ri, answer } = msg
         if (ri !== roundIndexRef.current) return
         setPeerAnswer(answer)
@@ -54,7 +52,7 @@ export default function GuessAnimalSoundInCall({
           setPeerScore((s) => s + 1)
         }
       }
-      if (msg.type === 'guessAnimalSoundNextRound') {
+      if (msg.type === 'identifyPictureNextRound') {
         const next = msg.roundIndex
         if (typeof next !== 'number' || next < 0) return
         if (next >= questionsRef.current.length) {
@@ -63,7 +61,7 @@ export default function GuessAnimalSoundInCall({
           setRoundIndex(next)
           setMyAnswer(null)
           setPeerAnswer(null)
-          setAudioError(false)
+          setImageError(false)
         }
       }
     }
@@ -72,8 +70,8 @@ export default function GuessAnimalSoundInCall({
   }, [registerMessageHandler])
 
   const handleStart = () => {
-    const count = Math.min(Math.max(5, selectedCount), 20)
-    const q = getSoundQuizSet(count)
+    const count = Math.min(Math.max(10, selectedCount), 40)
+    const q = getQuizSet(count)
     setQuestions(q)
     questionsRef.current = q
     setRoundIndex(0)
@@ -82,42 +80,9 @@ export default function GuessAnimalSoundInCall({
     setMyAnswer(null)
     setPeerAnswer(null)
     setPhase('playing')
-    setAudioError(false)
-    sendGameMessage({ type: 'guessAnimalSoundStart', questions: q })
+    setImageError(false)
+    sendGameMessage({ type: 'identifyPictureStart', questions: q })
   }
-
-  const handlePlaySound = () => {
-    const audio = audioRef.current
-    if (!audio) return
-    setAudioError(false)
-    if (isPlaying) {
-      audio.pause()
-      setIsPlaying(false)
-      return
-    }
-    audio.currentTime = 0
-    audio.play().catch(() => setAudioError(true))
-  }
-
-  useEffect(() => {
-    setIsPlaying(false)
-  }, [roundIndex])
-
-  useEffect(() => {
-    const audio = audioRef.current
-    if (!audio) return
-    const onPlay = () => setIsPlaying(true)
-    const onPause = () => setIsPlaying(false)
-    const onEnded = () => setIsPlaying(false)
-    audio.addEventListener('play', onPlay)
-    audio.addEventListener('pause', onPause)
-    audio.addEventListener('ended', onEnded)
-    return () => {
-      audio.removeEventListener('play', onPlay)
-      audio.removeEventListener('pause', onPause)
-      audio.removeEventListener('ended', onEnded)
-    }
-  }, [roundIndex, questions])
 
   const handleAnswer = (option) => {
     if (myAnswer !== null) return
@@ -127,25 +92,25 @@ export default function GuessAnimalSoundInCall({
     if (option === current.correctAnswer) {
       setMyScore((s) => s + 1)
     }
-    sendGameMessage({ type: 'guessAnimalSoundAnswer', roundIndex, answer: option })
+    sendGameMessage({ type: 'identifyPictureAnswer', roundIndex, answer: option })
   }
 
   const handleNext = () => {
     const next = roundIndex + 1
     if (next >= questions.length) {
       setPhase('matchOver')
-      sendGameMessage({ type: 'guessAnimalSoundNextRound', roundIndex: next })
+      sendGameMessage({ type: 'identifyPictureNextRound', roundIndex: next })
     } else {
       setRoundIndex(next)
       setMyAnswer(null)
       setPeerAnswer(null)
-      setAudioError(false)
-      sendGameMessage({ type: 'guessAnimalSoundNextRound', roundIndex: next })
+      setImageError(false)
+      sendGameMessage({ type: 'identifyPictureNextRound', roundIndex: next })
     }
   }
 
   const handleClose = () => {
-    sendGameMessage({ type: 'guessAnimalSoundEnd' })
+    sendGameMessage({ type: 'identifyPictureEnd' })
     onClose()
   }
 
@@ -162,7 +127,7 @@ export default function GuessAnimalSoundInCall({
     return (
       <div className={panelClass}>
         <div className={`flex items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-3'}`}>
-          <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Guess the Animal Sound</h2>
+          <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Identify the Picture</h2>
           <div className="flex items-center gap-2">
             <button type="button" onClick={handleClose} className="py-1.5 px-3 rounded-lg bg-amber-500 text-gray-900 hover:bg-amber-400 text-sm font-medium transition-colors" title="Cancel and notify other player">Stop game</button>
             {!embedded && (
@@ -173,13 +138,13 @@ export default function GuessAnimalSoundInCall({
           </div>
         </div>
         <p className="text-gray-400 text-sm mb-3">
-          Both players hear the same animal sound. Choose the correct animal from 4 options. Most correct answers wins.
+          Guess the animal from the image. Choose 10, 20, 30, or 40 pictures. Correct answer = 1 point.
         </p>
         {initiator ? (
           <>
-            <p className="text-xs text-gray-500 mb-2">Number of rounds:</p>
+            <p className="text-xs text-gray-500 mb-2">Number of pictures:</p>
             <div className="flex gap-2 flex-wrap mb-4">
-              {[5, 10, 15, 20].map((n) => (
+              {[10, 20, 30, 40].map((n) => (
                 <button
                   key={n}
                   type="button"
@@ -211,7 +176,7 @@ export default function GuessAnimalSoundInCall({
     return (
       <div className={panelClass}>
         <div className={`flex items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-3'}`}>
-          <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Guess the Animal Sound</h2>
+          <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Identify the Picture</h2>
           <div className="flex items-center gap-2">
             <button type="button" onClick={handleClose} className="py-1.5 px-3 rounded-lg bg-amber-500 text-gray-900 hover:bg-amber-400 text-sm font-medium transition-colors" title="Cancel and notify other player">Stop game</button>
             {!embedded && (
@@ -253,7 +218,7 @@ export default function GuessAnimalSoundInCall({
   return (
     <div className={panelClass}>
       <div className={`flex items-center justify-between gap-2 ${embedded ? 'mb-2' : 'mb-3'}`}>
-        <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Guess the Animal Sound</h2>
+        <h2 className={`text-white font-bold ${embedded ? 'text-sm' : 'text-lg'}`}>Identify the Picture</h2>
         <div className="flex items-center gap-2">
           <button type="button" onClick={handleClose} className="py-1.5 px-3 rounded-lg bg-amber-500 text-gray-900 hover:bg-amber-400 text-sm font-medium transition-colors" title="Cancel and notify other player">Stop game</button>
           {!embedded && (
@@ -270,7 +235,7 @@ export default function GuessAnimalSoundInCall({
           <p className="text-[#667eea] font-mono font-bold">{myScore}</p>
         </div>
         <div className="text-center">
-          <p className="text-[0.6rem] uppercase text-gray-400">Round</p>
+          <p className="text-[0.6rem] uppercase text-gray-400">Question</p>
           <p className="text-white font-mono font-bold">{roundIndex + 1} / {questions.length}</p>
         </div>
         <div className="text-center min-w-0">
@@ -281,34 +246,22 @@ export default function GuessAnimalSoundInCall({
 
       {currentQuestion && (
         <>
-          <audio ref={audioRef} src={currentQuestion.audioUrl} preload="metadata" onError={() => setAudioError(true)} />
-          <div className="rounded-lg overflow-hidden bg-black/30 mb-3 flex flex-col items-center justify-center min-h-[100px] py-4">
-            <button
-              type="button"
-              onClick={handlePlaySound}
-              className={`flex items-center gap-2 py-3 px-5 rounded-lg font-medium transition-all ${
-                isPlaying
-                  ? 'bg-amber-500 text-gray-900 hover:bg-amber-400'
-                  : 'bg-[#e94560] text-white hover:bg-[#c73e54]'
-              }`}
-            >
-              {isPlaying ? (
-                <>
-                  <Pause className="w-5 h-5" />
-                  Pause
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-5 h-5" />
-                  Play sound
-                </>
-              )}
-            </button>
-            {audioError && (
-              <p className="text-gray-500 text-xs mt-2">Audio could not be loaded. You can still guess from the options.</p>
+          <div className="rounded-lg overflow-hidden bg-black/30 mb-3 flex items-center justify-center min-h-[140px] max-h-[200px]">
+            {imageError ? (
+              <div className="flex flex-col items-center justify-center p-6 text-gray-500">
+                <ImageIcon className="w-12 h-12 mb-2 opacity-50" />
+                <span className="text-sm">Image could not be loaded</span>
+              </div>
+            ) : (
+              <img
+                src={currentQuestion.imageUrl}
+                alt="Animal to identify"
+                className="max-h-[200px] w-auto object-contain"
+                onError={() => setImageError(true)}
+              />
             )}
           </div>
-          <p className="text-gray-400 text-xs mb-2 text-center">Which animal is this?</p>
+          <p className="text-gray-400 text-xs mb-2 text-center">What animal is this?</p>
           <div className="grid grid-cols-1 gap-2">
             {currentQuestion.options.map((opt) => {
               const correct = currentQuestion.correctAnswer === opt

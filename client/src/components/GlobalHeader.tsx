@@ -1,32 +1,56 @@
 import React from 'react'
+import { Moon, Sun } from 'lucide-react'
+import { useTheme } from '../context/ThemeContext'
 
+/**
+ * Theme tokens aligned with LandingPage.tsx (th object).
+ * Preference is persisted in localStorage via ThemeProvider (key: oolo-theme).
+ */
 export default function GlobalHeader() {
+  const { isDark, toggleTheme } = useTheme()
+
+  const headerClass = isDark
+    ? 'flex items-center justify-between px-3 py-2 md:px-4 md:py-2 bg-[#09090f] border-b border-white/5 shadow-lg shadow-black/20'
+    : 'flex items-center justify-between px-3 py-2 md:px-4 md:py-2 bg-[#f4f6ff] border-b border-gray-200 shadow-lg shadow-gray-200/40'
+
+  const logoTextClass = isDark
+    ? 'font-bold text-lg tracking-tight text-white'
+    : 'font-bold text-lg tracking-tight text-gray-900'
+
+  const linkClass = isDark
+    ? 'text-sm font-medium text-gray-400 hover:text-white transition-colors cursor-pointer'
+    : 'text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors cursor-pointer'
+
+  const toggleBtnClass = isDark
+    ? 'p-2 rounded-xl bg-white/10 hover:bg-white/15 text-gray-300 transition-all cursor-pointer'
+    : 'p-2 rounded-xl bg-black/5 hover:bg-black/10 text-gray-700 transition-all cursor-pointer'
+
   return (
-    <header className="flex items-center justify-between px-3 py-2 md:px-4 md:py-2 bg-white border-b border-gray-100 shadow-sm">
-      {/* Left: logo + Oolo */}
+    <header className={headerClass}>
       <div className="flex items-center gap-1.5">
         <div className="w-9 h-9 bg-white rounded-xl flex items-center justify-center p-0 flex-shrink-0 overflow-hidden">
           <img src="/images/image-logo.png" alt="Oolo" className="w-full h-full object-contain" />
         </div>
-        <span className="font-bold text-lg tracking-tight text-gray-900">
-          Oolo
-        </span>
+        <span className={logoTextClass}>Oolo</span>
       </div>
 
-      {/* Right: Safety & Help Center */}
-      <div className="flex items-center gap-4 md:gap-6">
-        <a
-          href="#safety"
-          className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors cursor-pointer"
+      <div className="flex items-center gap-3 md:gap-4">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className={toggleBtnClass}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
         >
-          Safety
-        </a>
-        <a
-          href="#help"
-          className="text-sm font-medium text-gray-600 hover:text-gray-900 transition-colors cursor-pointer"
-        >
-          Help Center
-        </a>
+          {isDark ? <Sun size={18} /> : <Moon size={18} />}
+        </button>
+        <div className="flex items-center gap-4 md:gap-6">
+          <a href="#safety" className={linkClass}>
+            Safety
+          </a>
+          <a href="#help" className={linkClass}>
+            Help Center
+          </a>
+        </div>
       </div>
     </header>
   )

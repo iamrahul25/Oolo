@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react'
 import { Send, Smile, X, Gamepad2, MessageSquare } from 'lucide-react'
 import EmojiPicker, { EmojiClickData, Theme as EmojiTheme } from 'emoji-picker-react'
-import GameTabContent from '../GameTabContent'
+import GameTabContent from '../games/GameTabContent'
 
 /* ── Avatar circle ── */
 function Avatar({ name, size = 'sm' }) {
