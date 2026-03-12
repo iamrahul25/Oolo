@@ -8,6 +8,7 @@ import PrivacyPolicyPage from './components/legal/PrivacyPolicyPage'
 import SafetyPage from './components/legal/SafetyPage'
 import HelpCenterPage from './components/legal/HelpCenterPage'
 import type { LegalPage } from './types'
+import type { AuthUser } from './lib/authApi'
 
 // Get signaling server URL from environment variable
 // Vite requires VITE_ prefix for environment variables
@@ -171,7 +172,11 @@ export default function App() {
     setShowLanding(true)
   }
 
-  const handleSignIn = () => {
+  const handleSignIn = (user?: AuthUser) => {
+    if (user?.name) {
+      const first = user.name.trim().split(/\s+/)[0]
+      if (first) setUserName(first)
+    }
     setIsSignedIn(true)
   }
 

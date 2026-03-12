@@ -1,7 +1,10 @@
-import React from 'react'
-import { Shield } from 'lucide-react'
+import React, { useState } from 'react'
+import { Shield, LogOut } from 'lucide-react'
+import { GoogleLogin, type CredentialResponse } from '@react-oauth/google'
 import GlobalHeader from '../GlobalHeader'
 import type { LegalPage } from '../../types'
+import type { AuthUser } from '../../lib/authApi'
+import { signInWithGoogleCredential, getStoredToken, getStoredUser, clearAuthSession } from '../../lib/authApi'
 import { useTheme } from '../../context/ThemeContext'
 
 /**
@@ -9,23 +12,64 @@ import { useTheme } from '../../context/ThemeContext'
  * Theme is shared via ThemeProvider + localStorage (oolo-theme).
  */
 export interface SignInPageProps {
-  onSignIn: () => void
+  /** Called after Google token is verified by backend; optional user from Google profile */
+  onSignIn: (user?: AuthUser) => void
   onContinueAsGuest: () => void
   onlineCount: number
   queueCount: number
   onNavigateTo?: (page: LegalPage) => void
 }
 
+/** Display name from Google profile (name, email local part, or fallback). */
+function displayNameFromUser(user: AuthUser | null): string {
+  if (!user) return 'User'
+  if (user.name && user.name.trim()) return user.name.trim()
+  if (user.email) return user.email.split('@')[0] || 'User'
+  return 'User'
+}
+
 export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, queueCount, onNavigateTo }: SignInPageProps) {
   const { isDark } = useTheme()
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const [googleError, setGoogleError] = useState<string | null>(null)
+  /** When true, user chose to sign in with a different account — show Google button again */
+  const [forceGoogleChooser, setForceGoogleChooser] = useState(false)
+  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
 
-  const handleGoogleSignIn = () => {
-    onSignIn()
+  const storedUser = getStoredUser()
+  const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
+  const continueAsName = displayNameFromUser(storedUser)
+
+  const handleContinueAsSignedInUser = () => {
+    if (storedUser) onSignIn(storedUser)
+  }
+
+  const handleUseDifferentAccount = () => {
+    clearAuthSession()
+    setForceGoogleChooser(true)
+    setGoogleError(null)
+  }
+
+  const handleGoogleSuccess = async (cred: CredentialResponse) => {
+    if (!cred.credential) {
+      setGoogleError('No credential returned from Google')
+      return
+    }
+    setGoogleError(null)
+    setGoogleLoading(true)
+    try {
+      const { user } = await signInWithGoogleCredential(cred.credential)
+      onSignIn(user)
+    } catch (e) {
+      setGoogleError(e instanceof Error ? e.message : 'Sign-in failed')
+    } finally {
+      setGoogleLoading(false)
+    }
   }
 
   const rootClass = isDark
-    ? 'min-h-screen flex flex-col bg-[#09090f] text-white'
-    : 'min-h-screen flex flex-col bg-[#f4f6ff] text-gray-900'
+    ? 'h-screen flex flex-col bg-[#09090f] text-white'
+    : 'h-screen flex flex-col bg-[#f4f6ff] text-gray-900'
 
   const cardOuterClass = isDark
     ? 'w-[4.75rem] h-[4.75rem] rounded-2xl flex items-center justify-center p-2 shadow-2xl overflow-hidden bg-white/[0.04] backdrop-blur-xl border border-white/[0.08]'
@@ -38,9 +82,17 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, q
   const titleClass = isDark ? 'text-3xl font-bold text-white mb-3' : 'text-3xl font-bold text-gray-900 mb-3'
   const bodyTextClass = isDark ? 'text-gray-400 mb-8 leading-relaxed' : 'text-gray-600 mb-8 leading-relaxed'
 
+  const primaryBtnClass = isDark
+    ? 'w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all shadow-lg hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 mb-2 flex items-center justify-center gap-3 cursor-pointer'
+    : 'w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all shadow-lg hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 mb-2 flex items-center justify-center gap-3 cursor-pointer'
+
   const guestBtnClass = isDark
     ? 'w-full border border-white/10 text-gray-200 font-semibold py-3 px-6 rounded-2xl hover:bg-white/5 transition-all mb-5 cursor-pointer'
     : 'w-full border border-gray-200 text-gray-800 font-semibold py-3 px-6 rounded-2xl hover:bg-gray-50 transition-all mb-5 cursor-pointer'
+
+  const logoutBtnClass = isDark
+    ? 'w-full border border-white/15 text-gray-300 font-semibold py-3 px-6 rounded-2xl hover:bg-white/5 hover:border-red-500/40 hover:text-red-300 transition-all mb-2 flex items-center justify-center gap-2 cursor-pointer'
+    : 'w-full border border-gray-300 text-gray-700 font-semibold py-3 px-6 rounded-2xl hover:bg-gray-50 hover:border-red-300 hover:text-red-600 transition-all mb-2 flex items-center justify-center gap-2 cursor-pointer'
 
   const footerTextClass = 'flex items-center justify-center gap-2 text-sm text-gray-500'
   const statsClass = 'mt-8 flex justify-center gap-6 text-sm text-gray-500'
@@ -48,8 +100,11 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, q
   return (
     <div className={rootClass}>
       <GlobalHeader onNavigateTo={onNavigateTo} />
-      <div className="flex-1 flex items-center justify-center p-4">
-        <div className="w-full max-w-md">
+      {/* flex-1 min-h-0 gives a bounded height so overflow-y-auto can scroll.
+          justify-center is intentionally absent — it clips top overflow in flex columns. */}
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-smooth">
+        <div className="flex flex-col items-center w-full px-4 py-8">
+        <div className="w-full max-w-md my-auto">
           <div className="flex justify-center mb-8">
             <div className={cardOuterClass}>
               <img src="/images/image3.png" alt="Oolo" className="w-full h-full object-contain" />
@@ -62,30 +117,71 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, q
             Join the world&apos;s most secure and premium community for spontaneous human connections.
           </p>
 
-          <button
-            onClick={handleGoogleSignIn}
-            className="w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all shadow-lg hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 mb-3 flex items-center justify-center gap-3 cursor-pointer"
-          >
-            <svg className="w-6 h-6" viewBox="0 0 24 24">
-              <path
-                fill="currentColor"
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-              />
-              <path
-                fill="currentColor"
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-              />
-              <path
-                fill="currentColor"
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-              />
-              <path
-                fill="currentColor"
-                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-              />
-            </svg>
-            Sign in with Google
-          </button>
+          {!googleClientId ? (
+            <div
+              className={`w-full py-4 px-6 rounded-2xl mb-3 text-center text-sm ${
+                isDark ? 'bg-amber-500/10 text-amber-200 border border-amber-500/30' : 'bg-amber-50 text-amber-900 border border-amber-200'
+              }`}
+            >
+              Set <code className="text-xs">VITE_GOOGLE_CLIENT_ID</code> and server{' '}
+              <code className="text-xs">GOOGLE_CLIENT_ID</code> / <code className="text-xs">JWT_SECRET</code> to enable Google Sign-In.
+            </div>
+          ) : hasStoredSession ? (
+            <div className="w-full mb-3 flex flex-col items-center gap-1">
+              <button
+                type="button"
+                onClick={handleContinueAsSignedInUser}
+                className={primaryBtnClass}
+              >
+                {storedUser?.picture && (
+                  <img
+                    src={storedUser.picture}
+                    alt=""
+                    className="w-8 h-8 rounded-full border border-white/20 object-cover"
+                  />
+                )}
+                <span>
+                  Continue as <span className="font-bold">{continueAsName}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleUseDifferentAccount}
+                className={logoutBtnClass}
+                aria-label="Log out"
+              >
+                <LogOut className="w-4 h-4" />
+                Logout
+              </button>
+              <p className={`text-xs mb-1 ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
+                Logout clears this device&apos;s saved session. You can sign in again with any Google account.
+              </p>
+            </div>
+          ) : (
+            <div className="w-full mb-3 flex flex-col items-center gap-2">
+              <div
+                className={`w-full min-h-[56px] rounded-2xl flex items-center justify-center overflow-hidden shadow-lg transition-all hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 ${
+                  isDark ? 'bg-white/[0.06] border border-white/[0.1]' : 'bg-white border border-gray-200'
+                } ${googleLoading ? 'pointer-events-none opacity-70' : ''}`}
+              >
+                <GoogleLogin
+                  onSuccess={handleGoogleSuccess}
+                  onError={() => setGoogleError('Google Sign-In was cancelled or failed')}
+                  useOneTap={false}
+                  theme={isDark ? 'filled_black' : 'outline'}
+                  size="large"
+                  text="signin_with"
+                  shape="rectangular"
+                  width="384"
+                />
+              </div>
+              {googleError && (
+                <p className="text-sm text-red-400 text-center w-full" role="alert">
+                  {googleError}
+                </p>
+              )}
+            </div>
+          )}
 
           <button type="button" onClick={onContinueAsGuest} className={guestBtnClass}>
             Continue as guest
@@ -139,7 +235,8 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, q
             <div className="opacity-80">Countries</div>
           </div>
         </div>
-      </div>
+        </div>
+        </div>
       </div>
     </div>
   )
