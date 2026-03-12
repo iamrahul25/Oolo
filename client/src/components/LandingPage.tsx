@@ -1,9 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { useTheme } from '../context/ThemeContext'
 import {
     Video,
     MessageCircle,
     Gamepad2,
     Shield,
+    Moon,
+    Sun,
+    Bell,
     Smartphone,
     Globe,
     ChevronRight,
@@ -154,6 +158,7 @@ const UPCOMING = [
 export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateTo }: LandingPageProps) {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
     const [scrolled, setScrolled] = useState(false)
+    const { isDark, toggleTheme } = useTheme()
 
     useEffect(() => {
         const onScroll = () => setScrolled(window.scrollY > 40)
@@ -161,25 +166,50 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
         return () => window.removeEventListener('scroll', onScroll)
     }, [])
 
+    /* ---------- theme helpers ---------- */
+    const th = {
+        root:        isDark ? 'bg-[#09090f] text-white'     : 'bg-[#f4f6ff] text-gray-900',
+        navBase:     isDark ? 'bg-[#09090f]'                 : 'bg-[#f4f6ff]',
+        navScrolled: isDark
+            ? 'bg-[#09090f]/80 backdrop-blur-xl border-b border-white/5 shadow-lg shadow-black/20'
+            : 'bg-white/90 backdrop-blur-xl border-b border-gray-200 shadow-lg shadow-gray-200/40',
+        navLink:     isDark ? 'text-gray-400 hover:text-white transition-colors'       : 'text-gray-500 hover:text-gray-900 transition-colors',
+        mobileMenu:  isDark ? 'bg-[#111118]/95 backdrop-blur-xl border-t border-white/5' : 'bg-white/95 backdrop-blur-xl border-t border-gray-200',
+        mobileLink:  isDark ? 'text-gray-300 hover:text-white'  : 'text-gray-600 hover:text-gray-900',
+        glass:       isDark ? 'glass'                            : 'glass-light',
+        textSec:     isDark ? 'text-gray-400'   : 'text-gray-600',
+        textMut:     isDark ? 'text-gray-500'   : 'text-gray-500',
+        textDim:     isDark ? 'text-gray-600'   : 'text-gray-400',
+        textGhost:   isDark ? 'text-white/[0.04]' : 'text-black/[0.04]',
+        border:       isDark ? 'border-white/5'  : 'border-gray-200',
+        footerBorder: isDark ? 'border-white/5'  : 'border-gray-200',
+        cardText:    isDark ? 'text-gray-300'   : 'text-gray-700',
+        cardHover:   isDark ? 'group-hover:text-white' : 'group-hover:text-gray-900',
+        shimmer:     isDark ? 'shimmer-text'    : 'shimmer-text-light',
+        heroStrong:  isDark ? 'text-gray-200'   : 'text-gray-800',
+        overlayGrad: isDark ? 'from-[#09090f]/70' : 'from-[#f4f6ff]/70',
+        toggleBg:    isDark ? 'bg-white/10 hover:bg-white/15 text-gray-300' : 'bg-black/5 hover:bg-black/10 text-gray-700',
+        safetyDot:   isDark ? 'text-gray-300'   : 'text-gray-700',
+    }
+
     /* ---------- reusable section observer ---------- */
-    const featRef = useOnScreen()
-    const gamesRef = useOnScreen()
-    const stepsRef = useOnScreen()
+    const featRef     = useOnScreen()
+    const gamesRef    = useOnScreen()
+    const stepsRef    = useOnScreen()
     const upcomingRef = useOnScreen()
-    const safetyRef = useOnScreen()
-    const statsRef = useOnScreen()
+    const safetyRef   = useOnScreen()
+    const statsRef    = useOnScreen()
 
     return (
-        <div className="fixed inset-0 w-full overflow-x-hidden overflow-y-auto bg-[#09090f] text-white font-['Inter',sans-serif] z-[100]"
-        >
+        <div className={`fixed inset-0 w-full overflow-x-hidden overflow-y-auto font-['Inter',sans-serif] z-[100] transition-colors duration-300 ${th.root}`}>
             {/* ============== INLINE STYLES (keyframes + custom utilities) ============== */}
             <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 
         /* ---- scrollbar ---- */
         ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-track { background: #111; }
-        ::-webkit-scrollbar-thumb { background: #333; border-radius: 999px; }
+        ::-webkit-scrollbar-track { background: ${isDark ? '#111' : '#e5e7eb'}; }
+        ::-webkit-scrollbar-thumb { background: ${isDark ? '#333' : '#9ca3af'}; border-radius: 999px; }
 
         /* ---- keyframes ---- */
         @keyframes float {
@@ -248,12 +278,26 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
           -webkit-text-fill-color: transparent;
           animation: shimmer 3s linear infinite;
         }
+        .shimmer-text-light {
+          background: linear-gradient(90deg, #1e1b4b 0%, #6366f1 50%, #1e1b4b 100%);
+          background-size: 200% auto;
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          animation: shimmer 3s linear infinite;
+        }
 
         .glass {
           background: rgba(255,255,255,0.04);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
           border: 1px solid rgba(255,255,255,0.08);
+        }
+        .glass-light {
+          background: rgba(255,255,255,0.75);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+          border: 1px solid rgba(0,0,0,0.07);
+          box-shadow: 0 2px 16px rgba(0,0,0,0.06);
         }
 
         .card-hover {
@@ -267,10 +311,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
 
             {/* ============== NAVBAR ============== */}
             <nav
-                className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled
-                        ? 'bg-[#09090f]/80 backdrop-blur-xl border-b border-white/5 shadow-lg shadow-black/20'
-                        : 'bg-[#09090f]'
-                    }`}
+                className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${scrolled ? th.navScrolled : th.navBase}`}
             >
                 <div className="max-w-7xl mx-auto flex items-center justify-between px-6 py-4">
                     {/* Logo */}
@@ -282,17 +323,17 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                     </div>
 
                     {/* Desktop links */}
-                    <div className="hidden md:flex items-center gap-8 text-sm text-gray-400">
-                        <a href="#features" className="hover:text-white transition-colors">Features</a>
-                        <a href="#games" className="hover:text-white transition-colors">Games</a>
-                        <a href="#how" className="hover:text-white transition-colors">How It Works</a>
-                        <a href="#upcoming" className="hover:text-white transition-colors">Upcoming</a>
+                    <div className={`hidden md:flex items-center gap-8 text-sm ${th.textSec}`}>
+                        <a href="#features" className={th.navLink}>Features</a>
+                        <a href="#games"    className={th.navLink}>Games</a>
+                        <a href="#how"      className={th.navLink}>How It Works</a>
+                        <a href="#upcoming" className={th.navLink}>Upcoming</a>
                     </div>
 
-                    {/* CTA */}
+                    {/* Desktop CTA */}
                     <div className="hidden md:flex items-center gap-3">
                         {onlineCount > 0 && (
-                            <div className="flex items-center gap-2 text-sm text-gray-400 mr-2">
+                            <div className={`flex items-center gap-2 text-sm mr-2 ${th.textSec}`}>
                                 <span className="relative flex h-2.5 w-2.5">
                                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
                                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
@@ -300,6 +341,16 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                                 {onlineCount.toLocaleString()} online
                             </div>
                         )}
+
+                        {/* Theme toggle */}
+                        <button
+                            onClick={toggleTheme}
+                            className={`p-2 rounded-xl transition-all cursor-pointer ${th.toggleBg}`}
+                            aria-label="Toggle theme"
+                        >
+                            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                        </button>
+
                         <button
                             onClick={onGetStarted}
                             className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-sm px-6 py-2.5 rounded-xl transition-all hover:shadow-lg hover:shadow-indigo-500/25 cursor-pointer"
@@ -308,22 +359,31 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                         </button>
                     </div>
 
-                    {/* Mobile hamburger */}
-                    <button
-                        className="md:hidden text-gray-300 cursor-pointer"
-                        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                    >
-                        {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
-                    </button>
+                    {/* Mobile: theme toggle + hamburger */}
+                    <div className="md:hidden flex items-center gap-2">
+                        <button
+                            onClick={toggleTheme}
+                            className={`p-2 rounded-xl transition-all cursor-pointer ${th.toggleBg}`}
+                            aria-label="Toggle theme"
+                        >
+                            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                        </button>
+                        <button
+                            className={`cursor-pointer ${isDark ? 'text-gray-300' : 'text-gray-700'}`}
+                            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                        >
+                            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+                        </button>
+                    </div>
                 </div>
 
                 {/* Mobile menu */}
                 {mobileMenuOpen && (
-                    <div className="md:hidden bg-[#111118]/95 backdrop-blur-xl border-t border-white/5 px-6 pb-6 pt-2 space-y-4">
-                        <a href="#features" className="block text-gray-300 hover:text-white py-2" onClick={() => setMobileMenuOpen(false)}>Features</a>
-                        <a href="#games" className="block text-gray-300 hover:text-white py-2" onClick={() => setMobileMenuOpen(false)}>Games</a>
-                        <a href="#how" className="block text-gray-300 hover:text-white py-2" onClick={() => setMobileMenuOpen(false)}>How It Works</a>
-                        <a href="#upcoming" className="block text-gray-300 hover:text-white py-2" onClick={() => setMobileMenuOpen(false)}>Upcoming</a>
+                    <div className={`md:hidden px-6 pb-6 pt-2 space-y-4 ${th.mobileMenu}`}>
+                        <a href="#features" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Features</a>
+                        <a href="#games"    className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Games</a>
+                        <a href="#how"      className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>How It Works</a>
+                        <a href="#upcoming" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Upcoming</a>
                         <button
                             onClick={() => { setMobileMenuOpen(false); onGetStarted() }}
                             className="w-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold py-3 rounded-xl cursor-pointer"
@@ -338,29 +398,30 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
             <section className="relative pt-32 pb-20 md:pt-44 md:pb-32 overflow-hidden">
                 {/* Ambient background blobs */}
                 <div className="absolute inset-0 -z-10 overflow-hidden">
-                    <div className="absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full bg-indigo-700/20 blur-[120px] anim-float" />
-                    <div className="absolute top-20 right-0 w-[400px] h-[400px] rounded-full bg-violet-600/15 blur-[100px] anim-float delay-2" />
-                    <div className="absolute bottom-0 left-1/3 w-[350px] h-[350px] rounded-full bg-cyan-600/10 blur-[100px] anim-float delay-4" />
+                    <div className={`absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full blur-[120px] anim-float ${isDark ? 'bg-indigo-700/20' : 'bg-indigo-400/15'}`} />
+                    <div className={`absolute top-20 right-0 w-[400px] h-[400px] rounded-full blur-[100px] anim-float delay-2 ${isDark ? 'bg-violet-600/15' : 'bg-violet-400/10'}`} />
+                    <div className={`absolute bottom-0 left-1/3 w-[350px] h-[350px] rounded-full blur-[100px] anim-float delay-4 ${isDark ? 'bg-cyan-600/10' : 'bg-cyan-400/10'}`} />
                 </div>
 
                 <div className="max-w-7xl mx-auto px-6 flex flex-col lg:flex-row items-center gap-12 lg:gap-20">
                     {/* Left — Text */}
                     <div className="flex-1 text-center lg:text-left space-y-8">
-                        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass text-sm text-indigo-300 anim-fade">
+                        <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm text-indigo-400 anim-fade ${th.glass}`}>
                             <Sparkles size={14} />
                             <span>Now with 10+ in-call games</span>
                         </div>
 
                         <h1 className="text-5xl sm:text-6xl lg:text-7xl font-black leading-[1.08] tracking-tight">
-                            <span className="shimmer-text">Chat. Video.</span>
+                            <span className={th.shimmer}>Chat. Video.</span>
                             <br />
                             <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-cyan-400 bg-clip-text text-transparent anim-gradient">
                                 Play.
                             </span>
                         </h1>
 
-                        <p className="text-lg sm:text-xl text-gray-400 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-                            Oolo connects you with random people worldwide via crystal-clear video, real-time chat, and <strong className="text-gray-200">10+ multiplayer games</strong> you can play right inside the call.
+                        <p className={`text-lg sm:text-xl max-w-xl mx-auto lg:mx-0 leading-relaxed ${th.textSec}`}>
+                            Oolo connects you with random people worldwide via crystal-clear video, real-time chat, and{' '}
+                            <strong className={th.heroStrong}>10+ multiplayer games</strong> you can play right inside the call.
                         </p>
 
                         <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
@@ -374,7 +435,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                             </button>
                             <a
                                 href="#features"
-                                className="inline-flex items-center gap-2 text-gray-400 hover:text-white transition-colors text-sm font-medium"
+                                className={`inline-flex items-center gap-2 transition-colors text-sm font-medium ${th.textSec} ${isDark ? 'hover:text-white' : 'hover:text-gray-900'}`}
                             >
                                 Learn more
                                 <ChevronDown size={16} className="anim-bounce" />
@@ -382,7 +443,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                         </div>
 
                         {/* Mini stats */}
-                        <div className="flex items-center gap-8 justify-center lg:justify-start pt-4 text-sm text-gray-500">
+                        <div className={`flex items-center gap-8 justify-center lg:justify-start pt-4 text-sm ${th.textMut}`}>
                             <div className="flex items-center gap-2">
                                 <Globe size={16} className="text-indigo-400" />
                                 <span>50+ countries</span>
@@ -411,28 +472,27 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                                 alt="Oolo in action"
                                 className="w-full h-full object-cover"
                             />
-                            {/* Overlay shimmer */}
-                            <div className="absolute inset-0 bg-gradient-to-t from-[#09090f]/70 via-transparent to-transparent" />
+                            <div className={`absolute inset-0 bg-gradient-to-t ${th.overlayGrad} via-transparent to-transparent`} />
                         </div>
 
                         {/* Floating cards */}
-                        <div className="absolute -top-4 -right-4 md:top-0 md:-right-8 glass rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-1 shadow-lg">
+                        <div className={`absolute -top-4 -right-4 md:top-0 md:-right-8 rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-1 shadow-lg ${th.glass}`}>
                             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-green-500 flex items-center justify-center">
-                                <Shield size={18} />
+                                <Shield size={18} className="text-white" />
                             </div>
                             <div>
-                                <div className="text-xs font-bold text-white">Secure</div>
-                                <div className="text-[10px] text-gray-400">Google SSO</div>
+                                <div className="text-xs font-bold">Secure</div>
+                                <div className={`text-[10px] ${th.textSec}`}>Google SSO</div>
                             </div>
                         </div>
 
-                        <div className="absolute -bottom-4 -left-4 md:-bottom-6 md:-left-8 glass rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-3 shadow-lg">
+                        <div className={`absolute -bottom-4 -left-4 md:-bottom-6 md:-left-8 rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-3 shadow-lg ${th.glass}`}>
                             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center">
-                                <Gamepad2 size={18} />
+                                <Gamepad2 size={18} className="text-white" />
                             </div>
                             <div>
-                                <div className="text-xs font-bold text-white">10+ Games</div>
-                                <div className="text-[10px] text-gray-400">In-call fun</div>
+                                <div className="text-xs font-bold">10+ Games</div>
+                                <div className={`text-[10px] ${th.textSec}`}>In-call fun</div>
                             </div>
                         </div>
                     </div>
@@ -442,18 +502,18 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
             {/* ============== STATS BAR ============== */}
             <section ref={statsRef.ref}>
                 <div className="max-w-5xl mx-auto px-6">
-                    <div className={`glass rounded-3xl p-8 md:p-12 grid grid-cols-2 md:grid-cols-4 gap-8 text-center transition-all duration-700 ${statsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                    <div className={`${th.glass} rounded-3xl p-8 md:p-12 grid grid-cols-2 md:grid-cols-4 gap-8 text-center transition-all duration-700 ${statsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
                         {[
                             { value: onlineCount || 150, label: 'Online Now', color: 'text-green-400' },
-                            { value: 50, label: 'Countries', suffix: '+', color: 'text-indigo-400' },
-                            { value: 10, label: 'Games', suffix: '+', color: 'text-orange-400' },
-                            { value: 99, label: 'Uptime', suffix: '%', color: 'text-cyan-400' },
+                            { value: 50,  label: 'Countries', suffix: '+', color: 'text-indigo-400' },
+                            { value: 10,  label: 'Games',     suffix: '+', color: 'text-orange-400' },
+                            { value: 99,  label: 'Uptime',    suffix: '%', color: 'text-cyan-400' },
                         ].map((s, i) => (
                             <div key={i}>
                                 <div className={`text-3xl md:text-4xl font-black ${s.color}`}>
                                     <AnimatedCounter end={s.value} suffix={s.suffix} />
                                 </div>
-                                <div className="text-sm text-gray-500 mt-1">{s.label}</div>
+                                <div className={`text-sm mt-1 ${th.textMut}`}>{s.label}</div>
                             </div>
                         ))}
                     </div>
@@ -469,13 +529,13 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                             Everything you need,{' '}
                             <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">built in</span>
                         </h2>
-                        <p className="text-gray-500 mt-4 max-w-2xl mx-auto text-lg">
+                        <p className={`mt-4 max-w-2xl mx-auto text-lg ${th.textMut}`}>
                             No downloads, no plugins — just open Oolo and start connecting with the world.
                         </p>
                     </div>
 
                     <div className={`mb-16 flex justify-center transition-all duration-700 ${featRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`} style={{ animationDelay: '0.1s' }}>
-                        <div className="w-full max-w-4xl rounded-2xl overflow-hidden shadow-2xl shadow-indigo-900/20 border border-white/5">
+                        <div className={`w-full max-w-4xl rounded-2xl overflow-hidden shadow-2xl shadow-indigo-900/20 border ${th.border}`}>
                             <img src="/images/website-demo-image.png" alt="Oolo — video call and in-call games" className="w-full h-auto object-contain" />
                         </div>
                     </div>
@@ -484,15 +544,14 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                         {FEATURES.map((f, i) => (
                             <div
                                 key={i}
-                                className={`glass rounded-2xl p-7 card-hover group transition-all duration-700 ${featRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'
-                                    }`}
+                                className={`${th.glass} rounded-2xl p-7 card-hover group transition-all duration-700 ${featRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
                                 style={{ animationDelay: `${i * 0.1}s` }}
                             >
                                 <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${f.gradient} flex items-center justify-center mb-5 shadow-lg group-hover:scale-110 transition-transform`}>
                                     <f.icon size={22} className="text-white" />
                                 </div>
                                 <h3 className="text-lg font-bold mb-2">{f.title}</h3>
-                                <p className="text-gray-400 text-sm leading-relaxed">{f.desc}</p>
+                                <p className={`text-sm leading-relaxed ${th.textSec}`}>{f.desc}</p>
                             </div>
                         ))}
                     </div>
@@ -513,11 +572,11 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                         {/* Left — Big visual */}
                         <div className={`flex-1 flex justify-center transition-all duration-700 ${gamesRef.visible ? 'anim-slide-left' : 'opacity-0 -translate-x-16'}`}>
                             <div className="relative">
-                                <div className="w-[300px] h-[300px] md:w-[400px] md:h-[400px] rounded-3xl overflow-hidden shadow-2xl shadow-indigo-900/30 border border-white/5">
+                                <div className={`w-[300px] h-[300px] md:w-[400px] md:h-[400px] rounded-3xl overflow-hidden shadow-2xl shadow-indigo-900/30 border ${th.border}`}>
                                     <img src="/images/chess-game.png" alt="Oolo Games" className="w-full h-full object-contain" />
                                 </div>
                                 {/* Floating badge */}
-                                <div className="absolute -bottom-5 -right-5 bg-gradient-to-br from-orange-500 to-amber-500 rounded-2xl px-5 py-3 shadow-xl shadow-orange-500/20 flex items-center gap-2">
+                                <div className="absolute -bottom-5 -right-5 bg-gradient-to-br from-orange-500 to-amber-500 rounded-2xl px-5 py-3 shadow-xl shadow-orange-500/20 flex items-center gap-2 text-white">
                                     <Trophy size={20} />
                                     <span className="font-bold text-sm">10+ Games</span>
                                 </div>
@@ -531,7 +590,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                                 Play while you{' '}
                                 <span className="bg-gradient-to-r from-orange-400 to-amber-400 bg-clip-text text-transparent">chat</span>
                             </h2>
-                            <p className="text-gray-400 mb-8 max-w-md text-lg leading-relaxed">
+                            <p className={`mb-8 max-w-md text-lg leading-relaxed ${th.textSec}`}>
                                 Challenge your call partner to any of our built-in games — no setup required. Just pick one and play!
                             </p>
 
@@ -539,11 +598,11 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                                 {GAMES.map((g, i) => (
                                     <div
                                         key={i}
-                                        className="glass rounded-xl px-4 py-3 flex items-center gap-3 card-hover group cursor-default"
+                                        className={`${th.glass} rounded-xl px-4 py-3 flex items-center gap-3 card-hover group cursor-default`}
                                         style={{ animationDelay: `${i * 0.05}s` }}
                                     >
                                         <span className="text-xl">{g.emoji}</span>
-                                        <span className="text-sm font-medium text-gray-300 group-hover:text-white transition-colors">{g.name}</span>
+                                        <span className={`text-sm font-medium transition-colors ${th.cardText} ${th.cardHover}`}>{g.name}</span>
                                     </div>
                                 ))}
                             </div>
@@ -567,18 +626,17 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                         {STEPS.map((s, i) => (
                             <div
                                 key={i}
-                                className={`relative glass rounded-2xl p-7 card-hover transition-all duration-700 ${stepsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'
-                                    }`}
+                                className={`relative ${th.glass} rounded-2xl p-7 card-hover transition-all duration-700 ${stepsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
                                 style={{ animationDelay: `${i * 0.15}s` }}
                             >
-                                <span className="text-5xl font-black text-white/[0.04] absolute top-4 right-5 select-none">{s.num}</span>
-                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-500 flex items-center justify-center mb-5 text-sm font-bold">
+                                <span className={`text-5xl font-black absolute top-4 right-5 select-none ${th.textGhost}`}>{s.num}</span>
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-500 flex items-center justify-center mb-5 text-sm font-bold text-white">
                                     {s.num}
                                 </div>
                                 <h3 className="text-lg font-bold mb-2">{s.title}</h3>
-                                <p className="text-gray-400 text-sm leading-relaxed">{s.desc}</p>
+                                <p className={`text-sm leading-relaxed ${th.textSec}`}>{s.desc}</p>
                                 {i < STEPS.length - 1 && (
-                                    <ChevronRight className="hidden lg:block absolute -right-4 top-1/2 -translate-y-1/2 text-gray-700" size={20} />
+                                    <ChevronRight className={`hidden lg:block absolute -right-4 top-1/2 -translate-y-1/2 ${th.textDim}`} size={20} />
                                 )}
                             </div>
                         ))}
@@ -593,17 +651,16 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                 </div>
                 <div className="max-w-6xl mx-auto px-6 flex flex-col items-center text-center gap-10">
                     <div className="relative">
-                        <div className="w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-indigo-800/30 border border-white/10 anim-float">
+                        <div className={`w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-indigo-800/30 border ${th.border} anim-float`}>
                             <img src="/images/image.png" alt="Oolo Preview" className="w-full h-full object-cover" />
                         </div>
-                        {/* Glow behind */}
                         <div className="absolute -inset-8 rounded-[3rem] bg-gradient-to-br from-indigo-600/20 to-violet-600/20 blur-2xl -z-10" />
                     </div>
                     <h2 className="text-4xl md:text-5xl font-black max-w-2xl">
                         Your next conversation is{' '}
                         <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">one click away</span>
                     </h2>
-                    <p className="text-gray-400 max-w-xl text-lg">
+                    <p className={`max-w-xl text-lg ${th.textSec}`}>
                         Join thousands of people already connecting, chatting, and playing on Oolo. Safe, fun, and completely free.
                     </p>
                     <button
@@ -632,13 +689,12 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                         {UPCOMING.map((u, i) => (
                             <div
                                 key={i}
-                                className={`glass rounded-2xl p-7 card-hover transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'
-                                    }`}
+                                className={`${th.glass} rounded-2xl p-7 card-hover transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
                                 style={{ animationDelay: `${i * 0.1}s` }}
                             >
                                 <span className="text-3xl mb-4 block">{u.emoji}</span>
                                 <h3 className="text-lg font-bold mb-2">{u.title}</h3>
-                                <p className="text-gray-400 text-sm leading-relaxed">{u.desc}</p>
+                                <p className={`text-sm leading-relaxed ${th.textSec}`}>{u.desc}</p>
                             </div>
                         ))}
                     </div>
@@ -648,10 +704,10 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
             {/* ============== SAFETY ============== */}
             <section className="py-24 md:py-32" ref={safetyRef.ref}>
                 <div className="max-w-4xl mx-auto px-6">
-                    <div className={`glass rounded-3xl p-10 md:p-14 transition-all duration-700 ${safetyRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                    <div className={`${th.glass} rounded-3xl p-10 md:p-14 transition-all duration-700 ${safetyRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
                         <div className="flex items-center gap-3 mb-6">
                             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-green-500 flex items-center justify-center">
-                                <Shield size={22} />
+                                <Shield size={22} className="text-white" />
                             </div>
                             <h2 className="text-2xl md:text-3xl font-black">Safety First</h2>
                         </div>
@@ -666,7 +722,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                                     <div className="mt-1 w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center flex-shrink-0">
                                         <div className="w-2 h-2 rounded-full bg-emerald-400" />
                                     </div>
-                                    <p className="text-gray-300 text-sm leading-relaxed">{tip}</p>
+                                    <p className={`text-sm leading-relaxed ${th.safetyDot}`}>{tip}</p>
                                 </div>
                             ))}
                         </div>
@@ -675,29 +731,29 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
             </section>
 
             {/* ============== FOOTER ============== */}
-            <footer className="border-t border-white/5 pt-12 pb-8">
+            <footer className={`border-t pt-12 pb-8 ${th.footerBorder}`}>
                 <div className="max-w-7xl mx-auto px-6">
                     <div className="flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
                         <div className="flex items-center gap-3">
                             <img src="/images/image3.png" alt="Oolo" className="w-8 h-8 rounded-lg" />
                             <span className="text-lg font-bold">Oolo</span>
-                            <span className="text-sm text-gray-600">— Chat · Video · Play</span>
+                            <span className={`text-sm ${th.textDim}`}>— Chat · Video · Play</span>
                         </div>
-                        <div className="flex flex-wrap items-center justify-center gap-6 text-sm text-gray-500">
-                            <a href="#features" className="hover:text-white transition-colors">Features</a>
-                            <a href="#games" className="hover:text-white transition-colors">Games</a>
-                            <a href="#how" className="hover:text-white transition-colors">How It Works</a>
-                            <a href="#upcoming" className="hover:text-white transition-colors">Upcoming</a>
+                        <div className={`flex flex-wrap items-center justify-center gap-6 text-sm ${th.textMut}`}>
+                            <a href="#features" className={`transition-colors ${isDark ? 'hover:text-white' : 'hover:text-gray-900'}`}>Features</a>
+                            <a href="#games"    className={`transition-colors ${isDark ? 'hover:text-white' : 'hover:text-gray-900'}`}>Games</a>
+                            <a href="#how"      className={`transition-colors ${isDark ? 'hover:text-white' : 'hover:text-gray-900'}`}>How It Works</a>
+                            <a href="#upcoming" className={`transition-colors ${isDark ? 'hover:text-white' : 'hover:text-gray-900'}`}>Upcoming</a>
                         </div>
                     </div>
-                    <div className="border-t border-white/5 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-                        <div className="flex flex-wrap items-center justify-center gap-5 text-xs text-gray-600">
-                            <button onClick={() => onNavigateTo('terms')} className="hover:text-gray-300 transition-colors cursor-pointer">Terms of Service</button>
-                            <button onClick={() => onNavigateTo('privacy')} className="hover:text-gray-300 transition-colors cursor-pointer">Privacy Policy</button>
-                            <button onClick={() => onNavigateTo('safety')} className="hover:text-gray-300 transition-colors cursor-pointer">Safety & Guidelines</button>
-                            <button onClick={() => onNavigateTo('help')} className="hover:text-gray-300 transition-colors cursor-pointer">Help Center</button>
+                    <div className={`border-t pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 ${th.footerBorder}`}>
+                        <div className={`flex flex-wrap items-center justify-center gap-5 text-xs ${th.textDim}`}>
+                            <button onClick={() => onNavigateTo('terms')} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Terms of Service</button>
+                            <button onClick={() => onNavigateTo('privacy')} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Privacy Policy</button>
+                            <button onClick={() => onNavigateTo('safety')} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Safety & Guidelines</button>
+                            <button onClick={() => onNavigateTo('help')} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Help Center</button>
                         </div>
-                        <p className="text-xs text-gray-700 flex-shrink-0">© {new Date().getFullYear()} Oolo. All rights reserved.</p>
+                        <p className={`text-xs ${th.textDim} flex-shrink-0`}>© {new Date().getFullYear()} Oolo. All rights reserved.</p>
                     </div>
                 </div>
             </footer>

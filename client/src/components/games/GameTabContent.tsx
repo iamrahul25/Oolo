@@ -1,5 +1,5 @@
 import React, { useState, useImperativeHandle, forwardRef } from 'react'
-import type { GameType, GameInvitePending as GameInvitePendingType, ActiveGameDescriptor, GameTabContentRef } from '../types'
+import type { GameType, GameInvitePending as GameInvitePendingType, ActiveGameDescriptor, GameTabContentRef } from '../../types'
 import TicTacToeInCall from './TicTacToeInCall'
 import ScribbleInCall from './ScribbleInCall'
 import TypingRaceInCall from './TypingRaceInCall'

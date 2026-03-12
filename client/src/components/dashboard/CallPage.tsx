@@ -1,19 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, Maximize2, Minimize2, Settings } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
+import { useTheme } from '../../context/ThemeContext'
 import DashboardNav from './DashboardNav'
 import ChatPanel from './ChatPanel'
 import SettingsModal from '../settings/SettingsModal'
 import ReportModal from './ReportModal'
-import TicTacToeInCall from '../TicTacToeInCall'
-import ScribbleInCall from '../ScribbleInCall'
-import TypingRaceInCall from '../TypingRaceInCall'
-import IdentifyPictureInCall from '../IdentifyPictureInCall'
-import WhackAMoleInCall from '../WhackAMoleInCall'
-import GuessAnimalSoundInCall from '../GuessAnimalSoundInCall'
-import TapRaceInCall from '../TapRaceInCall'
-import RockPaperScissorsInCall from '../RockPaperScissorsInCall'
-import GuessCountryFlagInCall from '../GuessCountryFlagInCall'
+import TicTacToeInCall from '../games/TicTacToeInCall'
+import ScribbleInCall from '../games/ScribbleInCall'
+import TypingRaceInCall from '../games/TypingRaceInCall'
+import IdentifyPictureInCall from '../games/IdentifyPictureInCall'
+import WhackAMoleInCall from '../games/WhackAMoleInCall'
+import GuessAnimalSoundInCall from '../games/GuessAnimalSoundInCall'
+import TapRaceInCall from '../games/TapRaceInCall'
+import RockPaperScissorsInCall from '../games/RockPaperScissorsInCall'
+import GuessCountryFlagInCall from '../games/GuessCountryFlagInCall'
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -108,7 +109,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
   const gameTabHandlersRef = useRef<GameTabContentRef | null>(null)
-  const [theme, setTheme] = useState('light') // 'light' | 'dark'
+  const { theme, setTheme, toggleTheme } = useTheme()
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
@@ -478,7 +479,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: true,
+        // Always capture at max resolution so applyLocalVideoQuality can scale down
+        // via scaleResolutionDownBy without being limited by initial capture size.
+        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
         audio: true
       })
       localStreamRef.current = stream
@@ -1074,25 +1077,23 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
   // Applied locally when the PEER requests a quality change (they want to receive us at this quality)
   async function applyLocalVideoQuality(quality: VideoQuality) {
-    if (!localStreamRef.current) return
+    if (!pcRef.current) return
     const preset = VIDEO_QUALITY_PRESETS[quality]
-    const videoTrack = localStreamRef.current.getVideoTracks()[0]
-    if (!videoTrack) return
+    const sender = pcRef.current.getSenders().find((s) => s.track?.kind === 'video')
+    if (!sender) return
     try {
-      await videoTrack.applyConstraints({
-        width: { ideal: preset.width },
-        height: { ideal: preset.height },
-        frameRate: { ideal: preset.frameRate },
-      })
-      if (pcRef.current) {
-        const sender = pcRef.current.getSenders().find((s) => s.track?.kind === 'video')
-        if (sender) {
-          const params = sender.getParameters()
-          if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
-          params.encodings[0].maxBitrate = preset.maxBitrate
-          await sender.setParameters(params)
-        }
-      }
+      const params = sender.getParameters()
+      if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
+
+      // scaleResolutionDownBy controls the actual encoded resolution at the RTP layer.
+      // The camera captures at 1080p (set in getUserMedia) and the encoder scales it
+      // down by this factor before transmitting — this is reliable unlike applyConstraints.
+      const captureHeight = 1080
+      params.encodings[0].scaleResolutionDownBy = Math.max(1, captureHeight / preset.height)
+      params.encodings[0].maxBitrate = preset.maxBitrate
+      params.encodings[0].maxFramerate = preset.frameRate
+
+      await sender.setParameters(params)
     } catch (err) {
       console.error('Error applying local video quality:', err)
     }
@@ -1586,7 +1587,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         theme={theme}
-        onThemeChange={(newTheme) => setTheme(newTheme === 'light' ? 'light' : 'dark')}
+        onThemeChange={(newTheme: 'light' | 'dark') => setTheme(newTheme)}
         userName={userName}
         initialTab={initialSettingsTab}
       />
@@ -1615,7 +1616,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             <DashboardNav
               onlineCount={onlineCount}
               theme={theme}
-              onThemeChange={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              onThemeChange={toggleTheme}
               onEndCall={handleEndCall}
               userName={userName}
               onOpenSettings={(tab) => {
@@ -1867,9 +1868,19 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
                         {/* ── Peer badge bottom-left ── */}
                         {peerUsername && (
-                          <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1.5 bg-white/90 backdrop-blur-sm rounded-full px-3 py-1.5 shadow-sm">
+                          <div
+                            className={`absolute bottom-3 left-3 z-10 flex items-center gap-1.5 rounded-full px-3 py-1.5 shadow-sm ${
+                              isLight
+                                ? 'bg-white/90 backdrop-blur-sm'
+                                : 'bg-slate-800/95 backdrop-blur-sm border border-slate-700'
+                            }`}
+                          >
                             <span className="text-sm">🌐</span>
-                            <span className="text-sm font-medium text-gray-800">{peerUsername}</span>
+                            <span
+                              className={`text-sm font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}
+                            >
+                              {peerUsername}
+                            </span>
                           </div>
                         )}
 
@@ -1891,13 +1902,17 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         <button
                           type="button"
                           onClick={handleFullscreenClick}
-                          className="absolute top-3 right-3 z-10 w-9 h-9 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-sm hover:bg-white transition-colors cursor-pointer"
+                          className={`absolute top-3 right-3 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
+                            isLight
+                              ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
+                              : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
+                          }`}
                           title={isDesktopLayout ? (isFullscreen ? 'Exit fullscreen' : 'Fullscreen') : (mobileVideoFullscreen ? 'Exit fullscreen' : 'Fullscreen')}
                         >
                           {(isDesktopLayout ? isFullscreen : mobileVideoFullscreen) ? (
-                            <Minimize2 className="w-4 h-4 text-gray-700" />
+                            <Minimize2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
                           ) : (
-                            <Maximize2 className="w-4 h-4 text-gray-700" />
+                            <Maximize2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
                           )}
                         </button>
 
@@ -1911,10 +1926,19 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
                         {/* ── Floating controls bar – bottom center (desktop only) ── */}
                         <div className="hidden md:flex absolute bottom-5 left-1/2 -translate-x-1/2 z-10 items-center gap-2">
+                          {/* Shared pill styles: light = frosted white, dark = slate (matches mobile bar) */}
+                          {(() => {
+                            const pillLight =
+                              'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white shadow-md'
+                            const pillDark =
+                              'bg-slate-700 text-gray-200 hover:bg-slate-600 shadow-md border border-slate-600'
+                            const pillOn = isLight ? pillLight : pillDark
+                            return (
+                              <>
                           {/* Report / Safety */}
                           <button
                             onClick={() => setIsReportOpen(true)}
-                            className="w-10 h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md hover:bg-white transition-colors cursor-pointer"
+                            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${pillOn}`}
                             title="Report & safety tips"
                           >
                             <ShieldAlert className="w-4 h-4 text-red-500" />
@@ -1925,7 +1949,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                             onClick={toggleAudio}
                             className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!audioEnabled
                                 ? 'bg-red-500 text-white hover:bg-red-600'
-                                : 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                                : pillOn
                               }`}
                             title={audioEnabled ? 'Mute' : 'Unmute'}
                           >
@@ -1937,7 +1961,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                             onClick={toggleVideo}
                             className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!videoEnabled
                                 ? 'bg-red-500 text-white hover:bg-red-600'
-                                : 'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white'
+                                : pillOn
                               }`}
                             title={videoEnabled ? 'Turn off video' : 'Turn on video'}
                           >
@@ -1948,19 +1972,35 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           <div ref={qualityDropdownDesktopRef} className="relative">
                             <button
                               onClick={() => setShowQualityDropdown(!showQualityDropdown)}
-                              className="h-10 bg-white/90 backdrop-blur-sm rounded-full flex items-center justify-center shadow-md hover:bg-white transition-colors cursor-pointer px-3 gap-1.5"
+                              className={`h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer px-3 gap-1.5 ${pillOn}`}
                               title="Video quality"
                             >
-                              <Settings className="w-4 h-4 text-gray-700" />
-                              <span className="text-xs font-medium text-gray-700">{videoQuality}</span>
+                              <Settings className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-300'}`} />
+                              <span className={`text-xs font-medium ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>
+                                {videoQuality}
+                              </span>
                             </button>
                             {showQualityDropdown && (
-                              <div className="absolute bottom-12 left-1/2 -translate-x-1/2 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden min-w-[100px]">
+                              <div
+                                className={`absolute bottom-12 left-1/2 -translate-x-1/2 rounded-xl shadow-lg border overflow-hidden min-w-[100px] ${
+                                  isLight
+                                    ? 'bg-white border-gray-200'
+                                    : 'bg-slate-800 border-slate-700'
+                                }`}
+                              >
                                 {(Object.keys(VIDEO_QUALITY_PRESETS) as VideoQuality[]).map((quality) => (
                                   <button
                                     key={quality}
                                     onClick={() => changeVideoQuality(quality)}
-                                    className={`w-full px-4 py-2.5 text-sm text-left hover:bg-gray-100 transition-colors cursor-pointer ${videoQuality === quality ? 'bg-blue-50 text-[#1337ec] font-medium' : 'text-gray-700'}`}
+                                    className={`w-full px-4 py-2.5 text-sm text-left transition-colors cursor-pointer ${
+                                      videoQuality === quality
+                                        ? isLight
+                                          ? 'bg-blue-50 text-[#1337ec] font-medium'
+                                          : 'bg-indigo-900/50 text-indigo-300 font-medium'
+                                        : isLight
+                                          ? 'text-gray-700 hover:bg-gray-100'
+                                          : 'text-gray-200 hover:bg-slate-700'
+                                    }`}
                                   >
                                     {quality}
                                   </button>
@@ -1968,6 +2008,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               </div>
                             )}
                           </div>
+                              </>
+                            )
+                          })()}
 
                           {/* End */}
                           <button
@@ -2175,10 +2218,18 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             </div>
             {/* ── Mobile: control bar at bottom (hidden when mobile video fullscreen) ── */}
             {(!isDesktopLayout && mobileVideoFullscreen) ? null : (
-              <div className="md:hidden flex-shrink-0 flex items-center justify-center gap-2 py-3 px-2 bg-gray-100">
+              <div
+                className={`md:hidden flex-shrink-0 flex items-center justify-center gap-2 py-3 px-2 ${
+                  isLight ? 'bg-gray-100' : 'bg-[#0f172a] border-t border-slate-800'
+                }`}
+              >
                 <button
                   onClick={() => setIsReportOpen(true)}
-                  className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center hover:bg-gray-300 transition-colors cursor-pointer"
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    isLight
+                      ? 'bg-gray-200 hover:bg-gray-300'
+                      : 'bg-slate-700 hover:bg-slate-600'
+                  }`}
                   title="Report & safety tips"
                 >
                   <ShieldAlert className="w-4 h-4 text-red-500" />
@@ -2187,7 +2238,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                   onClick={toggleAudio}
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!audioEnabled
                       ? 'bg-red-500 text-white hover:bg-red-600'
-                      : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                      : isLight
+                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        : 'bg-slate-700 text-gray-200 hover:bg-slate-600'
                     }`}
                   title={audioEnabled ? 'Mute' : 'Unmute'}
                 >
@@ -2197,7 +2250,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                   onClick={toggleVideo}
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!videoEnabled
                       ? 'bg-red-500 text-white hover:bg-red-600'
-                      : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                      : isLight
+                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        : 'bg-slate-700 text-gray-200 hover:bg-slate-600'
                     }`}
                   title={videoEnabled ? 'Turn off video' : 'Turn on video'}
                 >
@@ -2207,19 +2262,39 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 <div ref={qualityDropdownMobileRef} className="relative">
                   <button
                     onClick={() => setShowQualityDropdown(!showQualityDropdown)}
-                    className="h-10 bg-gray-200 rounded-full flex items-center justify-center hover:bg-gray-300 transition-colors cursor-pointer px-2.5 gap-1"
+                    className={`h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer px-2.5 gap-1 ${
+                      isLight
+                        ? 'bg-gray-200 hover:bg-gray-300'
+                        : 'bg-slate-700 hover:bg-slate-600'
+                    }`}
                     title="Video quality"
                   >
-                    <Settings className="w-4 h-4 text-gray-700" />
-                    <span className="text-[10px] font-medium text-gray-700">{videoQuality}</span>
+                    <Settings className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-300'}`} />
+                    <span className={`text-[10px] font-medium ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>
+                      {videoQuality}
+                    </span>
                   </button>
                   {showQualityDropdown && (
-                    <div className="absolute bottom-12 left-1/2 -translate-x-1/2 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden min-w-[80px]">
+                    <div
+                      className={`absolute bottom-12 left-1/2 -translate-x-1/2 rounded-xl shadow-lg border overflow-hidden min-w-[80px] ${
+                        isLight
+                          ? 'bg-white border-gray-200'
+                          : 'bg-slate-800 border-slate-700'
+                      }`}
+                    >
                       {(Object.keys(VIDEO_QUALITY_PRESETS) as VideoQuality[]).map((quality) => (
                         <button
                           key={quality}
                           onClick={() => changeVideoQuality(quality)}
-                          className={`w-full px-3 py-2 text-sm text-left hover:bg-gray-100 transition-colors cursor-pointer ${videoQuality === quality ? 'bg-blue-50 text-[#1337ec] font-medium' : 'text-gray-700'}`}
+                          className={`w-full px-3 py-2 text-sm text-left transition-colors cursor-pointer ${
+                            videoQuality === quality
+                              ? isLight
+                                ? 'bg-blue-50 text-[#1337ec] font-medium'
+                                : 'bg-indigo-900/50 text-indigo-300 font-medium'
+                              : isLight
+                                ? 'text-gray-700 hover:bg-gray-100'
+                                : 'text-gray-200 hover:bg-slate-700'
+                          }`}
                         >
                           {quality}
                         </button>

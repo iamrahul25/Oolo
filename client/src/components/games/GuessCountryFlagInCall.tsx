@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { X, Flag } from 'lucide-react'
-import { getFlagQuizSet } from '../data/countryFlagData'
+import { getFlagQuizSet } from '../../data/countryFlagData'
 
 export default function GuessCountryFlagInCall({
   sendGameMessage,
