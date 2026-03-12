@@ -1,9 +1,13 @@
 // Load environment variables from .env file
 require('dotenv').config();
 
+const http = require('http');
+const express = require('express');
+const cors = require('cors');
 const WebSocket = require('ws');
 const { v4: uuidv4 } = require('uuid');
 const webpush = require('web-push');
+const { attachAuthRoutes } = require('./auth');
 
 const PORT = process.env.PORT || 4001;
 
@@ -62,8 +66,37 @@ function verifyOrigin(origin) {
   return isAllowed;
 }
 
-const wss = new WebSocket.Server({ 
-  port: PORT,
+// HTTP + REST API server (Express)
+const app = express();
+
+// JSON body parsing
+app.use(express.json());
+
+// CORS for REST APIs (reuse same origin rules)
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (verifyOrigin(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error('Not allowed by CORS'));
+    },
+    credentials: true,
+  })
+);
+
+// Healthcheck
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok' });
+});
+
+// Auth routes (Google sign-in, etc.)
+attachAuthRoutes(app, log);
+
+const server = http.createServer(app);
+
+const wss = new WebSocket.Server({
+  server,
   verifyClient: (info) => {
     const origin = info.origin;
     const allowed = verifyOrigin(origin);
@@ -71,7 +104,7 @@ const wss = new WebSocket.Server({
       log(`🚫 Connection rejected from origin: ${origin}`, 'warning');
     }
     return allowed;
-  }
+  },
 });
 
 const clients = new Map(); // id -> ws
@@ -430,6 +463,8 @@ wss.on('connection', (ws) => {
   });
 });
 
-log(`🚀 Signaling server running on ws://0.0.0.0:${PORT}`, 'success');
-log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`, 'info');
+server.listen(PORT, () => {
+  log(`🚀 HTTP + WebSocket server running on http://0.0.0.0:${PORT}`, 'success');
+  log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`, 'info');
+});
 
