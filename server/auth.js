@@ -1,105 +1,190 @@
-const jwt = require('jsonwebtoken');
+/**
+ * Google Sign-In verification + JWT session + optional Postgres user persistence.
+ * POST /auth/google exchanges Google ID token for app JWT; protected routes use requireAuth.
+ * When DATABASE_URL is set, users are upserted into `users`; JWT still carries sub/email/name/picture for the client.
+ */
+const express = require('express');
 const { OAuth2Client } = require('google-auth-library');
+const jwt = require('jsonwebtoken');
 const { pool } = require('./db');
 
-const googleClientId = process.env.GOOGLE_CLIENT_ID;
-const jwtSecret = process.env.JWT_SECRET;
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
+const JWT_SECRET = process.env.JWT_SECRET;
 
-if (!googleClientId) {
-  console.warn('GOOGLE_CLIENT_ID is not set. Google Sign-In REST API will not work until it is configured.');
+function assertAuthConfig() {
+  if (!GOOGLE_CLIENT_ID) {
+    throw new Error('GOOGLE_CLIENT_ID is required for Google Sign-In');
+  }
+  if (!JWT_SECRET || JWT_SECRET.length < 16) {
+    throw new Error('JWT_SECRET is required (min 16 chars) for signing session tokens');
+  }
 }
 
-if (!jwtSecret) {
-  console.warn('JWT_SECRET is not set. Tokens will not be issued until it is configured.');
+const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null;
+
+async function verifyGoogleIdToken(idToken) {
+  if (!googleClient) throw new Error('Google client not configured');
+  const ticket = await googleClient.verifyIdToken({
+    idToken,
+    audience: GOOGLE_CLIENT_ID,
+  });
+  const payload = ticket.getPayload();
+  if (!payload) throw new Error('Invalid Google token');
+  return payload;
 }
 
-const googleClient = new OAuth2Client(googleClientId);
+/**
+ * Upsert user in DB when DATABASE_URL is configured; returns row or null if DB unavailable.
+ */
+async function upsertUserFromPayload(payload) {
+  const googleId = payload.sub;
+  const email = payload.email;
+  const name = payload.name || payload.given_name || null;
+  const picture = payload.picture || null;
+  const emailVerified = !!payload.email_verified;
 
-function attachAuthRoutes(app, log) {
-  app.post('/auth/google', async (req, res) => {
+  if (!googleId || !email) {
+    throw new Error('Google token missing required fields');
+  }
+
+  const rowBase = {
+    google_id: googleId,
+    email,
+    name,
+    picture,
+    email_verified: emailVerified,
+    id: null,
+  };
+
+  if (!process.env.DATABASE_URL) {
+    return rowBase;
+  }
+
+  let client;
+  try {
+    client = await pool.connect();
+    const upsertResult = await client.query(
+      `
+      INSERT INTO users (google_id, email, name, picture, email_verified)
+      VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (google_id)
+      DO UPDATE SET
+        email = EXCLUDED.email,
+        name = EXCLUDED.name,
+        picture = EXCLUDED.picture,
+        email_verified = EXCLUDED.email_verified,
+        updated_at = now()
+      RETURNING id, google_id, email, name, picture, email_verified
+    `,
+      [googleId, email, name, picture, emailVerified]
+    );
+    return upsertResult.rows[0];
+  } catch (dbErr) {
+    console.warn('DB upsert skipped (run migrations or set DATABASE_URL):', dbErr.message || dbErr);
+    return rowBase;
+  } finally {
+    if (client) client.release();
+  }
+}
+
+function signAppJwt(userRow) {
+  return jwt.sign(
+    {
+      sub: userRow.google_id,
+      userId: userRow.id,
+      email: userRow.email,
+      name: userRow.name,
+      picture: userRow.picture,
+    },
+    JWT_SECRET,
+    { expiresIn: '7d' }
+  );
+}
+
+/**
+ * Express middleware: Authorization: Bearer <app-jwt>
+ * Sets req.user = { sub, email, name, picture } from JWT payload.
+ */
+function requireAuth(req, res, next) {
+  const auth = req.headers.authorization;
+  if (!auth || typeof auth !== 'string' || !auth.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Unauthorized', message: 'Missing or invalid Authorization header' });
+  }
+  const token = auth.slice(7).trim();
+  if (!token) {
+    return res.status(401).json({ error: 'Unauthorized', message: 'Missing token' });
+  }
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    req.user = {
+      sub: decoded.sub,
+      email: decoded.email,
+      name: decoded.name,
+      picture: decoded.picture,
+    };
+    next();
+  } catch (e) {
+    return res.status(401).json({ error: 'Unauthorized', message: 'Invalid or expired token' });
+  }
+}
+
+function createAuthRouter(log) {
+  const router = express.Router();
+
+  router.post('/auth/google', async (req, res) => {
     try {
-      if (!googleClientId || !jwtSecret) {
-        return res.status(500).json({ error: 'Auth not configured on server' });
+      assertAuthConfig();
+    } catch (e) {
+      return res.status(503).json({ error: 'Auth not configured', message: e.message });
+    }
+    const credential = req.body && req.body.credential;
+    if (!credential || typeof credential !== 'string') {
+      return res.status(400).json({ error: 'Bad Request', message: 'Missing credential (Google ID token)' });
+    }
+    try {
+      const payload = await verifyGoogleIdToken(credential);
+      const userRow = await upsertUserFromPayload(payload);
+      const token = signAppJwt(userRow);
+      if (log && userRow.id) {
+        log(`✅ Google sign-in for user ${userRow.email} (${userRow.id})`, 'success');
       }
-
-      const { credential } = req.body || {};
-      if (!credential) {
-        return res.status(400).json({ error: 'Missing credential' });
-      }
-
-      const ticket = await googleClient.verifyIdToken({
-        idToken: credential,
-        audience: googleClientId,
-      });
-
-      const payload = ticket.getPayload();
-      if (!payload) {
-        return res.status(401).json({ error: 'Invalid Google token' });
-      }
-
-      const googleId = payload.sub;
-      const email = payload.email;
-      const name = payload.name || payload.given_name || null;
-      const picture = payload.picture || null;
-      const emailVerified = !!payload.email_verified;
-
-      if (!googleId || !email) {
-        return res.status(400).json({ error: 'Google token missing required fields' });
-      }
-
-      const client = await pool.connect();
-      let user;
-      try {
-        const upsertResult = await client.query(
-          `
-          INSERT INTO users (google_id, email, name, picture, email_verified)
-          VALUES ($1, $2, $3, $4, $5)
-          ON CONFLICT (google_id)
-          DO UPDATE SET
-            email = EXCLUDED.email,
-            name = EXCLUDED.name,
-            picture = EXCLUDED.picture,
-            email_verified = EXCLUDED.email_verified,
-            updated_at = now()
-          RETURNING id, google_id, email, name, picture, email_verified, created_at, updated_at
-        `,
-          [googleId, email, name, picture, emailVerified]
-        );
-
-        user = upsertResult.rows[0];
-      } finally {
-        client.release();
-      }
-
-      const token = jwt.sign(
-        {
-          userId: user.id,
-          googleId: user.google_id,
-        },
-        jwtSecret,
-        { expiresIn: '7d' }
-      );
-
-      log(`✅ Google sign-in for user ${user.email} (${user.id})`, 'success');
-
+      // Client AuthUser expects sub (Google subject id), name, email, picture
       return res.json({
         token,
         user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          picture: user.picture,
-          emailVerified: user.email_verified,
+          sub: userRow.google_id,
+          email: userRow.email,
+          name: userRow.name,
+          picture: userRow.picture,
         },
       });
-    } catch (err) {
-      console.error('Google auth error:', err);
-      return res.status(500).json({ error: 'Failed to authenticate with Google' });
+    } catch (e) {
+      if (e.message === 'Google token missing required fields') {
+        return res.status(400).json({ error: 'Bad Request', message: e.message });
+      }
+      console.error('Google token verify / auth failed:', e.message || e);
+      return res.status(401).json({ error: 'Unauthorized', message: 'Invalid Google credential' });
     }
   });
+
+  router.get('/api/me', requireAuth, (req, res) => {
+    res.json({ user: req.user });
+  });
+
+  router.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  // Alias for load balancers that expect /health
+  router.get('/health', (_req, res) => {
+    res.json({ status: 'ok', ok: true });
+  });
+
+  return router;
 }
 
 module.exports = {
-  attachAuthRoutes,
+  createAuthRouter,
+  requireAuth,
+  assertAuthConfig,
 };
-

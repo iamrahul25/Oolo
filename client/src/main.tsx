@@ -1,8 +1,11 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { GoogleOAuthProvider } from '@react-oauth/google'
 import App from './App'
 import { ThemeProvider } from './context/ThemeContext'
 import './styles.css'
+
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
 
 // Register PWA service worker (online-only, no cache)
 if ('serviceWorker' in navigator) {
@@ -11,10 +14,18 @@ if ('serviceWorker' in navigator) {
   })
 }
 
-const rootEl = document.getElementById('root')
-if (rootEl)
-  createRoot(rootEl).render(
+function Root() {
+  if (!GOOGLE_CLIENT_ID) {
+    console.warn('VITE_GOOGLE_CLIENT_ID is not set; Google Sign-In will not work until configured.')
+  }
+  const app = (
     <ThemeProvider>
       <App />
     </ThemeProvider>
   )
+  if (!GOOGLE_CLIENT_ID) return app
+  return <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>{app}</GoogleOAuthProvider>
+}
+
+const rootEl = document.getElementById('root')
+if (rootEl) createRoot(rootEl).render(<Root />)

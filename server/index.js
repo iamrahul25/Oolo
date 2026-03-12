@@ -5,9 +5,9 @@ const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const WebSocket = require('ws');
+const { createAuthRouter } = require('./auth');
 const { v4: uuidv4 } = require('uuid');
 const webpush = require('web-push');
-const { attachAuthRoutes } = require('./auth');
 
 const PORT = process.env.PORT || 4001;
 
@@ -66,32 +66,19 @@ function verifyOrigin(origin) {
   return isAllowed;
 }
 
-// HTTP + REST API server (Express)
+// HTTP app: Google auth + protected routes (same port as WebSocket via upgrade)
 const app = express();
-
-// JSON body parsing
-app.use(express.json());
-
-// CORS for REST APIs (reuse same origin rules)
 app.use(
   cors({
-    origin: (origin, callback) => {
-      if (verifyOrigin(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error('Not allowed by CORS'));
+    origin(origin, callback) {
+      if (!origin || verifyOrigin(origin)) callback(null, true);
+      else callback(new Error('Not allowed by CORS'));
     },
     credentials: true,
   })
 );
-
-// Healthcheck
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok' });
-});
-
-// Auth routes (Google sign-in, etc.)
-attachAuthRoutes(app, log);
+app.use(express.json({ limit: '256kb' }));
+app.use(createAuthRouter(log));
 
 const server = http.createServer(app);
 
@@ -464,7 +451,9 @@ wss.on('connection', (ws) => {
 });
 
 server.listen(PORT, () => {
-  log(`🚀 HTTP + WebSocket server running on http://0.0.0.0:${PORT}`, 'success');
+  log(`🚀 HTTP + WebSocket server on port ${PORT}`, 'success');
+  log(`   REST: http://0.0.0.0:${PORT}/api/health  POST /auth/google  GET /api/me (Bearer JWT)`, 'info');
+  log(`   WS:   ws://0.0.0.0:${PORT}`, 'info');
   log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`, 'info');
 });
 
