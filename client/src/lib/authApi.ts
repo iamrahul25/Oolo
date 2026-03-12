@@ -16,7 +16,10 @@ const TOKEN_KEY = 'oolo_auth_token'
 const USER_KEY = 'oolo_auth_user'
 
 export interface AuthUser {
+  /** Google subject id */
   sub: string
+  /** Database user id (UUID), present when user was saved to DB */
+  id?: string
   email?: string
   name?: string
   picture?: string

@@ -455,5 +455,6 @@ server.listen(PORT, () => {
   log(`   REST: http://0.0.0.0:${PORT}/api/health  POST /auth/google  GET /api/me (Bearer JWT)`, 'info');
   log(`   WS:   ws://0.0.0.0:${PORT}`, 'info');
   log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`, 'info');
+  log(process.env.DATABASE_URL ? '   DB: User data will be saved to Postgres (users table)' : '   DB: DATABASE_URL not set — run migrations and set it to save Google sign-in users', process.env.DATABASE_URL ? 'info' : 'info');
 });
 
