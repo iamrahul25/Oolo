@@ -1,12 +1,13 @@
 import React from 'react'
 import { Moon, Sun } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
+import type { LegalPage } from '../types'
 
-/**
- * Theme tokens aligned with LandingPage.tsx (th object).
- * Preference is persisted in localStorage via ThemeProvider (key: oolo-theme).
- */
-export default function GlobalHeader() {
+interface GlobalHeaderProps {
+  onNavigateTo?: (page: LegalPage) => void
+}
+
+export default function GlobalHeader({ onNavigateTo }: GlobalHeaderProps) {
   const { isDark, toggleTheme } = useTheme()
 
   const headerClass = isDark
@@ -44,12 +45,18 @@ export default function GlobalHeader() {
           {isDark ? <Sun size={18} /> : <Moon size={18} />}
         </button>
         <div className="flex items-center gap-4 md:gap-6">
-          <a href="#safety" className={linkClass}>
+          <button
+            onClick={() => onNavigateTo?.('safety')}
+            className={linkClass}
+          >
             Safety
-          </a>
-          <a href="#help" className={linkClass}>
+          </button>
+          <button
+            onClick={() => onNavigateTo?.('help')}
+            className={linkClass}
+          >
             Help Center
-          </a>
+          </button>
         </div>
       </div>
     </header>

@@ -1,5 +1,7 @@
 // Shared types for game messages, refs, and component props
 
+export type LegalPage = 'terms' | 'privacy' | 'safety' | 'help'
+
 export type GameType =
   | 'tictactoe'
   | 'scribble'

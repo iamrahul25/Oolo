@@ -54,10 +54,17 @@ function formatTime(seconds: number) {
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
+// ── Types ────────────────────────────────────────────────────────────────────
+interface StrokePoint { x: number; y: number }
+interface StrokeObject { points?: StrokePoint[]; color?: string; eraser?: boolean; width?: number }
+type Stroke = StrokePoint[] | StrokeObject
+type GuessAttempt = { text: string; correct: boolean }
+type GameMsg = Record<string, unknown>
+
 // ── Sound FX ────────────────────────────────────────────────────────────────
 function playGameSound(type: 'correct' | 'wrong' | 'close') {
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext
+    const AudioCtx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AudioCtx) return
     const ctx = new AudioCtx()
     const tone = (freq: number, delay: number, dur: number, vol = 0.22, waveType: OscillatorType = 'sine') => {
@@ -182,8 +189,8 @@ export default function ScribbleInCall({
   onClose,
   embedded = false,
 }: {
-  sendGameMessage: (msg: any) => void
-  registerMessageHandler: (handler: ((msg: any) => void) | null) => void
+  sendGameMessage: (msg: GameMsg) => void
+  registerMessageHandler: (handler: ((msg: GameMsg) => void) | null) => void
   initiator: boolean
   roundsTotal: number
   myName?: string
@@ -205,10 +212,10 @@ export default function ScribbleInCall({
   const [roundStartTime, setRoundStartTime] = useState<number | null>(null)
   const [lastRoundScore, setLastRoundScore] = useState<number | null>(null)
 
-  const strokesRef = useRef<any[]>([])
-  const redoStackRef = useRef<any[]>([])
+  const strokesRef = useRef<Stroke[]>([])
+  const redoStackRef = useRef<Stroke[]>([])
   const isDrawingRef = useRef(false)
-  const currentPathRef = useRef<any[]>([])
+  const currentPathRef = useRef<StrokePoint[]>([])
   const roundCurrentRef = useRef(1)
   const currentWordRef = useRef('')
   const roundStartTimeRef = useRef<number | null>(null)
@@ -230,9 +237,9 @@ export default function ScribbleInCall({
   const toastIdRef = useRef(0)
 
   const toolbarTickRef = useRef<() => void>(() => {})
-  const setGuessAttemptsRef = useRef<(arg: any) => void>(() => {})
-  const setWrongAttemptCountRef = useRef<(arg: any) => void>(() => {})
-  const setPartnerWrongAttemptsRef = useRef<(arg: any) => void>(() => {})
+  const setGuessAttemptsRef = useRef<React.Dispatch<React.SetStateAction<GuessAttempt[]>>>(() => {})
+  const setWrongAttemptCountRef = useRef<React.Dispatch<React.SetStateAction<number>>>(() => {})
+  const setPartnerWrongAttemptsRef = useRef<React.Dispatch<React.SetStateAction<number>>>(() => {})
   const guessesListRef = useRef<HTMLDivElement>(null)
   toolbarTickRef.current = () => setToolbarTick(t => t + 1)
   setGuessAttemptsRef.current = setGuessAttempts
@@ -289,8 +296,8 @@ export default function ScribbleInCall({
 
   const drawStrokes = useCallback((
     ctx: CanvasRenderingContext2D,
-    strokes: any[],
-    currentPath: any[] | null = null,
+    strokes: Stroke[],
+    currentPath: StrokePoint[] | null = null,
     currentColor: string | null = null,
     currentErase = false,
     currentWidth = DEFAULT_BRUSH,
@@ -300,10 +307,11 @@ export default function ScribbleInCall({
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
     for (const stroke of strokes) {
-      const path = Array.isArray(stroke) ? stroke : stroke.points
-      const color = stroke.color ?? '#ffffff'
-      const eraser = stroke.eraser ?? false
-      const lw = eraser ? (stroke.width ?? ERASER_SIZE) : (stroke.width ?? DEFAULT_BRUSH)
+      const strokeObj = stroke as StrokeObject
+      const path = Array.isArray(stroke) ? stroke : strokeObj.points
+      const color = strokeObj.color ?? '#ffffff'
+      const eraser = strokeObj.eraser ?? false
+      const lw = eraser ? (strokeObj.width ?? ERASER_SIZE) : (strokeObj.width ?? DEFAULT_BRUSH)
       if (!path || path.length < 2) continue
       ctx.strokeStyle = eraser ? CANVAS_BG : color
       ctx.lineWidth = lw
@@ -324,8 +332,8 @@ export default function ScribbleInCall({
 
   const redrawCanvas = useCallback((
     ctx: CanvasRenderingContext2D,
-    strokes: any[],
-    currentPath: any[] | null = null,
+    strokes: Stroke[],
+    currentPath: StrokePoint[] | null = null,
     currentColor: string | null = null,
     currentErase = false,
     currentWidth = DEFAULT_BRUSH,
@@ -344,9 +352,10 @@ export default function ScribbleInCall({
 
   // ── Message handler ──────────────────────────────────────────────────────
   useEffect(() => {
-    const handler = (msg: any) => {
+    const handler = (msg: GameMsg) => {
       if (msg.type === 'scribbleRoundStart') {
-        const { round, wordLength: len } = msg
+        const round = msg.round as number
+        const len = msg.wordLength as number
         if (typeof round !== 'number' || round < 1 || round > totalTurns) return
         if (round < roundCurrentRef.current) return
         setRoundCurrent(round)
@@ -366,7 +375,10 @@ export default function ScribbleInCall({
         setPartnerWrongAttempts(0)
       }
       if (msg.type === 'scribbleStroke') {
-        const { points, color, eraser, width } = msg
+        const points = msg.points as StrokePoint[] | undefined
+        const color = msg.color as string | undefined
+        const eraser = msg.eraser as boolean | undefined
+        const width = msg.width as number | undefined
         if (Array.isArray(points) && points.length > 0) {
           const stroke = { points, color: color ?? '#ffffff', eraser: eraser ?? false, width: width ?? DEFAULT_BRUSH }
           strokesRef.current = [...strokesRef.current, stroke]
@@ -384,7 +396,10 @@ export default function ScribbleInCall({
         }
       }
       if (msg.type === 'scribbleRedo') {
-        const { points, color, eraser, width } = msg
+        const points = msg.points as StrokePoint[] | undefined
+        const color = msg.color as string | undefined
+        const eraser = msg.eraser as boolean | undefined
+        const width = msg.width as number | undefined
         if (Array.isArray(points) && points.length > 0) {
           const stroke = { points, color: color ?? '#ffffff', eraser: eraser ?? false, width: width ?? DEFAULT_BRUSH }
           strokesRef.current = [...strokesRef.current, stroke]
@@ -406,10 +421,10 @@ export default function ScribbleInCall({
       if (msg.type === 'scribbleGuess') {
         const drawerThisRound = initiator ? roundCurrentRef.current % 2 === 1 : roundCurrentRef.current % 2 === 0
         if (!drawerThisRound) return
-        const guess = (msg.guess || '').trim().toLowerCase()
+        const guess = (String(msg.guess ?? '')).trim().toLowerCase()
         const word = currentWordRef.current
         const correct = guess === word
-        setGuessAttemptsRef.current((prev: any[]) => [...prev, { text: guess, correct }])
+        setGuessAttemptsRef.current(prev => [...prev, { text: guess, correct }])
         if (!correct) {
           wrongAttemptsRef.current += 1
           setPartnerWrongAttemptsRef.current(wrongAttemptsRef.current)
@@ -434,14 +449,15 @@ export default function ScribbleInCall({
       if (msg.type === 'scribbleWrong') {
         playGameSound('wrong')
         addToast('Wrong guess — try again!', 'error')
-        setWrongAttemptCountRef.current((c: number) => c + 1)
+        setWrongAttemptCountRef.current(c => c + 1)
       }
       if (msg.type === 'scribbleHint') {
         playGameSound('close')
-        addToast(msg.message || 'You are so close! 🔥', 'warning')
+        addToast((msg.message as string | undefined) || 'You are so close! 🔥', 'warning')
       }
       if (msg.type === 'scribbleCorrect') {
-        const { score, round } = msg
+        const score = msg.score as number
+        const round = msg.round as number
         if (round !== roundCurrentRef.current) return
         playGameSound('correct')
         setLastRoundScore(score)
@@ -449,7 +465,7 @@ export default function ScribbleInCall({
         setStatus('roundOver')
       }
       if (msg.type === 'scribbleNextRound') {
-        const nextRound = msg.round
+        const nextRound = msg.round as number
         if (typeof nextRound !== 'number' || nextRound <= roundCurrentRef.current) return
         setRoundCurrent(nextRound)
         setLastRoundScore(null)
@@ -495,7 +511,7 @@ export default function ScribbleInCall({
       setPartnerWrongAttempts(0)
       sendGameMessage({ type: 'scribbleRoundStart', round: 1, wordLength: word.length })
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [])
 
   // ── Timer ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -585,7 +601,8 @@ export default function ScribbleInCall({
     const stroke = redoStackRef.current[redoStackRef.current.length - 1]
     redoStackRef.current = redoStackRef.current.slice(0, -1)
     strokesRef.current = [...strokesRef.current, stroke]
-    sendGameMessage({ type: 'scribbleRedo', points: stroke.points, color: stroke.color, eraser: stroke.eraser, width: stroke.width })
+    const redoStroke = stroke as StrokeObject
+    sendGameMessage({ type: 'scribbleRedo', points: redoStroke.points, color: redoStroke.color, eraser: redoStroke.eraser, width: redoStroke.width })
     toolbarTickRef.current()
     const canvas = canvasRef.current
     if (canvas) redrawCanvas(canvas.getContext('2d')!, strokesRef.current, null, drawColor, isEraser, brushSize)
@@ -641,7 +658,7 @@ export default function ScribbleInCall({
   }
 
   const { w, h } = canvasSize
-  const blanks = wordLength > 0 ? Array.from({ length: wordLength }, (_, i) => (
+  const _blanks = wordLength > 0 ? Array.from({ length: wordLength }, (_, i) => (
     <span key={i} className="inline-flex flex-col items-center gap-0.5 mx-0.5">
       <span className="text-white font-mono font-bold text-xl tracking-widest">_</span>
     </span>
@@ -956,7 +973,7 @@ export default function ScribbleInCall({
                 <div className="rounded-xl bg-white/5 border border-white/8 overflow-hidden flex-shrink-0 flex flex-col max-h-20">
                   <div className="flex items-center justify-between px-3 py-1.5 border-b border-white/8 flex-shrink-0">
                     <p className="text-[10px] uppercase tracking-wider text-gray-500">
-                      {peerName || 'Partner'}'s guesses
+                      {peerName || 'Partner'}&apos;s guesses
                     </p>
                     <p className="text-[10px] text-gray-500 tabular-nums">
                       Wrong: <span className="text-white font-mono">{partnerWrongAttempts}</span>

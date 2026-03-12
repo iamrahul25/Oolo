@@ -2,6 +2,15 @@ import React, { useRef, useEffect, useState } from 'react'
 import { Send, Smile, X, Gamepad2, MessageSquare } from 'lucide-react'
 import EmojiPicker, { EmojiClickData, Theme as EmojiTheme } from 'emoji-picker-react'
 import GameTabContent from '../games/GameTabContent'
+import type { GameInvitePending, GameTabContentRef } from '../../types'
+
+interface ChatMessage {
+  id?: string
+  from: string
+  text: string
+  timestamp?: number
+  seen?: boolean
+}
 
 /* ── Avatar circle ── */
 function Avatar({ name, size = 'sm' }) {
@@ -119,27 +128,27 @@ function Bubble({ msg, isMe, senderName, isLight }) {
 
 /* ── Main ChatPanel component ── */
 interface ChatPanelProps {
-  messages: any
-  onSend: any
-  disabled: any
-  theme: any
-  peerUsername: any
-  userName: any
-  showEmojiPicker: any
-  setShowEmojiPicker: any
-  emojis: any
-  sidePanelTab: any
-  setSidePanelTab: any
-  matched: any
-  sendGameMessage: any
-  gameMessageHandlerRef: any
-  gameInvitePending: any
-  setGameInvitePending: any
-  gameTabHandlersRef: any
-  gameOnMainScreen: any
-  onAcceptGameCountdownStart: any
-  onGameEndByUser: any
-  onClose: any
+  messages: ChatMessage[]
+  onSend: (text: string) => void
+  disabled: boolean
+  theme: 'light' | 'dark'
+  peerUsername: string | null
+  userName: string
+  showEmojiPicker: boolean
+  setShowEmojiPicker: React.Dispatch<React.SetStateAction<boolean>>
+  emojis: unknown
+  sidePanelTab: string
+  setSidePanelTab: React.Dispatch<React.SetStateAction<string>>
+  matched: boolean
+  sendGameMessage: (msg: Record<string, unknown>) => void
+  gameMessageHandlerRef: React.MutableRefObject<((msg: Record<string, unknown>) => void) | null>
+  gameInvitePending: GameInvitePending | null
+  setGameInvitePending: React.Dispatch<React.SetStateAction<GameInvitePending | null>>
+  gameTabHandlersRef: React.RefObject<GameTabContentRef>
+  gameOnMainScreen: boolean
+  onAcceptGameCountdownStart: () => void
+  onGameEndByUser: () => void
+  onClose: () => void
   onSeenMessages?: (partnerMessageIds: string[]) => void
   unreadChatCount?: number
   onOpenChat?: () => void
@@ -156,7 +165,7 @@ export default function ChatPanel({
   userName,
   showEmojiPicker,
   setShowEmojiPicker,
-  emojis,
+  emojis: _emojis,
   sidePanelTab,
   setSidePanelTab,
   matched,
