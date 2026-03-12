@@ -7,7 +7,6 @@ import {
     Shield,
     Moon,
     Sun,
-    Bell,
     Smartphone,
     Globe,
     ChevronRight,
