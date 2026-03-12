@@ -78,7 +78,7 @@ app.use(
   })
 );
 app.use(express.json({ limit: '256kb' }));
-app.use(createAuthRouter());
+app.use(createAuthRouter(log));
 
 const server = http.createServer(app);
 
@@ -91,7 +91,7 @@ const wss = new WebSocket.Server({
       log(`🚫 Connection rejected from origin: ${origin}`, 'warning');
     }
     return allowed;
-  }
+  },
 });
 
 const clients = new Map(); // id -> ws
