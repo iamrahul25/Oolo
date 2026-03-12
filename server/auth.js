@@ -147,12 +147,15 @@ function createAuthRouter(log) {
       const token = signAppJwt(userRow);
       if (log && userRow.id) {
         log(`✅ Google sign-in for user ${userRow.email} (${userRow.id})`, 'success');
+      } else if (log && !process.env.DATABASE_URL) {
+        log('⚠️ User not saved to DB: set DATABASE_URL and run migrations', 'info');
       }
-      // Client AuthUser expects sub (Google subject id), name, email, picture
+      // Client AuthUser: sub, id (DB UUID when saved), email, name, picture
       return res.json({
         token,
         user: {
           sub: userRow.google_id,
+          id: userRow.id ?? undefined,
           email: userRow.email,
           name: userRow.name,
           picture: userRow.picture,
