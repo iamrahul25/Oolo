@@ -479,9 +479,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        // Always capture at max resolution so applyLocalVideoQuality can scale down
-        // via scaleResolutionDownBy without being limited by initial capture size.
-        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+        // 720p initialises in ~1-3 s on virtually all cameras (1080p was 12-15 s).
+        // scaleResolutionDownBy in applyLocalVideoQuality reads the real track height
+        // at apply-time, so all quality presets stay accurate regardless of what the
+        // camera actually delivers.
+        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
         audio: true
       })
       localStreamRef.current = stream
@@ -1085,11 +1087,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       const params = sender.getParameters()
       if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
 
-      // scaleResolutionDownBy controls the actual encoded resolution at the RTP layer.
-      // The camera captures at 1080p (set in getUserMedia) and the encoder scales it
-      // down by this factor before transmitting — this is reliable unlike applyConstraints.
-      const captureHeight = 1080
-      params.encodings[0].scaleResolutionDownBy = Math.max(1, captureHeight / preset.height)
+      // Read the actual capture height from the live track so the scale factor is
+      // always correct regardless of what resolution getUserMedia negotiated.
+      const actualCaptureHeight = (sender.track as MediaStreamTrack)?.getSettings()?.height ?? 720
+      params.encodings[0].scaleResolutionDownBy = Math.max(1, actualCaptureHeight / preset.height)
       params.encodings[0].maxBitrate = preset.maxBitrate
       params.encodings[0].maxFramerate = preset.frameRate
 
