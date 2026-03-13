@@ -1,14 +1,10 @@
 import React from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, Shield, AlertTriangle, Flag, Heart, Users, Lock,
   Eye, PhoneOff, MessageSquareOff, CheckCircle2, XCircle, Baby, Brain
 } from 'lucide-react'
-import type { LegalPage } from '../../types'
-
-interface SafetyPageProps {
-  onBack: () => void
-  onNavigateTo: (page: LegalPage) => void
-}
+import { ROUTES } from '../../routes'
 
 const SAFETY_TIPS = [
   {
@@ -76,7 +72,8 @@ const HOW_TO_REPORT = [
   { step: '04', title: 'We Take Action', desc: 'Our team reviews every report. Violations result in warnings, temporary bans, or permanent removal.' },
 ]
 
-export default function SafetyPage({ onBack, onNavigateTo }: SafetyPageProps) {
+export default function SafetyPage() {
+  const navigate = useNavigate()
   return (
     <div className="fixed inset-0 bg-[#09090f] text-white z-[200] overflow-y-auto font-['Inter',sans-serif]">
       <style>{`
@@ -101,7 +98,7 @@ export default function SafetyPage({ onBack, onNavigateTo }: SafetyPageProps) {
       <div className="sticky top-0 z-10 bg-[#09090f]/90 backdrop-blur-xl border-b border-white/5">
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center gap-4">
           <button
-            onClick={onBack}
+            onClick={() => navigate(-1)}
             className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors cursor-pointer group"
           >
             <ArrowLeft size={20} className="group-hover:-translate-x-0.5 transition-transform" />
@@ -265,19 +262,15 @@ export default function SafetyPage({ onBack, onNavigateTo }: SafetyPageProps) {
         <div className="border-t border-white/5 pt-10 pb-6">
           <p className="text-xs text-gray-600 mb-6 text-center">Also read our other policies</p>
           <div className="flex flex-wrap justify-center gap-4">
-            {[
-              { label: 'Terms of Service', page: 'terms' as LegalPage },
-              { label: 'Privacy Policy', page: 'privacy' as LegalPage },
-              { label: 'Help Center', page: 'help' as LegalPage },
-            ].map((link) => (
-              <button
-                key={link.page}
-                onClick={() => onNavigateTo(link.page)}
-                className="text-sm text-gray-500 hover:text-emerald-400 transition-colors cursor-pointer underline-offset-4 hover:underline"
-              >
-                {link.label}
-              </button>
-            ))}
+            <Link to={ROUTES.TERMS} className="text-sm text-gray-500 hover:text-emerald-400 transition-colors underline-offset-4 hover:underline">
+              Terms of Service
+            </Link>
+            <Link to={ROUTES.PRIVACY} className="text-sm text-gray-500 hover:text-emerald-400 transition-colors underline-offset-4 hover:underline">
+              Privacy Policy
+            </Link>
+            <Link to={ROUTES.HELP} className="text-sm text-gray-500 hover:text-emerald-400 transition-colors underline-offset-4 hover:underline">
+              Help Center
+            </Link>
           </div>
           <p className="text-xs text-gray-700 text-center mt-8">© {new Date().getFullYear()} Oolo. All rights reserved.</p>
         </div>

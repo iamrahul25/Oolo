@@ -1,5 +1,6 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { BrowserRouter } from 'react-router-dom'
 import { GoogleOAuthProvider } from '@react-oauth/google'
 import App from './App'
 import { ThemeProvider } from './context/ThemeContext'
@@ -19,9 +20,11 @@ function Root() {
     console.warn('VITE_GOOGLE_CLIENT_ID is not set; Google Sign-In will not work until configured.')
   }
   const app = (
-    <ThemeProvider>
-      <App />
-    </ThemeProvider>
+    <BrowserRouter>
+      <ThemeProvider>
+        <App />
+      </ThemeProvider>
+    </BrowserRouter>
   )
   if (!GOOGLE_CLIENT_ID) return app
   return <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>{app}</GoogleOAuthProvider>

@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { Moon, Sun, Settings, User, CreditCard, Shield, LogOut, Bell } from 'lucide-react'
+import { ROUTES } from '../../routes'
 
 export default function DashboardNav({
   onlineCount,
@@ -34,31 +36,43 @@ export default function DashboardNav({
       }`}
     >
       {/* Logo */}
-      <div className="flex items-center gap-1.5">
+      <Link to={ROUTES.HOME} className="flex items-center gap-1.5 cursor-pointer">
         <div className={`w-9 h-9 rounded-xl flex items-center justify-center p-0 flex-shrink-0 overflow-hidden ${isLight ? 'bg-white' : 'bg-slate-800'}`}>
           <img src="/images/image-logo.png" alt="Oolo" className="w-full h-full object-contain" />
         </div>
         <span className={`font-bold text-lg tracking-tight ${isLight ? 'text-gray-900' : 'text-white'}`}>
           Oolo
         </span>
-      </div>
+      </Link>
 
       {/* Center nav links */}
       <div className="hidden md:flex items-center gap-7">
-        {['Home', 'Premium', 'Safety'].map((item) => (
-          <button
-            key={item}
-            onClick={() => {
-              if (item === 'Premium') onOpenSettings?.('billing')
-              else if (item === 'Safety') onOpenSettings?.('privacy')
-            }}
-            className={`text-sm font-medium transition-colors ${
-              isLight ? 'text-gray-500 hover:text-gray-900' : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            {item}
-          </button>
-        ))}
+        <Link
+          to={ROUTES.HOME}
+          className={`text-sm font-medium transition-colors ${
+            isLight ? 'text-gray-500 hover:text-gray-900' : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          Home
+        </Link>
+        <button
+          type="button"
+          onClick={() => onOpenSettings?.('billing')}
+          className={`text-sm font-medium transition-colors ${
+            isLight ? 'text-gray-500 hover:text-gray-900' : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          Premium
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpenSettings?.('privacy')}
+          className={`text-sm font-medium transition-colors ${
+            isLight ? 'text-gray-500 hover:text-gray-900' : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          Safety
+        </button>
       </div>
 
       {/* Right side */}

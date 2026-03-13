@@ -1,24 +1,18 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Shield, LogOut } from 'lucide-react'
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google'
 import GlobalHeader from '../GlobalHeader'
-import type { LegalPage } from '../../types'
 import type { AuthUser } from '../../lib/authApi'
 import { signInWithGoogleCredential, getStoredToken, getStoredUser, clearAuthSession } from '../../lib/authApi'
 import { useTheme } from '../../context/ThemeContext'
+import { useApp } from '../../context/AppContext'
+import { ROUTES } from '../../routes'
 
 /**
  * Sign-in layout uses same palette as LandingPage.
  * Theme is shared via ThemeProvider + localStorage (oolo-theme).
  */
-export interface SignInPageProps {
-  /** Called after Google token is verified by backend; optional user from Google profile */
-  onSignIn: (user?: AuthUser) => void
-  onContinueAsGuest: () => void
-  onlineCount: number
-  queueCount: number
-  onNavigateTo?: (page: LegalPage) => void
-}
 
 /** Display name from Google profile (name, email local part, or fallback). */
 function displayNameFromUser(user: AuthUser | null): string {
@@ -28,8 +22,9 @@ function displayNameFromUser(user: AuthUser | null): string {
   return 'User'
 }
 
-export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, queueCount, onNavigateTo }: SignInPageProps) {
+export default function SignInPage() {
   const { isDark } = useTheme()
+  const { handleSignIn, handleContinueAsGuest, onlineCount, queueCount } = useApp()
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
   /** When true, user chose to sign in with a different account — show Google button again */
@@ -41,7 +36,7 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, q
   const continueAsName = displayNameFromUser(storedUser)
 
   const handleContinueAsSignedInUser = () => {
-    if (storedUser) onSignIn(storedUser)
+    if (storedUser) handleSignIn(storedUser)
   }
 
   const handleUseDifferentAccount = () => {
@@ -59,7 +54,7 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, q
     setGoogleLoading(true)
     try {
       const { user } = await signInWithGoogleCredential(cred.credential)
-      onSignIn(user)
+      handleSignIn(user)
     } catch (e) {
       setGoogleError(e instanceof Error ? e.message : 'Sign-in failed')
     } finally {
@@ -99,7 +94,7 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, q
 
   return (
     <div className={rootClass}>
-      <GlobalHeader onNavigateTo={onNavigateTo} />
+      <GlobalHeader />
       {/* flex-1 min-h-0 gives a bounded height so overflow-y-auto can scroll.
           justify-center is intentionally absent — it clips top overflow in flex columns. */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-smooth">
@@ -183,7 +178,7 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, q
             </div>
           )}
 
-          <button type="button" onClick={onContinueAsGuest} className={guestBtnClass}>
+          <button type="button" onClick={handleContinueAsGuest} className={guestBtnClass}>
             Continue as guest
           </button>
 
@@ -194,29 +189,17 @@ export default function SignInPage({ onSignIn, onContinueAsGuest, onlineCount, q
 
           <p className="mt-6 text-xs text-gray-400 leading-relaxed">
             By continuing, you agree to our{' '}
-            <button
-              type="button"
-              onClick={() => onNavigateTo?.('terms')}
-              className="text-indigo-500 hover:text-indigo-400 hover:underline font-medium cursor-pointer"
-            >
+            <Link to={ROUTES.TERMS} className="text-indigo-500 hover:text-indigo-400 hover:underline font-medium">
               Terms of Service
-            </button>
+            </Link>
             {' '}and{' '}
-            <button
-              type="button"
-              onClick={() => onNavigateTo?.('privacy')}
-              className="text-indigo-500 hover:text-indigo-400 hover:underline font-medium cursor-pointer"
-            >
+            <Link to={ROUTES.PRIVACY} className="text-indigo-500 hover:text-indigo-400 hover:underline font-medium">
               Privacy Policy
-            </button>
+            </Link>
             , and confirm you are 18 or older and have read our{' '}
-            <button
-              type="button"
-              onClick={() => onNavigateTo?.('safety')}
-              className="text-indigo-500 hover:text-indigo-400 hover:underline font-medium cursor-pointer"
-            >
+            <Link to={ROUTES.SAFETY} className="text-indigo-500 hover:text-indigo-400 hover:underline font-medium">
               Community Guidelines
-            </button>
+            </Link>
             .
           </p>
         </div>

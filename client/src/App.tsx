@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
+import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import LandingPage from './components/LandingPage'
 import SignInPage from './components/auth/SignInPage'
 import OnboardingPage from './components/auth/OnboardingPage'
@@ -7,14 +8,12 @@ import TermsPage from './components/legal/TermsPage'
 import PrivacyPolicyPage from './components/legal/PrivacyPolicyPage'
 import SafetyPage from './components/legal/SafetyPage'
 import HelpCenterPage from './components/legal/HelpCenterPage'
-import type { LegalPage } from './types'
+import { AppContext, type AppContextValue } from './context/AppContext'
 import type { AuthUser } from './lib/authApi'
+import { ROUTES } from './routes'
 
-// Get signaling server URL from environment variable
-// Vite requires VITE_ prefix for environment variables
 const SIGNALING_SERVER = (import.meta.env.VITE_SIGNALING_SERVER_URL as string) || 'ws://localhost:4001'
 
-// Convert VAPID public key (base64) to Uint8Array for PushManager
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
@@ -24,7 +23,6 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return output
 }
 
-// Register for Web Push and send subscription to server (for PWA push when app is closed)
 async function registerPushSubscription(socket: WebSocket, vapidPublicKey: string): Promise<void> {
   try {
     const reg = await navigator.serviceWorker.ready
@@ -47,7 +45,6 @@ async function registerPushSubscription(socket: WebSocket, vapidPublicKey: strin
   }
 }
 
-// List of random meaningful names
 const RANDOM_NAMES = [
   'John', 'Spider', 'Monkey', 'Lion', 'Hima', 'Tiger', 'Eagle', 'Wolf',
   'Bear', 'Fox', 'Dragon', 'Phoenix', 'Shark', 'Falcon', 'Panther', 'Hawk',
@@ -59,28 +56,17 @@ function getRandomName(): string {
   return RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)]
 }
 
-export interface LobbyNotification {
-  userName: string
-  message: string
-  shownAt: number
-}
-
 export default function App() {
+  const navigate = useNavigate()
   const [ws, setWs] = useState<WebSocket | null>(null)
   const [onlineCount, setOnlineCount] = useState(0)
   const [queueCount, setQueueCount] = useState(0)
   const [isInCall, setIsInCall] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [userName, setUserName] = useState(getRandomName())
-  const [lobbyNotification, setLobbyNotification] = useState<LobbyNotification | null>(null)
-
-  const [showLanding, setShowLanding] = useState(true)
+  const [lobbyNotification, setLobbyNotification] = useState<{ userName: string; message: string; shownAt: number } | null>(null)
   const [isSignedIn, setIsSignedIn] = useState(false)
   const [isOnboarded, setIsOnboarded] = useState(false)
-  const [currentLegalPage, setCurrentLegalPage] = useState<LegalPage | null>(null)
-
-  const navigateToLegal = (page: LegalPage) => setCurrentLegalPage(page)
-  const navigateBackFromLegal = () => setCurrentLegalPage(null)
 
   const NOTIFY_TOAST_MS = 5000
   useEffect(() => {
@@ -107,9 +93,10 @@ export default function App() {
       const msg = JSON.parse(ev.data) as { type: string; id?: string; vapidPublicKey?: string; count?: number; queueCount?: number; userName?: string; message?: string }
       if (msg.type === 'id') {
         setUserId(msg.id ?? null)
-        if (userName) {
-          socket.send(JSON.stringify({ type: 'setUsername', username: userName }))
-        }
+        setUserName((prev) => {
+          if (prev) socket.send(JSON.stringify({ type: 'setUsername', username: prev }))
+          return prev
+        })
         if (msg.vapidPublicKey && 'PushManager' in window && 'serviceWorker' in navigator) {
           registerPushSubscription(socket, msg.vapidPublicKey)
         }
@@ -149,123 +136,131 @@ export default function App() {
     }
   }, [])
 
-  const startCall = (nameOverride?: string) => {
-    const finalName = nameOverride || userName || getRandomName()
-    setUserName(finalName)
-    if (ws && ws.readyState === WebSocket.OPEN && finalName) {
-      ws.send(JSON.stringify({ type: 'setUsername', username: finalName }))
-    }
+  const startCall = useCallback((nameOverride?: string) => {
+    setUserName((prev) => {
+      const finalName = nameOverride || prev || getRandomName()
+      if (ws && ws.readyState === WebSocket.OPEN && finalName) {
+        ws.send(JSON.stringify({ type: 'setUsername', username: finalName }))
+      }
+      return finalName
+    })
     setIsInCall(true)
-  }
+  }, [ws])
 
-  const handleEndCall = () => {
+  const handleEndCall = useCallback(() => {
     setIsInCall(false)
     setIsOnboarded(false)
     setIsSignedIn(false)
-    setShowLanding(true)
-  }
+    navigate(ROUTES.HOME)
+  }, [navigate])
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     setIsInCall(false)
     setIsOnboarded(false)
     setIsSignedIn(false)
-    setShowLanding(true)
-  }
+    navigate(ROUTES.HOME)
+  }, [navigate])
 
-  const handleSignIn = (user?: AuthUser) => {
+  const handleSignIn = useCallback((user?: AuthUser) => {
     if (user?.name) {
       const first = user.name.trim().split(/\s+/)[0]
       if (first) setUserName(first)
     }
     setIsSignedIn(true)
-  }
+    navigate(ROUTES.ONBOARDING)
+  }, [navigate])
 
-  const handleContinueAsGuest = () => {
+  const handleContinueAsGuest = useCallback(() => {
     const guestName = getRandomName()
+    setUserName(guestName)
     setIsSignedIn(true)
     setIsOnboarded(true)
-    startCall(guestName)
-  }
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'setUsername', username: guestName }))
+    }
+    setIsInCall(true)
+    navigate(ROUTES.CALL)
+  }, [navigate, ws])
 
-  const handleOnboardingComplete = (data?: unknown) => {
+  const handleOnboardingComplete = useCallback((data?: unknown) => {
     console.log('Onboarding complete:', data)
     setIsOnboarded(true)
-    startCall()
-  }
+    setUserName((prev) => {
+      const finalName = prev || getRandomName()
+      if (ws && ws.readyState === WebSocket.OPEN && finalName) {
+        ws.send(JSON.stringify({ type: 'setUsername', username: finalName }))
+      }
+      return finalName
+    })
+    setIsInCall(true)
+    navigate(ROUTES.CALL)
+  }, [navigate, ws])
 
-  if (currentLegalPage === 'terms') {
-    return <TermsPage onBack={navigateBackFromLegal} onNavigateTo={navigateToLegal} />
-  }
-  if (currentLegalPage === 'privacy') {
-    return <PrivacyPolicyPage onBack={navigateBackFromLegal} onNavigateTo={navigateToLegal} />
-  }
-  if (currentLegalPage === 'safety') {
-    return <SafetyPage onBack={navigateBackFromLegal} onNavigateTo={navigateToLegal} />
-  }
-  if (currentLegalPage === 'help') {
-    return <HelpCenterPage onBack={navigateBackFromLegal} onNavigateTo={navigateToLegal} />
-  }
-
-  if (showLanding && !isSignedIn) {
-    return (
-      <LandingPage
-        onGetStarted={() => setShowLanding(false)}
-        onlineCount={onlineCount}
-        onNavigateTo={navigateToLegal}
-      />
-    )
-  }
-
-  if (!isSignedIn) {
-    return (
-      <SignInPage
-        onSignIn={handleSignIn}
-        onContinueAsGuest={handleContinueAsGuest}
-        onlineCount={onlineCount}
-        queueCount={queueCount}
-        onNavigateTo={navigateToLegal}
-      />
-    )
-  }
-
-  if (!isOnboarded) {
-    return (
-      <OnboardingPage
-        onComplete={handleOnboardingComplete}
-        onlineCount={onlineCount}
-        onNavigateTo={navigateToLegal}
-      />
-    )
-  }
-
-  if (isInCall) {
-    return (
-      <div className="app">
-        {lobbyNotification && (
-          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-3 bg-amber-600 text-white rounded-lg shadow-lg max-w-[90vw]">
-            <span>{lobbyNotification.message}</span>
-          </div>
-        )}
-        <CallPage
-          ws={ws}
-          userId={userId}
-          userName={userName}
-          queueCount={queueCount}
-          onlineCount={onlineCount}
-          onEndCall={handleEndCall}
-          onLogout={handleLogout}
-        />
-      </div>
-    )
+  const contextValue: AppContextValue = {
+    ws,
+    onlineCount,
+    queueCount,
+    userId,
+    userName,
+    setUserName,
+    isSignedIn,
+    isOnboarded,
+    isInCall,
+    lobbyNotification,
+    startCall,
+    handleEndCall,
+    handleLogout,
+    handleSignIn,
+    handleContinueAsGuest,
+    handleOnboardingComplete,
   }
 
   return (
-    <SignInPage
-      onSignIn={handleSignIn}
-      onContinueAsGuest={handleContinueAsGuest}
-      onlineCount={onlineCount}
-      queueCount={queueCount}
-      onNavigateTo={navigateToLegal}
-    />
+    <AppContext.Provider value={contextValue}>
+      <Routes>
+        <Route path={ROUTES.HOME} element={<LandingPage />} />
+        <Route path={ROUTES.SIGN_IN} element={<SignInPage />} />
+        <Route
+          path={ROUTES.ONBOARDING}
+          element={
+            isSignedIn ? (
+              <OnboardingPage />
+            ) : (
+              <Navigate to={ROUTES.SIGN_IN} replace />
+            )
+          }
+        />
+        <Route
+          path={ROUTES.CALL}
+          element={
+            isInCall && isSignedIn && isOnboarded ? (
+              <div className="app">
+                {lobbyNotification && (
+                  <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-3 bg-amber-600 text-white rounded-lg shadow-lg max-w-[90vw]">
+                    <span>{lobbyNotification.message}</span>
+                  </div>
+                )}
+                <CallPage
+                  ws={ws}
+                  userId={userId}
+                  userName={userName}
+                  queueCount={queueCount}
+                  onlineCount={onlineCount}
+                  onEndCall={handleEndCall}
+                  onLogout={handleLogout}
+                />
+              </div>
+            ) : (
+              <Navigate to={isSignedIn ? ROUTES.ONBOARDING : ROUTES.SIGN_IN} replace />
+            )
+          }
+        />
+        <Route path={ROUTES.TERMS} element={<TermsPage />} />
+        <Route path={ROUTES.PRIVACY} element={<PrivacyPolicyPage />} />
+        <Route path={ROUTES.SAFETY} element={<SafetyPage />} />
+        <Route path={ROUTES.HELP} element={<HelpCenterPage />} />
+        <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
+      </Routes>
+    </AppContext.Provider>
   )
 }
