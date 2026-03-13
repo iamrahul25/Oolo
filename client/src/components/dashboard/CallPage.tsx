@@ -883,6 +883,37 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     // to ensure proper UI updates
   }
 
+  // Stop camera/mic and close peer connection when navigating away from /call
+  // (e.g. clicking Home or the Oolo logo in the nav)
+  useEffect(() => {
+    return () => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'leave' }))
+      }
+      if (dataChannelRef.current) {
+        try { dataChannelRef.current.close() } catch (_e) { /* ignore */ }
+        dataChannelRef.current = null
+      }
+      if (pcRef.current) {
+        try {
+          pcRef.current.getSenders().forEach(sender => { if (sender.track) sender.track.stop() })
+          pcRef.current.close()
+        } catch (_e) { /* ignore */ }
+        pcRef.current = null
+      }
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        localStreamRef.current = null
+      }
+      if (localVideoRef.current) localVideoRef.current.srcObject = null
+      if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null
+      remoteStreamRef.current = null
+      pendingCandidatesRef.current = []
+      pendingSignalsRef.current = []
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   function handleNext() {
     // Prevent multiple concurrent next requests
     if (isProcessingNextRef.current) {

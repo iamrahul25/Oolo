@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { useNavigate, Link } from 'react-router-dom'
 import { useTheme } from '../context/ThemeContext'
+import { useApp } from '../context/AppContext'
+import { ROUTES } from '../routes'
 import {
     Video,
     MessageCircle,
@@ -29,16 +32,9 @@ import {
     X,
     Menu
 } from 'lucide-react'
-import type { LegalPage } from '../types'
-
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
-interface LandingPageProps {
-    onGetStarted: () => void
-    onlineCount?: number
-    onNavigateTo: (page: LegalPage) => void
-}
 
 /* ------------------------------------------------------------------ */
 /*  Intersection‑Observer hook for scroll‑triggered animations         */
@@ -154,7 +150,9 @@ const UPCOMING = [
 /* ------------------------------------------------------------------ */
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
-export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateTo }: LandingPageProps) {
+export default function LandingPage() {
+    const navigate = useNavigate()
+    const { onlineCount = 0 } = useApp()
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
     const [scrolled, setScrolled] = useState(false)
     const { isDark, toggleTheme } = useTheme()
@@ -314,12 +312,12 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
             >
                 <div className="max-w-7xl mx-auto flex items-center justify-between px-6 py-4">
                     {/* Logo */}
-                    <div className="flex items-center gap-3">
+                    <Link to={ROUTES.HOME} className="flex items-center gap-3 cursor-pointer">
                         <div className="p-0.5 bg-white rounded-xl">
                             <img src="/images/image3.png" alt="Oolo" className="w-10 h-10 rounded-xl" />
                         </div>
                         <span className="text-xl font-extrabold tracking-tight">Oolo</span>
-                    </div>
+                    </Link>
 
                     {/* Desktop links */}
                     <div className={`hidden md:flex items-center gap-8 text-sm ${th.textSec}`}>
@@ -351,7 +349,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                         </button>
 
                         <button
-                            onClick={onGetStarted}
+                            onClick={() => navigate(ROUTES.SIGN_IN)}
                             className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-sm px-6 py-2.5 rounded-xl transition-all hover:shadow-lg hover:shadow-indigo-500/25 cursor-pointer"
                         >
                             Get Started
@@ -384,7 +382,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                         <a href="#how"      className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>How It Works</a>
                         <a href="#upcoming" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Upcoming</a>
                         <button
-                            onClick={() => { setMobileMenuOpen(false); onGetStarted() }}
+                            onClick={() => { setMobileMenuOpen(false); navigate(ROUTES.SIGN_IN) }}
                             className="w-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold py-3 rounded-xl cursor-pointer"
                         >
                             Get Started
@@ -425,7 +423,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
 
                         <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
                             <button
-                                onClick={onGetStarted}
+                                onClick={() => navigate(ROUTES.SIGN_IN)}
                                 className="group relative inline-flex items-center gap-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-lg px-8 py-4 rounded-2xl transition-all hover:shadow-xl hover:shadow-indigo-500/30 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer anim-glow"
                             >
                                 <Play size={20} className="fill-white" />
@@ -663,7 +661,7 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                         Join thousands of people already connecting, chatting, and playing on Oolo. Safe, fun, and completely free.
                     </p>
                     <button
-                        onClick={onGetStarted}
+                        onClick={() => navigate(ROUTES.SIGN_IN)}
                         className="group inline-flex items-center gap-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-lg px-10 py-5 rounded-2xl transition-all hover:shadow-xl hover:shadow-indigo-500/30 hover:-translate-y-0.5 cursor-pointer"
                     >
                         <Play size={22} className="fill-white" />
@@ -747,10 +745,10 @@ export default function LandingPage({ onGetStarted, onlineCount = 0, onNavigateT
                     </div>
                     <div className={`border-t pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 ${th.footerBorder}`}>
                         <div className={`flex flex-wrap items-center justify-center gap-5 text-xs ${th.textDim}`}>
-                            <button onClick={() => onNavigateTo('terms')} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Terms of Service</button>
-                            <button onClick={() => onNavigateTo('privacy')} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Privacy Policy</button>
-                            <button onClick={() => onNavigateTo('safety')} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Safety & Guidelines</button>
-                            <button onClick={() => onNavigateTo('help')} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Help Center</button>
+                            <Link to={ROUTES.TERMS} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Terms of Service</Link>
+                            <Link to={ROUTES.PRIVACY} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Privacy Policy</Link>
+                            <Link to={ROUTES.SAFETY} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Safety & Guidelines</Link>
+                            <Link to={ROUTES.HELP} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Help Center</Link>
                         </div>
                         <p className={`text-xs ${th.textDim} flex-shrink-0`}>© {new Date().getFullYear()} Oolo. All rights reserved.</p>
                     </div>

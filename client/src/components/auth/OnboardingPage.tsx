@@ -1,19 +1,16 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Video, Mic, Sparkles, Rocket } from 'lucide-react'
-import type { LegalPage } from '../../types'
+import { useApp } from '../../context/AppContext'
+import { ROUTES } from '../../routes'
 
 const INTERESTS = [
   'tech', 'art', 'travel', 'gaming', 'music', 'fitness',
   'coding', 'movies', 'nature', 'photography'
 ] as const
 
-export interface OnboardingPageProps {
-  onComplete: (data?: { interests?: string[] }) => void
-  onlineCount: number
-  onNavigateTo?: (page: LegalPage) => void
-}
-
-export default function OnboardingPage({ onComplete, onlineCount, onNavigateTo }: OnboardingPageProps) {
+export default function OnboardingPage() {
+  const { handleOnboardingComplete, onlineCount } = useApp()
   const [step, setStep] = useState(1)
   const [selectedInterests, setSelectedInterests] = useState<string[]>([])
   const [cameraAllowed, setCameraAllowed] = useState(false)
@@ -56,7 +53,7 @@ export default function OnboardingPage({ onComplete, onlineCount, onNavigateTo }
         alert('Please complete all requirements to continue.')
         return
       }
-      onComplete({ interests: selectedInterests })
+      handleOnboardingComplete({ interests: selectedInterests })
     }
   }
 
@@ -225,8 +222,8 @@ export default function OnboardingPage({ onComplete, onlineCount, onNavigateTo }
 
           <p className="mt-4 text-xs text-center text-gray-500">
             By clicking &quot;Start Connecting&quot;, you agree to our{' '}
-            <button type="button" onClick={() => onNavigateTo?.('terms')} className="text-[#1337ec] hover:underline cursor-pointer">Terms of Service</button> and{' '}
-            <button type="button" onClick={() => onNavigateTo?.('safety')} className="text-[#1337ec] hover:underline cursor-pointer">Community Guidelines</button>.
+            <Link to={ROUTES.TERMS} className="text-[#1337ec] hover:underline">Terms of Service</Link> and{' '}
+            <Link to={ROUTES.SAFETY} className="text-[#1337ec] hover:underline">Community Guidelines</Link>.
           </p>
         </div>
 

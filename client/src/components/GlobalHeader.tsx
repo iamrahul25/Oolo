@@ -1,13 +1,10 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import { Moon, Sun } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
-import type { LegalPage } from '../types'
+import { ROUTES } from '../routes'
 
-interface GlobalHeaderProps {
-  onNavigateTo?: (page: LegalPage) => void
-}
-
-export default function GlobalHeader({ onNavigateTo }: GlobalHeaderProps) {
+export default function GlobalHeader() {
   const { isDark, toggleTheme } = useTheme()
 
   const headerClass = isDark
@@ -28,12 +25,12 @@ export default function GlobalHeader({ onNavigateTo }: GlobalHeaderProps) {
 
   return (
     <header className={headerClass}>
-      <div className="flex items-center gap-1.5">
+      <Link to={ROUTES.HOME} className="flex items-center gap-1.5 cursor-pointer">
         <div className="w-9 h-9 bg-white rounded-xl flex items-center justify-center p-0 flex-shrink-0 overflow-hidden">
           <img src="/images/image-logo.png" alt="Oolo" className="w-full h-full object-contain" />
         </div>
         <span className={logoTextClass}>Oolo</span>
-      </div>
+      </Link>
 
       <div className="flex items-center gap-3 md:gap-4">
         <button
@@ -45,18 +42,12 @@ export default function GlobalHeader({ onNavigateTo }: GlobalHeaderProps) {
           {isDark ? <Sun size={18} /> : <Moon size={18} />}
         </button>
         <div className="flex items-center gap-4 md:gap-6">
-          <button
-            onClick={() => onNavigateTo?.('safety')}
-            className={linkClass}
-          >
+          <Link to={ROUTES.SAFETY} className={linkClass}>
             Safety
-          </button>
-          <button
-            onClick={() => onNavigateTo?.('help')}
-            className={linkClass}
-          >
+          </Link>
+          <Link to={ROUTES.HELP} className={linkClass}>
             Help Center
-          </button>
+          </Link>
         </div>
       </div>
     </header>
