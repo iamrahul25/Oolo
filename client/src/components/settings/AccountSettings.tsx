@@ -1,15 +1,32 @@
-import React, { useState } from 'react'
-import { Camera, Mail, Phone, MapPin, Shield, Trash2, Save } from 'lucide-react'
+import React, { useState, useEffect } from 'react'
+import { Camera, Mail, MapPin, Shield, Trash2, Save } from 'lucide-react'
+import { getStoredUser, fetchMe } from '../../lib/authApi'
 
 export default function AccountSettings({ theme, userName }) {
   const isLight = theme === 'light'
+  const storedUser = getStoredUser()
   const [formData, setFormData] = useState({
-    displayName: userName || 'Wolf',
-    email: 'wolf@Oolo.app',
-    phone: '+1 (555) 123-4567',
-    location: 'San Francisco, CA',
-    bio: 'Love connecting with people from around the world! Always up for interesting conversations.',
+    displayName: storedUser?.name || userName || 'Wolf',
+    email: storedUser?.email || '',
+    country: storedUser?.country ?? '',
+    gender: storedUser?.gender ?? '',
+    picture: storedUser?.picture ?? '',
   })
+
+  // Load full profile from DB (country, gender, picture) so fields are populated
+  useEffect(() => {
+    let cancelled = false
+    fetchMe().then((user) => {
+      if (cancelled || !user) return
+      setFormData((prev) => ({
+        ...prev,
+        country: user.country ?? prev.country,
+        gender: user.gender ?? prev.gender,
+        picture: user.picture ?? prev.picture,
+      }))
+    })
+    return () => { cancelled = true }
+  }, [])
 
   return (
     <div className="p-6 md:p-8">
@@ -31,9 +48,18 @@ export default function AccountSettings({ theme, userName }) {
           </h2>
           <div className="flex items-center gap-6">
             <div className="relative">
-              <div className="w-24 h-24 bg-gradient-to-br from-violet-500 to-blue-500 rounded-full flex items-center justify-center text-white text-3xl font-bold">
-                {formData.displayName[0]}
-              </div>
+              {formData.picture ? (
+                <img
+                  src={formData.picture}
+                  alt="Profile"
+                  className="w-24 h-24 rounded-full object-cover bg-gray-200"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="w-24 h-24 bg-gradient-to-br from-violet-500 to-blue-500 rounded-full flex items-center justify-center text-white text-3xl font-bold">
+                  {formData.displayName[0]}
+                </div>
+              )}
               <button
                 className="absolute bottom-0 right-0 w-8 h-8 bg-[#1337ec] hover:bg-[#0f2bb5] rounded-full flex items-center justify-center text-white shadow-lg transition-colors"
               >
@@ -110,38 +136,18 @@ export default function AccountSettings({ theme, userName }) {
               />
             </div>
 
-            {/* Phone */}
-            <div>
-              <label className={`block text-sm font-medium mb-2 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                <div className="flex items-center gap-2">
-                  <Phone className="w-4 h-4" />
-                  Phone Number
-                </div>
-              </label>
-              <input
-                type="tel"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className={`w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-colors ${
-                  isLight
-                    ? 'bg-white border border-gray-200 focus:border-[#1337ec] text-gray-900'
-                    : 'bg-slate-900 border border-slate-800 focus:border-[#1337ec] text-white'
-                }`}
-              />
-            </div>
-
-            {/* Location */}
+            {/* Country */}
             <div>
               <label className={`block text-sm font-medium mb-2 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                 <div className="flex items-center gap-2">
                   <MapPin className="w-4 h-4" />
-                  Location
+                  Country
                 </div>
               </label>
               <input
                 type="text"
-                value={formData.location}
-                onChange={(e) => setFormData({ ...formData, location: e.target.value })}
+                value={formData.country}
+                onChange={(e) => setFormData({ ...formData, country: e.target.value })}
                 className={`w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-colors ${
                   isLight
                     ? 'bg-white border border-gray-200 focus:border-[#1337ec] text-gray-900'
@@ -150,24 +156,21 @@ export default function AccountSettings({ theme, userName }) {
               />
             </div>
 
-            {/* Bio */}
+            {/* Gender */}
             <div>
               <label className={`block text-sm font-medium mb-2 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                Bio
+                Gender
               </label>
-              <textarea
-                value={formData.bio}
-                onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
-                rows={3}
-                className={`w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-colors resize-none ${
+              <input
+                type="text"
+                value={formData.gender}
+                onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                className={`w-full px-4 py-2.5 rounded-xl text-sm outline-none transition-colors ${
                   isLight
                     ? 'bg-white border border-gray-200 focus:border-[#1337ec] text-gray-900'
                     : 'bg-slate-900 border border-slate-800 focus:border-[#1337ec] text-white'
                 }`}
               />
-              <p className={`text-xs mt-1 ${isLight ? 'text-gray-500' : 'text-slate-500'}`}>
-                {formData.bio.length}/200 characters
-              </p>
             </div>
           </div>
         </div>

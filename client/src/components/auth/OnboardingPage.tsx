@@ -1,29 +1,42 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Video, Mic, Sparkles, Rocket } from 'lucide-react'
+import { Video, Mic, Rocket, Users, Globe, CheckCircle, XCircle, Loader2 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
+import { saveOnboardingData } from '../../lib/authApi'
 import { ROUTES } from '../../routes'
 
-const INTERESTS = [
-  'tech', 'art', 'travel', 'gaming', 'music', 'fitness',
-  'coding', 'movies', 'nature', 'photography'
+
+const GENDERS = [
+  { value: 'male', label: 'Male', emoji: '👨' },
+  { value: 'female', label: 'Female', emoji: '👩' },
+  { value: 'nonbinary', label: 'Non-binary', emoji: '🧑' },
+  { value: 'prefer_not', label: 'Prefer not to say', emoji: '🤐' },
+] as const
+
+const COUNTRIES = [
+  'Afghanistan', 'Albania', 'Algeria', 'Argentina', 'Australia', 'Austria',
+  'Bangladesh', 'Belgium', 'Brazil', 'Canada', 'Chile', 'China', 'Colombia',
+  'Croatia', 'Czech Republic', 'Denmark', 'Egypt', 'Ethiopia', 'Finland',
+  'France', 'Germany', 'Ghana', 'Greece', 'Hungary', 'India', 'Indonesia',
+  'Iran', 'Iraq', 'Ireland', 'Israel', 'Italy', 'Japan', 'Jordan', 'Kenya',
+  'Malaysia', 'Mexico', 'Morocco', 'Netherlands', 'New Zealand', 'Nigeria',
+  'Norway', 'Pakistan', 'Peru', 'Philippines', 'Poland', 'Portugal',
+  'Romania', 'Russia', 'Saudi Arabia', 'South Africa', 'South Korea', 'Spain',
+  'Sri Lanka', 'Sweden', 'Switzerland', 'Tanzania', 'Thailand', 'Turkey',
+  'Uganda', 'Ukraine', 'United Arab Emirates', 'United Kingdom',
+  'United States', 'Venezuela', 'Vietnam', 'Zimbabwe',
 ] as const
 
 export default function OnboardingPage() {
   const { handleOnboardingComplete, onlineCount } = useApp()
   const [step, setStep] = useState(1)
-  const [selectedInterests, setSelectedInterests] = useState<string[]>([])
+  const [selectedGender, setSelectedGender] = useState<string>('')
+  const [selectedCountry, setSelectedCountry] = useState<string>('')
   const [cameraAllowed, setCameraAllowed] = useState(false)
   const [micAllowed, setMicAllowed] = useState(false)
   const [ageVerified, setAgeVerified] = useState(false)
-
-  const toggleInterest = (interest: string) => {
-    setSelectedInterests((prev) =>
-      prev.includes(interest)
-        ? prev.filter((i) => i !== interest)
-        : [...prev, interest]
-    )
-  }
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle')
+  const [saveError, setSaveError] = useState<string>('')
 
   const handleAllowCamera = async () => {
     try {
@@ -45,21 +58,38 @@ export default function OnboardingPage() {
     }
   }
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     if (step === 1) {
       setStep(2)
-    } else if (step === 2) {
-      if (!cameraAllowed || !micAllowed || !ageVerified) {
-        alert('Please complete all requirements to continue.')
-        return
-      }
-      handleOnboardingComplete({ interests: selectedInterests })
+      return
+    }
+    if (!cameraAllowed || !micAllowed || !ageVerified) {
+      alert('Please complete all requirements to continue.')
+      return
+    }
+
+    setSaveStatus('saving')
+    setSaveError('')
+    try {
+      await saveOnboardingData(selectedGender, selectedCountry)
+      setSaveStatus('success')
+      setTimeout(() => {
+        handleOnboardingComplete({ gender: selectedGender, country: selectedCountry })
+      }, 1500)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Failed to save profile'
+      setSaveError(msg)
+      setSaveStatus('error')
+      // Still proceed after a short delay even if save failed
+      setTimeout(() => {
+        handleOnboardingComplete({ gender: selectedGender, country: selectedCountry })
+      }, 3000)
     }
   }
 
   const canContinue =
     step === 1
-      ? selectedInterests.length > 0
+      ? selectedGender !== '' && selectedCountry !== ''
       : cameraAllowed && micAllowed && ageVerified
 
   return (
@@ -79,26 +109,63 @@ export default function OnboardingPage() {
           </div>
 
           {step === 1 && (
-            <div className="space-y-3">
-              <div className="flex items-center gap-3 mb-4">
-                <Sparkles className="w-6 h-6 text-[#1337ec]" />
-                <h2 className="text-xl font-bold text-gray-900">What are you into?</h2>
+            <div className="space-y-6">
+              {/* Gender */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <Users className="w-6 h-6 text-[#1337ec]" />
+                  <h2 className="text-xl font-bold text-gray-900">What's your gender?</h2>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  {GENDERS.map(({ value, label, emoji }) => (
+                    <button
+                      key={value}
+                      onClick={() => setSelectedGender(value)}
+                      className={`flex items-center gap-3 px-4 py-3 rounded-2xl border-2 text-left transition-all cursor-pointer ${
+                        selectedGender === value
+                          ? 'border-[#1337ec] bg-[#1337ec]/5 shadow-md'
+                          : 'border-gray-200 bg-gray-50 hover:border-gray-300 hover:bg-gray-100'
+                      }`}
+                    >
+                      <span className="text-xl">{emoji}</span>
+                      <span className={`text-sm font-semibold ${selectedGender === value ? 'text-[#1337ec]' : 'text-gray-700'}`}>
+                        {label}
+                      </span>
+                      {selectedGender === value && (
+                        <span className="ml-auto text-[#1337ec] text-xs font-bold">✓</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="flex flex-wrap gap-2.5 md:gap-3">
-                {INTERESTS.map((interest) => (
-                  <button
-                    key={interest}
-                    onClick={() => toggleInterest(interest)}
-                    className={`px-3.5 py-1.75 md:px-5 md:py-2.5 rounded-full text-xs md:text-sm font-medium transition-all cursor-pointer ${
-                      selectedInterests.includes(interest)
-                        ? 'bg-[#1337ec] text-white shadow-lg'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              {/* Country */}
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <Globe className="w-6 h-6 text-[#1337ec]" />
+                  <h2 className="text-xl font-bold text-gray-900">Where are you from?</h2>
+                </div>
+                <div className="relative">
+                  <select
+                    value={selectedCountry}
+                    onChange={(e) => setSelectedCountry(e.target.value)}
+                    className={`w-full px-4 py-3 pr-10 rounded-2xl border-2 text-sm md:text-base font-medium appearance-none bg-gray-50 transition-all focus:outline-none cursor-pointer ${
+                      selectedCountry
+                        ? 'border-[#1337ec] text-gray-900'
+                        : 'border-gray-200 text-gray-400'
                     }`}
                   >
-                    #{interest}
-                  </button>
-                ))}
+                    <option value="" disabled>Select your country...</option>
+                    {COUNTRIES.map((country) => (
+                      <option key={country} value={country}>{country}</option>
+                    ))}
+                  </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center">
+                    <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </div>
+                </div>
               </div>
             </div>
           )}
@@ -190,8 +257,28 @@ export default function OnboardingPage() {
             </div>
           )}
 
+          {/* Save status toast */}
+          {saveStatus === 'saving' && (
+            <div className="mt-4 flex items-center gap-2.5 px-4 py-3 bg-blue-50 border border-blue-200 rounded-2xl text-blue-700 text-sm font-medium">
+              <Loader2 className="w-4 h-4 animate-spin flex-shrink-0" />
+              <span>Saving your profile…</span>
+            </div>
+          )}
+          {saveStatus === 'success' && (
+            <div className="mt-4 flex items-center gap-2.5 px-4 py-3 bg-green-50 border border-green-200 rounded-2xl text-green-700 text-sm font-medium">
+              <CheckCircle className="w-4 h-4 flex-shrink-0" />
+              <span>Profile saved successfully! Taking you in…</span>
+            </div>
+          )}
+          {saveStatus === 'error' && (
+            <div className="mt-4 flex items-center gap-2.5 px-4 py-3 bg-red-50 border border-red-200 rounded-2xl text-red-700 text-sm font-medium">
+              <XCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{saveError || 'Could not save profile — continuing anyway…'}</span>
+            </div>
+          )}
+
           <div className="mt-5 flex gap-2.5">
-            {step === 2 && (
+            {step === 2 && saveStatus === 'idle' && (
               <button
                 onClick={() => setStep(1)}
                 className="flex-1 py-2.5 md:py-3 px-3 md:px-5 border-2 border-gray-300 text-sm md:text-base text-gray-700 font-semibold rounded-2xl hover:bg-gray-50 transition-all cursor-pointer"
@@ -201,22 +288,27 @@ export default function OnboardingPage() {
             )}
             <button
               onClick={handleContinue}
-              disabled={!canContinue}
+              disabled={!canContinue || saveStatus === 'saving' || saveStatus === 'success'}
               className={`flex-1 py-2.5 md:py-3 px-3 md:px-5 text-sm md:text-base font-semibold rounded-2xl transition-all flex items-center justify-center gap-2 ${
-                canContinue
+                canContinue && saveStatus === 'idle'
                   ? 'bg-[#1337ec] text-white hover:bg-[#0f2ba7] shadow-lg hover:shadow-xl hover:-translate-y-0.5 active:translate-y-0 cursor-pointer'
                   : 'bg-gray-300 text-gray-500 cursor-not-allowed'
               }`}
             >
               {step === 1 ? (
                 'Continue'
+              ) : saveStatus === 'saving' ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Saving…</span>
+                </>
               ) : (
                 <>
                   <span className="md:hidden">Start</span>
                   <span className="hidden md:inline">Start Connecting</span>
                 </>
               )}
-              {step === 2 && <Rocket className="w-5 h-5" />}
+              {step === 2 && saveStatus === 'idle' && <Rocket className="w-5 h-5" />}
             </button>
           </div>
 

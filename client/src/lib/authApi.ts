@@ -1,15 +1,11 @@
 /**
- * Auth API base URL: same host as signaling server, HTTP instead of WS.
- * Set VITE_API_URL if your REST API is on a different origin.
+ * Returns the REST API base URL from VITE_SIGNALING_SERVER_URL.
+ * Set it to http://... for local dev or https://... for production.
  */
-const WS_URL = (import.meta.env.VITE_SIGNALING_SERVER_URL as string) || 'ws://localhost:4001'
-
 export function getApiBaseUrl(): string {
-  const explicit = import.meta.env.VITE_API_URL as string | undefined
-  if (explicit) return explicit.replace(/\/$/, '')
-  if (WS_URL.startsWith('wss://')) return 'https://' + WS_URL.slice(6)
-  if (WS_URL.startsWith('ws://')) return 'http://' + WS_URL.slice(5)
-  return 'http://localhost:4001'
+  const url = import.meta.env.VITE_SIGNALING_SERVER_URL as string | undefined
+  if (!url) throw new Error('VITE_SIGNALING_SERVER_URL is not set.')
+  return url.replace(/\/$/, '')
 }
 
 const TOKEN_KEY = 'oolo_auth_token'
@@ -23,6 +19,9 @@ export interface AuthUser {
   email?: string
   name?: string
   picture?: string
+  gender?: string | null
+  country?: string | null
+  onboarded_at?: string | null
 }
 
 export function getStoredToken(): string | null {
@@ -70,6 +69,38 @@ export async function signInWithGoogleCredential(credential: string): Promise<{ 
   const data = (await res.json()) as { token: string; user: AuthUser }
   setAuthSession(data.token, data.user)
   return data
+}
+
+/**
+ * Fetch the current user profile from the server (includes onboarding fields).
+ * Returns null if no token is stored or the request fails.
+ */
+export async function fetchMe(): Promise<AuthUser | null> {
+  const token = getStoredToken()
+  if (!token) return null
+  try {
+    const res = await fetchWithAuth('/api/me')
+    if (!res.ok) return null
+    const data = (await res.json()) as { user: AuthUser }
+    return data.user
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Save gender and country to the backend after onboarding.
+ */
+export async function saveOnboardingData(gender: string, country: string): Promise<void> {
+  const res = await fetchWithAuth('/api/onboarding', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ gender, country }),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error((err as { error?: string }).error || 'Failed to save onboarding data')
+  }
 }
 
 /**
