@@ -5,6 +5,7 @@ import {
   Video, Shield, CreditCard, Settings, Gamepad2, MessageCircle,
   Wifi, Smartphone, Globe, AlertTriangle, Mail, ExternalLink
 } from 'lucide-react'
+import { useTheme } from '../../context/ThemeContext'
 import { ROUTES } from '../../routes'
 
 const CATEGORIES = [
@@ -131,21 +132,21 @@ const FAQS: Record<string, { q: string; a: string }[]> = {
   ],
 }
 
-function FAQItem({ q, a }: { q: string; a: string }) {
+function FAQItem({ q, a, isLight }: { q: string; a: string; isLight: boolean }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="border border-white/8 rounded-xl overflow-hidden">
+    <div className={`border rounded-xl overflow-hidden ${isLight ? 'border-gray-200 bg-white' : 'border-white/8'}`}>
       <button
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-white/4 transition-colors cursor-pointer"
+        className={`w-full flex items-center justify-between px-5 py-4 text-left transition-colors cursor-pointer ${isLight ? 'hover:bg-gray-50' : 'hover:bg-white/4'}`}
       >
-        <span className="font-medium text-sm text-white pr-4">{q}</span>
+        <span className={`font-medium text-sm pr-4 ${isLight ? 'text-gray-900' : 'text-white'}`}>{q}</span>
         {open
-          ? <ChevronUp size={16} className="text-blue-400 flex-shrink-0" />
-          : <ChevronDown size={16} className="text-gray-500 flex-shrink-0" />}
+          ? <ChevronUp size={16} className="text-blue-500 flex-shrink-0" />
+          : <ChevronDown size={16} className={isLight ? 'text-gray-400' : 'text-gray-500'} flex-shrink-0 />}
       </button>
       {open && (
-        <div className="px-5 pb-5 text-sm text-gray-400 leading-relaxed border-t border-white/5 pt-4">
+        <div className={`px-5 pb-5 text-sm leading-relaxed border-t pt-4 ${isLight ? 'text-gray-600 border-gray-100' : 'text-gray-400 border-white/5'}`}>
           {a}
         </div>
       )}
@@ -155,6 +156,8 @@ function FAQItem({ q, a }: { q: string; a: string }) {
 
 export default function HelpCenterPage() {
   const navigate = useNavigate()
+  const { theme } = useTheme()
+  const isLight = theme === 'light'
   const [activeCategory, setActiveCategory] = useState<string>('video')
   const [searchQuery, setSearchQuery] = useState('')
 
@@ -171,39 +174,50 @@ export default function HelpCenterPage() {
     : null
 
   return (
-    <div className="fixed inset-0 bg-[#09090f] text-white z-[200] overflow-y-auto font-['Inter',sans-serif]">
+    <div className={`fixed inset-0 z-[200] overflow-y-auto font-['Inter',sans-serif] ${isLight ? 'bg-gray-50 text-gray-900 page-light' : 'bg-[#09090f] text-white'}`}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: #111; }
         ::-webkit-scrollbar-thumb { background: #333; border-radius: 999px; }
+        .page-light ::-webkit-scrollbar-track { background: #e5e7eb; }
+        .page-light ::-webkit-scrollbar-thumb { background: #9ca3af; }
         .glass-card {
           background: rgba(255,255,255,0.03);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
           border: 1px solid rgba(255,255,255,0.07);
         }
+        .page-light .glass-card {
+          background: rgba(255,255,255,0.9);
+          border: 1px solid rgba(0,0,0,0.08);
+        }
         .cat-btn-active {
           background: rgba(59,130,246,0.15);
           border-color: rgba(59,130,246,0.4);
           color: #93c5fd;
         }
+        .page-light .cat-btn-active {
+          background: rgba(59,130,246,0.12);
+          border-color: rgba(59,130,246,0.4);
+          color: #2563eb;
+        }
       `}</style>
 
       {/* Header */}
-      <div className="sticky top-0 z-10 bg-[#09090f]/90 backdrop-blur-xl border-b border-white/5">
+      <div className={`sticky top-0 z-10 backdrop-blur-xl border-b ${isLight ? 'bg-gray-50/95 border-gray-200' : 'bg-[#09090f]/90 border-white/5'}`}>
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center gap-4">
           <button
             onClick={() => navigate(-1)}
-            className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors cursor-pointer group"
+            className={`flex items-center gap-2 transition-colors cursor-pointer group ${isLight ? 'text-gray-500 hover:text-gray-900' : 'text-gray-400 hover:text-white'}`}
           >
             <ArrowLeft size={20} className="group-hover:-translate-x-0.5 transition-transform" />
             <span className="text-sm font-medium">Back</span>
           </button>
-          <div className="h-5 w-px bg-white/10" />
+          <div className={`h-5 w-px ${isLight ? 'bg-gray-300' : 'bg-white/10'}`} />
           <div className="flex items-center gap-2.5">
             <img src="/images/image3.png" alt="Oolo" className="w-7 h-7 rounded-lg" />
-            <span className="font-bold text-white">Oolo</span>
+            <span className={`font-bold ${isLight ? 'text-gray-900' : 'text-white'}`}>Oolo</span>
           </div>
         </div>
       </div>
@@ -212,39 +226,43 @@ export default function HelpCenterPage() {
         {/* Hero */}
         <div className="flex items-center gap-4 mb-8">
           <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
-            <HelpCircle size={26} />
+            <HelpCircle size={26} className="text-white" />
           </div>
           <div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tight">Help Center</h1>
-            <p className="text-gray-500 text-sm mt-0.5">Find answers to common questions</p>
+            <h1 className={`text-3xl md:text-4xl font-black tracking-tight ${isLight ? 'text-gray-900' : ''}`}>Help Center</h1>
+            <p className={`text-sm mt-0.5 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>Find answers to common questions</p>
           </div>
         </div>
 
         {/* Search */}
         <div className="relative mb-10">
-          <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" />
+          <Search size={18} className={`absolute left-4 top-1/2 -translate-y-1/2 ${isLight ? 'text-gray-400' : 'text-gray-500'}`} />
           <input
             type="text"
             placeholder="Search for answers..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-white/5 border border-white/10 rounded-2xl pl-12 pr-5 py-4 text-white placeholder-gray-600 focus:outline-none focus:border-blue-500/50 focus:bg-white/7 transition-all text-sm"
+            className={`w-full border rounded-2xl pl-12 pr-5 py-4 focus:outline-none focus:border-blue-500/50 transition-all text-sm ${
+              isLight
+                ? 'bg-white border-gray-200 text-gray-900 placeholder-gray-400 focus:bg-white'
+                : 'bg-white/5 border-white/10 text-white placeholder-gray-600 focus:bg-white/7'
+            }`}
           />
         </div>
 
         {/* Search results */}
         {filteredFaqs && (
           <div className="mb-10">
-            <p className="text-sm text-gray-500 mb-4">{filteredFaqs.length} result{filteredFaqs.length !== 1 ? 's' : ''} for &ldquo;{searchQuery}&rdquo;</p>
+            <p className={`text-sm mb-4 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>{filteredFaqs.length} result{filteredFaqs.length !== 1 ? 's' : ''} for &ldquo;{searchQuery}&rdquo;</p>
             {filteredFaqs.length === 0 ? (
               <div className="glass-card rounded-2xl p-10 text-center">
-                <MessageCircle size={36} className="text-gray-700 mx-auto mb-3" />
-                <p className="text-gray-500 mb-2">No results found</p>
-                <p className="text-sm text-gray-600">Try different keywords or browse categories below</p>
+                <MessageCircle size={36} className={isLight ? 'text-gray-400' : 'text-gray-700'} mx-auto mb-3 />
+                <p className={`${isLight ? 'text-gray-600' : 'text-gray-500'} mb-2`}>No results found</p>
+                <p className={`text-sm ${isLight ? 'text-gray-500' : 'text-gray-600'}`}>Try different keywords or browse categories below</p>
               </div>
             ) : (
               <div className="space-y-3">
-                {filteredFaqs.map((f, i) => <FAQItem key={i} q={f.q} a={f.a} />)}
+                {filteredFaqs.map((f, i) => <FAQItem key={i} q={f.q} a={f.a} isLight={isLight} />)}
               </div>
             )}
           </div>
@@ -264,11 +282,13 @@ export default function HelpCenterPage() {
                     className={`flex flex-col items-center gap-2 p-3 rounded-xl border transition-all cursor-pointer ${
                       isActive
                         ? 'cat-btn-active'
-                        : 'border-white/8 text-gray-500 hover:border-white/15 hover:text-gray-300 bg-white/2'
+                        : isLight
+                          ? 'border-gray-200 text-gray-600 hover:border-gray-300 hover:text-gray-800 bg-white'
+                          : 'border-white/8 text-gray-500 hover:border-white/15 hover:text-gray-300 bg-white/2'
                     }`}
                   >
-                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isActive ? `bg-gradient-to-br ${cat.color} shadow-md` : 'bg-white/5'}`}>
-                      <Icon size={16} className={isActive ? 'text-white' : ''} />
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${isActive ? `bg-gradient-to-br ${cat.color} shadow-md text-white` : isLight ? 'bg-gray-100' : 'bg-white/5'}`}>
+                      <Icon size={16} className={isActive ? 'text-white' : isLight ? 'text-gray-600' : ''} />
                     </div>
                     <span className="text-xs font-medium leading-tight text-center">{cat.label}</span>
                   </button>
@@ -279,7 +299,7 @@ export default function HelpCenterPage() {
             {/* FAQ list */}
             <div className="space-y-3 mb-12">
               {(FAQS[activeCategory] || []).map((faq, i) => (
-                <FAQItem key={i} q={faq.q} a={faq.a} />
+                <FAQItem key={i} q={faq.q} a={faq.a} isLight={isLight} />
               ))}
             </div>
           </>
@@ -289,12 +309,12 @@ export default function HelpCenterPage() {
         <section className="mb-12">
           <div className="glass-card rounded-2xl p-7">
             <div className="flex items-center gap-3 mb-5">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg text-white">
                 <Mail size={18} />
               </div>
-              <h2 className="text-xl font-black">Still need help?</h2>
+              <h2 className={`text-xl font-black ${isLight ? 'text-gray-900' : ''}`}>Still need help?</h2>
             </div>
-            <p className="text-gray-400 text-sm mb-6 leading-relaxed">
+            <p className={`text-sm mb-6 leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-400'}`}>
               Can&apos;t find what you&apos;re looking for? Our support team is here to help. We typically respond within 24–48 hours.
             </p>
             <div className="grid sm:grid-cols-3 gap-3">
@@ -305,15 +325,15 @@ export default function HelpCenterPage() {
               ].map((contact, i) => {
                 const Icon = contact.icon
                 return (
-                  <div key={i} className="rounded-xl border border-white/8 p-4 hover:border-white/15 transition-colors">
-                    <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${contact.color} flex items-center justify-center mb-3 shadow-md`}>
+                  <div key={i} className={`rounded-xl border p-4 transition-colors ${isLight ? 'border-gray-200 hover:border-gray-300 bg-white' : 'border-white/8 hover:border-white/15'}`}>
+                    <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${contact.color} flex items-center justify-center mb-3 shadow-md text-white`}>
                       <Icon size={14} />
                     </div>
-                    <div className="font-semibold text-sm text-white mb-0.5">{contact.label}</div>
-                    <div className="text-xs text-gray-500 mb-2">{contact.desc}</div>
+                    <div className={`font-semibold text-sm mb-0.5 ${isLight ? 'text-gray-900' : 'text-white'}`}>{contact.label}</div>
+                    <div className={`text-xs mb-2 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>{contact.desc}</div>
                     <a
                       href={`mailto:${contact.email}`}
-                      className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1 transition-colors"
+                      className="text-xs text-blue-500 hover:text-blue-600 flex items-center gap-1 transition-colors"
                     >
                       {contact.email}
                       <ExternalLink size={10} />
@@ -339,16 +359,16 @@ export default function HelpCenterPage() {
                 <a
                   key={i}
                   href={link.href}
-                  className="glass-card rounded-xl p-4 flex items-center gap-4 hover:border-white/15 transition-colors group"
+                  className={`glass-card rounded-xl p-4 flex items-center gap-4 transition-colors group ${isLight ? 'hover:border-gray-300' : 'hover:border-white/15'}`}
                 >
-                  <div className="w-9 h-9 rounded-lg bg-white/5 flex items-center justify-center group-hover:bg-blue-500/20 transition-colors flex-shrink-0">
-                    <Icon size={16} className="text-gray-400 group-hover:text-blue-400 transition-colors" />
+                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors flex-shrink-0 ${isLight ? 'bg-gray-100 group-hover:bg-blue-100' : 'bg-white/5 group-hover:bg-blue-500/20'}`}>
+                    <Icon size={16} className={isLight ? 'text-gray-500 group-hover:text-blue-500' : 'text-gray-400 group-hover:text-blue-400'} transition-colors />
                   </div>
                   <div>
-                    <div className="text-sm font-semibold text-white">{link.title}</div>
-                    <div className="text-xs text-gray-500">{link.desc}</div>
+                    <div className={`text-sm font-semibold ${isLight ? 'text-gray-900' : 'text-white'}`}>{link.title}</div>
+                    <div className={`text-xs ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>{link.desc}</div>
                   </div>
-                  <ExternalLink size={14} className="text-gray-700 ml-auto flex-shrink-0" />
+                  <ExternalLink size={14} className={isLight ? 'text-gray-400' : 'text-gray-700'} ml-auto flex-shrink-0 />
                 </a>
               )
             })}
@@ -356,20 +376,20 @@ export default function HelpCenterPage() {
         </section>
 
         {/* Footer nav */}
-        <div className="border-t border-white/5 pt-10 pb-6">
-          <p className="text-xs text-gray-600 mb-6 text-center">Legal & Policies</p>
+        <div className={`border-t pt-10 pb-6 ${isLight ? 'border-gray-200' : 'border-white/5'}`}>
+          <p className={`text-xs mb-6 text-center ${isLight ? 'text-gray-500' : 'text-gray-600'}`}>Legal & Policies</p>
           <div className="flex flex-wrap justify-center gap-4">
-            <Link to={ROUTES.TERMS} className="text-sm text-gray-500 hover:text-blue-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.TERMS} className="text-sm text-gray-500 hover:text-blue-500 transition-colors underline-offset-4 hover:underline">
               Terms of Service
             </Link>
-            <Link to={ROUTES.PRIVACY} className="text-sm text-gray-500 hover:text-blue-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.PRIVACY} className="text-sm text-gray-500 hover:text-blue-500 transition-colors underline-offset-4 hover:underline">
               Privacy Policy
             </Link>
-            <Link to={ROUTES.SAFETY} className="text-sm text-gray-500 hover:text-blue-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.SAFETY} className="text-sm text-gray-500 hover:text-blue-500 transition-colors underline-offset-4 hover:underline">
               Safety & Guidelines
             </Link>
           </div>
-          <p className="text-xs text-gray-700 text-center mt-8">© {new Date().getFullYear()} Oolo. All rights reserved.</p>
+          <p className={`text-xs text-center mt-8 ${isLight ? 'text-gray-500' : 'text-gray-700'}`}>© {new Date().getFullYear()} Oolo. All rights reserved.</p>
         </div>
       </div>
     </div>

@@ -1,7 +1,8 @@
 import React, { useState } from 'react'
 import { EyeOff, MapPinOff, ShieldCheck, ShieldAlert, Download, ChevronDown } from 'lucide-react'
+import type { Theme } from '../../context/ThemeContext'
 
-export default function PrivacySettings({ theme }) {
+export default function PrivacySettings({ theme }: { theme: Theme }) {
   const isLight = theme === 'light'
   const [anonymousMode, setAnonymousMode] = useState(false)
   const [locationMasking, setLocationMasking] = useState(true)
