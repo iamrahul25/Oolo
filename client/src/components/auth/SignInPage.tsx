@@ -122,22 +122,42 @@ export default function SignInPage() {
               <code className="text-xs">GOOGLE_CLIENT_ID</code> / <code className="text-xs">JWT_SECRET</code> to enable Google Sign-In.
             </div>
           ) : hasStoredSession ? (
-            <div className="w-full mb-3 flex flex-col items-center gap-1">
+            <div className="w-full mb-3 flex flex-col items-center gap-3">
+              {/* User profile card */}
+              <div className={`w-full flex items-center gap-4 px-5 py-4 rounded-2xl border ${
+                isDark ? 'bg-white/[0.04] border-white/[0.08]' : 'bg-gray-50 border-gray-200'
+              }`}>
+                {storedUser?.picture ? (
+                  <img
+                    src={storedUser.picture}
+                    alt={continueAsName}
+                    className="w-12 h-12 rounded-full object-cover flex-shrink-0 ring-2 ring-indigo-500/30"
+                  />
+                ) : (
+                  <div className={`w-12 h-12 rounded-full flex-shrink-0 flex items-center justify-center text-lg font-bold ${
+                    isDark ? 'bg-indigo-600 text-white' : 'bg-indigo-100 text-indigo-700'
+                  }`}>
+                    {continueAsName.charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="flex flex-col min-w-0 text-left">
+                  <span className={`font-bold text-base truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>
+                    {storedUser?.name || continueAsName}
+                  </span>
+                  {storedUser?.email && (
+                    <span className={`text-sm truncate ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                      {storedUser.email}
+                    </span>
+                  )}
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={handleContinueAsSignedInUser}
                 className={primaryBtnClass}
               >
-                {storedUser?.picture && (
-                  <img
-                    src={storedUser.picture}
-                    alt=""
-                    className="w-8 h-8 rounded-full border border-white/20 object-cover"
-                  />
-                )}
-                <span>
-                  Continue as <span className="font-bold">{continueAsName}</span>
-                </span>
+                Continue as <span className="font-bold ml-1">{continueAsName}</span>
               </button>
               <button
                 type="button"

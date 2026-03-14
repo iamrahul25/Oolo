@@ -23,6 +23,9 @@ export interface AuthUser {
   email?: string
   name?: string
   picture?: string
+  gender?: string | null
+  country?: string | null
+  onboarded_at?: string | null
 }
 
 export function getStoredToken(): string | null {
@@ -70,6 +73,38 @@ export async function signInWithGoogleCredential(credential: string): Promise<{ 
   const data = (await res.json()) as { token: string; user: AuthUser }
   setAuthSession(data.token, data.user)
   return data
+}
+
+/**
+ * Fetch the current user profile from the server (includes onboarding fields).
+ * Returns null if no token is stored or the request fails.
+ */
+export async function fetchMe(): Promise<AuthUser | null> {
+  const token = getStoredToken()
+  if (!token) return null
+  try {
+    const res = await fetchWithAuth('/api/me')
+    if (!res.ok) return null
+    const data = (await res.json()) as { user: AuthUser }
+    return data.user
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Save gender and country to the backend after onboarding.
+ */
+export async function saveOnboardingData(gender: string, country: string): Promise<void> {
+  const res = await fetchWithAuth('/api/onboarding', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ gender, country }),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error((err as { error?: string }).error || 'Failed to save onboarding data')
+  }
 }
 
 /**

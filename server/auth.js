@@ -118,6 +118,7 @@ function requireAuth(req, res, next) {
     const decoded = jwt.verify(token, JWT_SECRET);
     req.user = {
       sub: decoded.sub,
+      userId: decoded.userId || null,
       email: decoded.email,
       name: decoded.name,
       picture: decoded.picture,
@@ -170,8 +171,58 @@ function createAuthRouter(log) {
     }
   });
 
-  router.get('/api/me', requireAuth, (req, res) => {
-    res.json({ user: req.user });
+  router.get('/api/me', requireAuth, async (req, res) => {
+    if (!process.env.DATABASE_URL || !req.user.userId) {
+      return res.json({ user: req.user });
+    }
+    let client;
+    try {
+      client = await pool.connect();
+      const result = await client.query(
+        'SELECT gender, country, onboarded_at FROM users WHERE id = $1',
+        [req.user.userId]
+      );
+      const row = result.rows[0] || {};
+      return res.json({
+        user: {
+          ...req.user,
+          gender: row.gender || null,
+          country: row.country || null,
+          onboarded_at: row.onboarded_at || null,
+        },
+      });
+    } catch (e) {
+      console.warn('Failed to fetch user profile from DB:', e.message || e);
+      return res.json({ user: req.user });
+    } finally {
+      if (client) client.release();
+    }
+  });
+
+  router.post('/api/onboarding', requireAuth, async (req, res) => {
+    const { gender, country } = req.body || {};
+    if (!req.user.userId) {
+      return res.status(400).json({ error: 'No database user ID in session. Sign in again.' });
+    }
+    if (!process.env.DATABASE_URL) {
+      return res.json({ ok: true, saved: false });
+    }
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query(
+        `UPDATE users
+         SET gender = $1, country = $2, onboarded_at = now(), updated_at = now()
+         WHERE id = $3`,
+        [gender || null, country || null, req.user.userId]
+      );
+      return res.json({ ok: true, saved: true });
+    } catch (e) {
+      console.error('Failed to save onboarding data:', e.message || e);
+      return res.status(500).json({ error: 'Failed to save onboarding data' });
+    } finally {
+      if (client) client.release();
+    }
   });
 
   router.get('/api/health', (_req, res) => {

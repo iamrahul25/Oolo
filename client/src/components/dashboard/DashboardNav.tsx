@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Moon, Sun, Settings, User, CreditCard, Shield, LogOut, Bell } from 'lucide-react'
+import { getStoredUser } from '../../lib/authApi'
 import { ROUTES } from '../../routes'
 
 export default function DashboardNav({
@@ -17,6 +18,12 @@ export default function DashboardNav({
   const isLight = theme === 'light'
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const menuRef = useRef(null)
+
+  const storedUser = getStoredUser()
+  const displayName = storedUser?.name || userName || 'You'
+  const displayEmail = storedUser?.email || null
+  const displayPicture = storedUser?.picture || null
+  const avatarInitial = displayName.charAt(0).toUpperCase()
 
   // Close menu when clicking outside
   useEffect(() => {
@@ -122,14 +129,16 @@ export default function DashboardNav({
         <div className="relative" ref={menuRef}>
           <button
             onClick={() => setShowProfileMenu((prev) => !prev)}
-            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors flex-shrink-0 ${
-              isLight ? 'bg-orange-400 hover:bg-orange-500 text-white' : 'bg-orange-500 hover:bg-orange-600 text-white'
+            className={`w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center transition-colors flex-shrink-0 ${
+              displayPicture ? '' : isLight ? 'bg-orange-400 hover:bg-orange-500 text-white' : 'bg-orange-500 hover:bg-orange-600 text-white'
             }`}
-            title={userName ?? 'You'}
+            title={displayName}
           >
-            <span className="text-sm font-bold select-none">
-              {userName?.[0]?.toUpperCase() ?? 'U'}
-            </span>
+            {displayPicture ? (
+              <img src={displayPicture} alt={displayName} className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-sm font-bold select-none">{avatarInitial}</span>
+            )}
           </button>
 
           {/* Dropdown Menu */}
@@ -140,13 +149,30 @@ export default function DashboardNav({
               }`}
             >
               {/* User Info Header */}
-              <div className={`px-4 py-3 border-b ${isLight ? 'border-gray-100' : 'border-slate-800'}`}>
-                <p className={`text-sm font-semibold ${isLight ? 'text-gray-900' : 'text-white'}`}>
-                  {userName || 'You'}
-                </p>
-                <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-500'}`}>
-                  @{(userName || 'user').toLowerCase()}
-                </p>
+              <div className={`px-4 py-3 border-b flex items-center gap-3 ${isLight ? 'border-gray-100' : 'border-slate-800'}`}>
+                {displayPicture ? (
+                  <img src={displayPicture} alt={displayName} className="w-9 h-9 rounded-full object-cover flex-shrink-0" />
+                ) : (
+                  <div className={`w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center text-sm font-bold ${
+                    isLight ? 'bg-orange-400 text-white' : 'bg-orange-500 text-white'
+                  }`}>
+                    {avatarInitial}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className={`text-sm font-semibold truncate ${isLight ? 'text-gray-900' : 'text-white'}`}>
+                    {displayName}
+                  </p>
+                  {displayEmail ? (
+                    <p className={`text-xs truncate ${isLight ? 'text-gray-500' : 'text-slate-500'}`}>
+                      {displayEmail}
+                    </p>
+                  ) : (
+                    <p className={`text-xs truncate ${isLight ? 'text-gray-500' : 'text-slate-500'}`}>
+                      @{displayName.toLowerCase().replace(/\s+/g, '')}
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Menu Items */}

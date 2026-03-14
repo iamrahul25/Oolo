@@ -10,6 +10,7 @@ import SafetyPage from './components/legal/SafetyPage'
 import HelpCenterPage from './components/legal/HelpCenterPage'
 import { AppContext, type AppContextValue } from './context/AppContext'
 import type { AuthUser } from './lib/authApi'
+import { fetchMe } from './lib/authApi'
 import { ROUTES } from './routes'
 
 const SIGNALING_SERVER = (import.meta.env.VITE_SIGNALING_SERVER_URL as string) || 'ws://localhost:4001'
@@ -161,12 +162,30 @@ export default function App() {
     navigate(ROUTES.HOME)
   }, [navigate])
 
-  const handleSignIn = useCallback((user?: AuthUser) => {
+  const handleSignIn = useCallback(async (user?: AuthUser) => {
     if (user?.name) {
       const first = user.name.trim().split(/\s+/)[0]
       if (first) setUserName(first)
     }
     setIsSignedIn(true)
+
+    // Check if this user has already completed onboarding in the DB
+    try {
+      const me = await fetchMe()
+      if (me?.onboarded_at) {
+        setIsOnboarded(true)
+        setIsInCall(true)
+        if (me.name) {
+          const first = me.name.trim().split(/\s+/)[0]
+          if (first) setUserName(first)
+        }
+        navigate(ROUTES.CALL)
+        return
+      }
+    } catch {
+      // DB unavailable — fall through to onboarding
+    }
+
     navigate(ROUTES.ONBOARDING)
   }, [navigate])
 
@@ -182,8 +201,8 @@ export default function App() {
     navigate(ROUTES.CALL)
   }, [navigate, ws])
 
-  const handleOnboardingComplete = useCallback((data?: unknown) => {
-    console.log('Onboarding complete:', data)
+  const handleOnboardingComplete = useCallback(async (data?: unknown) => {
+    void data
     setIsOnboarded(true)
     setUserName((prev) => {
       const finalName = prev || getRandomName()
