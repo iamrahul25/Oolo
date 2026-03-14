@@ -4,6 +4,7 @@ import {
   ArrowLeft, Shield, AlertTriangle, Flag, Heart, Users, Lock,
   Eye, PhoneOff, MessageSquareOff, CheckCircle2, XCircle, Baby, Brain
 } from 'lucide-react'
+import { useTheme } from '../../context/ThemeContext'
 import { ROUTES } from '../../routes'
 
 const SAFETY_TIPS = [
@@ -74,18 +75,26 @@ const HOW_TO_REPORT = [
 
 export default function SafetyPage() {
   const navigate = useNavigate()
+  const { theme } = useTheme()
+  const isLight = theme === 'light'
   return (
-    <div className="fixed inset-0 bg-[#09090f] text-white z-[200] overflow-y-auto font-['Inter',sans-serif]">
+    <div className={`fixed inset-0 z-[200] overflow-y-auto font-['Inter',sans-serif] ${isLight ? 'bg-gray-50 text-gray-900 page-light' : 'bg-[#09090f] text-white'}`}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: #111; }
         ::-webkit-scrollbar-thumb { background: #333; border-radius: 999px; }
+        .page-light ::-webkit-scrollbar-track { background: #e5e7eb; }
+        .page-light ::-webkit-scrollbar-thumb { background: #9ca3af; }
         .glass-card {
           background: rgba(255,255,255,0.03);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
           border: 1px solid rgba(255,255,255,0.07);
+        }
+        .page-light .glass-card {
+          background: rgba(255,255,255,0.9);
+          border: 1px solid rgba(0,0,0,0.08);
         }
         @keyframes slide-up {
           from { opacity: 0; transform: translateY(20px); }
@@ -95,19 +104,19 @@ export default function SafetyPage() {
       `}</style>
 
       {/* Header */}
-      <div className="sticky top-0 z-10 bg-[#09090f]/90 backdrop-blur-xl border-b border-white/5">
+      <div className={`sticky top-0 z-10 backdrop-blur-xl border-b ${isLight ? 'bg-gray-50/95 border-gray-200' : 'bg-[#09090f]/90 border-white/5'}`}>
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center gap-4">
           <button
             onClick={() => navigate(-1)}
-            className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors cursor-pointer group"
+            className={`flex items-center gap-2 transition-colors cursor-pointer group ${isLight ? 'text-gray-500 hover:text-gray-900' : 'text-gray-400 hover:text-white'}`}
           >
             <ArrowLeft size={20} className="group-hover:-translate-x-0.5 transition-transform" />
             <span className="text-sm font-medium">Back</span>
           </button>
-          <div className="h-5 w-px bg-white/10" />
+          <div className={`h-5 w-px ${isLight ? 'bg-gray-300' : 'bg-white/10'}`} />
           <div className="flex items-center gap-2.5">
             <img src="/images/image3.png" alt="Oolo" className="w-7 h-7 rounded-lg" />
-            <span className="font-bold text-white">Oolo</span>
+            <span className={`font-bold ${isLight ? 'text-gray-900' : 'text-white'}`}>Oolo</span>
           </div>
         </div>
       </div>
@@ -115,17 +124,17 @@ export default function SafetyPage() {
       <div className="max-w-4xl mx-auto px-6 pt-14 pb-10">
         {/* Hero */}
         <div className="flex items-center gap-4 mb-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-green-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-green-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-white">
             <Shield size={26} />
           </div>
           <div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tight">Safety & Community Guidelines</h1>
-            <p className="text-gray-500 text-sm mt-0.5">Last updated: March 12, 2026</p>
+            <h1 className={`text-3xl md:text-4xl font-black tracking-tight ${isLight ? 'text-gray-900' : ''}`}>Safety & Community Guidelines</h1>
+            <p className={`text-sm mt-0.5 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>Last updated: March 12, 2026</p>
           </div>
         </div>
 
         <div className="glass-card rounded-2xl p-6 mb-10">
-          <p className="text-gray-300 leading-relaxed">
+          <p className={`leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-300'}`}>
             Oolo is built on the idea that connecting with strangers can be fun, safe, and positive. These guidelines exist to make that real. Every member of our community is responsible for maintaining a respectful and welcoming environment.
           </p>
         </div>
@@ -133,11 +142,11 @@ export default function SafetyPage() {
         {/* Age notice */}
         <div className="flex items-start gap-4 p-5 rounded-2xl bg-amber-500/10 border border-amber-500/20 mb-10">
           <div className="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center flex-shrink-0">
-            <Baby size={20} className="text-amber-400" />
+            <Baby size={20} className="text-amber-500" />
           </div>
           <div>
-            <h3 className="font-bold text-amber-300 mb-1">Age Requirement: 18+</h3>
-            <p className="text-sm text-amber-200/70 leading-relaxed">
+            <h3 className={`font-bold mb-1 ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>Age Requirement: 18+</h3>
+            <p className={`text-sm leading-relaxed ${isLight ? 'text-amber-800/90' : 'text-amber-200/70'}`}>
               Oolo is strictly for adults aged 18 and older. If you encounter anyone who appears to be under 18, please report them immediately using the flag icon. We have zero tolerance for the exploitation of minors.
             </p>
           </div>
@@ -146,20 +155,20 @@ export default function SafetyPage() {
         {/* Safety Tips */}
         <section className="mb-12">
           <div className="flex items-center gap-2 mb-2">
-            <Heart size={16} className="text-emerald-400" />
-            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">Safety Tips</span>
+            <Heart size={16} className="text-emerald-500" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600">Safety Tips</span>
           </div>
-          <h2 className="text-2xl font-black mb-6">Stay Safe While Connecting</h2>
+          <h2 className={`text-2xl font-black mb-6 ${isLight ? 'text-gray-900' : ''}`}>Stay Safe While Connecting</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {SAFETY_TIPS.map((tip, i) => {
               const Icon = tip.icon
               return (
-                <div key={i} className="glass-card rounded-2xl p-6 hover:border-white/15 transition-colors">
-                  <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${tip.color} flex items-center justify-center mb-4 shadow-lg`}>
+                <div key={i} className={`glass-card rounded-2xl p-6 transition-colors ${isLight ? 'hover:border-gray-300' : 'hover:border-white/15'}`}>
+                  <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${tip.color} flex items-center justify-center mb-4 shadow-lg text-white`}>
                     <Icon size={20} />
                   </div>
-                  <h3 className="font-bold text-sm text-white mb-2">{tip.title}</h3>
-                  <p className="text-xs text-gray-400 leading-relaxed">{tip.desc}</p>
+                  <h3 className={`font-bold text-sm mb-2 ${isLight ? 'text-gray-900' : 'text-white'}`}>{tip.title}</h3>
+                  <p className={`text-xs leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-400'}`}>{tip.desc}</p>
                 </div>
               )
             })}
@@ -169,21 +178,21 @@ export default function SafetyPage() {
         {/* Community Rules */}
         <section className="mb-12">
           <div className="flex items-center gap-2 mb-2">
-            <Users size={16} className="text-indigo-400" />
-            <span className="text-xs font-semibold uppercase tracking-wider text-indigo-400">Community Rules</span>
+            <Users size={16} className="text-indigo-500" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600">Community Rules</span>
           </div>
-          <h2 className="text-2xl font-black mb-6">What&apos;s Allowed vs. Prohibited</h2>
+          <h2 className={`text-2xl font-black mb-6 ${isLight ? 'text-gray-900' : ''}`}>What&apos;s Allowed vs. Prohibited</h2>
           <div className="grid md:grid-cols-2 gap-4">
             {/* Allowed */}
             <div className="glass-card rounded-2xl p-6">
               <div className="flex items-center gap-2 mb-4">
-                <CheckCircle2 size={18} className="text-emerald-400" />
-                <h3 className="font-bold text-emerald-300">Allowed</h3>
+                <CheckCircle2 size={18} className="text-emerald-500" />
+                <h3 className={`font-bold ${isLight ? 'text-emerald-700' : 'text-emerald-300'}`}>Allowed</h3>
               </div>
               <ul className="space-y-3">
                 {ALLOWED.map((item, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-sm text-gray-300">
-                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 flex-shrink-0" />
+                  <li key={i} className={`flex items-start gap-2.5 text-sm ${isLight ? 'text-gray-600' : 'text-gray-300'}`}>
+                    <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 mt-1.5 flex-shrink-0" />
                     {item}
                   </li>
                 ))}
@@ -193,13 +202,13 @@ export default function SafetyPage() {
             {/* Prohibited */}
             <div className="glass-card rounded-2xl p-6">
               <div className="flex items-center gap-2 mb-4">
-                <XCircle size={18} className="text-red-400" />
-                <h3 className="font-bold text-red-300">Prohibited</h3>
+                <XCircle size={18} className="text-red-500" />
+                <h3 className={`font-bold ${isLight ? 'text-red-600' : 'text-red-300'}`}>Prohibited</h3>
               </div>
               <ul className="space-y-3">
                 {PROHIBITED.map((item, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-sm text-gray-300">
-                    <div className="w-1.5 h-1.5 rounded-full bg-red-400 mt-1.5 flex-shrink-0" />
+                  <li key={i} className={`flex items-start gap-2.5 text-sm ${isLight ? 'text-gray-600' : 'text-gray-300'}`}>
+                    <div className="w-1.5 h-1.5 rounded-full bg-red-500 mt-1.5 flex-shrink-0" />
                     {item}
                   </li>
                 ))}
@@ -211,19 +220,19 @@ export default function SafetyPage() {
         {/* How to Report */}
         <section className="mb-12">
           <div className="flex items-center gap-2 mb-2">
-            <AlertTriangle size={16} className="text-orange-400" />
-            <span className="text-xs font-semibold uppercase tracking-wider text-orange-400">Reporting</span>
+            <AlertTriangle size={16} className="text-orange-500" />
+            <span className="text-xs font-semibold uppercase tracking-wider text-orange-600">Reporting</span>
           </div>
-          <h2 className="text-2xl font-black mb-6">How to Report a Violation</h2>
+          <h2 className={`text-2xl font-black mb-6 ${isLight ? 'text-gray-900' : ''}`}>How to Report a Violation</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {HOW_TO_REPORT.map((step, i) => (
               <div key={i} className="glass-card rounded-2xl p-6 relative">
-                <span className="text-5xl font-black text-white/[0.03] absolute top-4 right-4 select-none">{step.step}</span>
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center mb-4 text-sm font-bold shadow-lg shadow-orange-500/20">
+                <span className={`text-5xl font-black absolute top-4 right-4 select-none ${isLight ? 'text-gray-200' : 'text-white/[0.03]'}`}>{step.step}</span>
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center mb-4 text-sm font-bold shadow-lg shadow-orange-500/20 text-white">
                   {step.step}
                 </div>
-                <h3 className="font-bold text-sm text-white mb-1.5">{step.title}</h3>
-                <p className="text-xs text-gray-400 leading-relaxed">{step.desc}</p>
+                <h3 className={`font-bold text-sm mb-1.5 ${isLight ? 'text-gray-900' : 'text-white'}`}>{step.title}</h3>
+                <p className={`text-xs leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-400'}`}>{step.desc}</p>
               </div>
             ))}
           </div>
@@ -233,12 +242,12 @@ export default function SafetyPage() {
         <section className="mb-12">
           <div className="glass-card rounded-2xl p-7">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center shadow-lg">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center shadow-lg text-white">
                 <AlertTriangle size={18} />
               </div>
-              <h2 className="text-xl font-black">Enforcement & Consequences</h2>
+              <h2 className={`text-xl font-black ${isLight ? 'text-gray-900' : ''}`}>Enforcement & Consequences</h2>
             </div>
-            <div className="space-y-3 text-sm text-gray-400">
+            <div className={`space-y-3 text-sm ${isLight ? 'text-gray-600' : 'text-gray-400'}`}>
               <p className="leading-relaxed">
                 We take violations of our community guidelines seriously. Depending on the severity and frequency of violations, we may take the following actions:
               </p>
@@ -249,8 +258,8 @@ export default function SafetyPage() {
                   { level: 'Permanent Ban', desc: 'Severe violations — especially CSAM — result in immediate and permanent removal plus law enforcement referral.', color: 'border-red-500/30 bg-red-500/5' },
                 ].map((e, i) => (
                   <div key={i} className={`rounded-xl p-4 border ${e.color}`}>
-                    <div className="font-bold text-white text-sm mb-1.5">{e.level}</div>
-                    <p className="text-xs text-gray-400 leading-relaxed">{e.desc}</p>
+                    <div className={`font-bold text-sm mb-1.5 ${isLight ? 'text-gray-900' : 'text-white'}`}>{e.level}</div>
+                    <p className={`text-xs leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-400'}`}>{e.desc}</p>
                   </div>
                 ))}
               </div>
@@ -259,20 +268,20 @@ export default function SafetyPage() {
         </section>
 
         {/* Footer nav */}
-        <div className="border-t border-white/5 pt-10 pb-6">
-          <p className="text-xs text-gray-600 mb-6 text-center">Also read our other policies</p>
+        <div className={`border-t pt-10 pb-6 ${isLight ? 'border-gray-200' : 'border-white/5'}`}>
+          <p className={`text-xs mb-6 text-center ${isLight ? 'text-gray-500' : 'text-gray-600'}`}>Also read our other policies</p>
           <div className="flex flex-wrap justify-center gap-4">
-            <Link to={ROUTES.TERMS} className="text-sm text-gray-500 hover:text-emerald-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.TERMS} className="text-sm text-gray-500 hover:text-emerald-500 transition-colors underline-offset-4 hover:underline">
               Terms of Service
             </Link>
-            <Link to={ROUTES.PRIVACY} className="text-sm text-gray-500 hover:text-emerald-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.PRIVACY} className="text-sm text-gray-500 hover:text-emerald-500 transition-colors underline-offset-4 hover:underline">
               Privacy Policy
             </Link>
-            <Link to={ROUTES.HELP} className="text-sm text-gray-500 hover:text-emerald-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.HELP} className="text-sm text-gray-500 hover:text-emerald-500 transition-colors underline-offset-4 hover:underline">
               Help Center
             </Link>
           </div>
-          <p className="text-xs text-gray-700 text-center mt-8">© {new Date().getFullYear()} Oolo. All rights reserved.</p>
+          <p className={`text-xs text-center mt-8 ${isLight ? 'text-gray-500' : 'text-gray-700'}`}>© {new Date().getFullYear()} Oolo. All rights reserved.</p>
         </div>
       </div>
     </div>

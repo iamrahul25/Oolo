@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, FileText, ChevronDown, ChevronUp } from 'lucide-react'
+import { useTheme } from '../../context/ThemeContext'
 import { ROUTES } from '../../routes'
 
 const SECTIONS = [
@@ -62,23 +63,23 @@ const SECTIONS = [
   },
 ]
 
-function AccordionSection({ title, content }: { title: string; content: string }) {
+function AccordionSection({ title, content, isLight }: { title: string; content: string; isLight: boolean }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="border border-white/8 rounded-2xl overflow-hidden transition-all">
+    <div className={`border rounded-2xl overflow-hidden transition-all ${isLight ? 'border-gray-200 bg-white' : 'border-white/8'}`}>
       <button
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-6 py-5 text-left hover:bg-white/4 transition-colors cursor-pointer"
+        className={`w-full flex items-center justify-between px-6 py-5 text-left transition-colors cursor-pointer ${isLight ? 'hover:bg-gray-50' : 'hover:bg-white/4'}`}
       >
-        <span className="font-semibold text-white text-sm md:text-base">{title}</span>
+        <span className={`font-semibold text-sm md:text-base ${isLight ? 'text-gray-900' : 'text-white'}`}>{title}</span>
         {open ? (
-          <ChevronUp size={18} className="text-indigo-400 flex-shrink-0 ml-4" />
+          <ChevronUp size={18} className="text-indigo-500 flex-shrink-0 ml-4" />
         ) : (
-          <ChevronDown size={18} className="text-gray-500 flex-shrink-0 ml-4" />
+          <ChevronDown size={18} className={isLight ? 'text-gray-400' : 'text-gray-500'} flex-shrink-0 ml-4 />
         )}
       </button>
       {open && (
-        <div className="px-6 pb-6 text-gray-400 text-sm leading-relaxed border-t border-white/5 pt-4">
+        <div className={`px-6 pb-6 text-sm leading-relaxed border-t pt-4 ${isLight ? 'text-gray-600 border-gray-100' : 'text-gray-400 border-white/5'}`}>
           {content}
         </div>
       )}
@@ -88,35 +89,43 @@ function AccordionSection({ title, content }: { title: string; content: string }
 
 export default function TermsPage() {
   const navigate = useNavigate()
+  const { theme } = useTheme()
+  const isLight = theme === 'light'
   return (
-    <div className="fixed inset-0 bg-[#09090f] text-white z-[200] overflow-y-auto font-['Inter',sans-serif]">
+    <div className={`fixed inset-0 z-[200] overflow-y-auto font-['Inter',sans-serif] ${isLight ? 'bg-gray-50 text-gray-900 page-light' : 'bg-[#09090f] text-white'}`}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: #111; }
         ::-webkit-scrollbar-thumb { background: #333; border-radius: 999px; }
+        .page-light ::-webkit-scrollbar-track { background: #e5e7eb; }
+        .page-light ::-webkit-scrollbar-thumb { background: #9ca3af; }
         .glass-card {
           background: rgba(255,255,255,0.03);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
           border: 1px solid rgba(255,255,255,0.07);
         }
+        .page-light .glass-card {
+          background: rgba(255,255,255,0.9);
+          border: 1px solid rgba(0,0,0,0.08);
+        }
       `}</style>
 
       {/* Header */}
-      <div className="sticky top-0 z-10 bg-[#09090f]/90 backdrop-blur-xl border-b border-white/5">
+      <div className={`sticky top-0 z-10 backdrop-blur-xl border-b ${isLight ? 'bg-gray-50/95 border-gray-200' : 'bg-[#09090f]/90 border-white/5'}`}>
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center gap-4">
           <button
             onClick={() => navigate(-1)}
-            className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors cursor-pointer group"
+            className={`flex items-center gap-2 transition-colors cursor-pointer group ${isLight ? 'text-gray-500 hover:text-gray-900' : 'text-gray-400 hover:text-white'}`}
           >
             <ArrowLeft size={20} className="group-hover:-translate-x-0.5 transition-transform" />
             <span className="text-sm font-medium">Back</span>
           </button>
-          <div className="h-5 w-px bg-white/10" />
+          <div className={`h-5 w-px ${isLight ? 'bg-gray-300' : 'bg-white/10'}`} />
           <div className="flex items-center gap-2.5">
             <img src="/images/image3.png" alt="Oolo" className="w-7 h-7 rounded-lg" />
-            <span className="font-bold text-white">Oolo</span>
+            <span className={`font-bold ${isLight ? 'text-gray-900' : 'text-white'}`}>Oolo</span>
           </div>
         </div>
       </div>
@@ -124,17 +133,17 @@ export default function TermsPage() {
       {/* Hero */}
       <div className="max-w-4xl mx-auto px-6 pt-14 pb-10">
         <div className="flex items-center gap-4 mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20 text-white">
             <FileText size={26} />
           </div>
           <div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tight">Terms of Service</h1>
-            <p className="text-gray-500 text-sm mt-0.5">Last updated: March 12, 2026</p>
+            <h1 className={`text-3xl md:text-4xl font-black tracking-tight ${isLight ? 'text-gray-900' : ''}`}>Terms of Service</h1>
+            <p className={`text-sm mt-0.5 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>Last updated: March 12, 2026</p>
           </div>
         </div>
 
         <div className="glass-card rounded-2xl p-6 mb-10">
-          <p className="text-gray-300 leading-relaxed">
+          <p className={`leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-300'}`}>
             Welcome to Oolo. These Terms of Service govern your use of our platform and services. Please read them carefully before using Oolo. By creating an account or accessing our platform, you agree to be legally bound by these terms.
           </p>
         </div>
@@ -142,25 +151,25 @@ export default function TermsPage() {
         {/* Accordion Sections */}
         <div className="space-y-3 mb-14">
           {SECTIONS.map((s, i) => (
-            <AccordionSection key={i} title={s.title} content={s.content} />
+            <AccordionSection key={i} title={s.title} content={s.content} isLight={isLight} />
           ))}
         </div>
 
         {/* Footer nav */}
-        <div className="border-t border-white/5 pt-10 pb-6">
-          <p className="text-xs text-gray-600 mb-6 text-center">Also read our other policies</p>
+        <div className={`border-t pt-10 pb-6 ${isLight ? 'border-gray-200' : 'border-white/5'}`}>
+          <p className={`text-xs mb-6 text-center ${isLight ? 'text-gray-500' : 'text-gray-600'}`}>Also read our other policies</p>
           <div className="flex flex-wrap justify-center gap-4">
-            <Link to={ROUTES.PRIVACY} className="text-sm text-gray-500 hover:text-indigo-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.PRIVACY} className="text-sm text-gray-500 hover:text-indigo-500 transition-colors underline-offset-4 hover:underline">
               Privacy Policy
             </Link>
-            <Link to={ROUTES.SAFETY} className="text-sm text-gray-500 hover:text-indigo-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.SAFETY} className="text-sm text-gray-500 hover:text-indigo-500 transition-colors underline-offset-4 hover:underline">
               Safety & Guidelines
             </Link>
-            <Link to={ROUTES.HELP} className="text-sm text-gray-500 hover:text-indigo-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.HELP} className="text-sm text-gray-500 hover:text-indigo-500 transition-colors underline-offset-4 hover:underline">
               Help Center
             </Link>
           </div>
-          <p className="text-xs text-gray-700 text-center mt-8">© {new Date().getFullYear()} Oolo. All rights reserved.</p>
+          <p className={`text-xs text-center mt-8 ${isLight ? 'text-gray-500' : 'text-gray-700'}`}>© {new Date().getFullYear()} Oolo. All rights reserved.</p>
         </div>
       </div>
     </div>

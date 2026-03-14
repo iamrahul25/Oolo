@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Lock, ChevronDown, ChevronUp, Eye, Database, Share2, Shield, Bell, Globe, Trash2, Mail } from 'lucide-react'
+import { useTheme } from '../../context/ThemeContext'
 import { ROUTES } from '../../routes'
 
 const HIGHLIGHTS = [
@@ -98,28 +99,40 @@ const SECTIONS = [
   },
 ]
 
-function SectionCard({ section }: { section: typeof SECTIONS[0] }) {
+const SECTION_COLORS_LIGHT: Record<string, string> = {
+  'text-violet-400': 'text-violet-600',
+  'text-indigo-400': 'text-indigo-600',
+  'text-blue-400': 'text-blue-600',
+  'text-emerald-400': 'text-emerald-600',
+  'text-cyan-400': 'text-cyan-600',
+  'text-pink-400': 'text-pink-600',
+  'text-red-400': 'text-red-600',
+  'text-gray-400': 'text-gray-600',
+}
+
+function SectionCard({ section, isLight }: { section: typeof SECTIONS[0]; isLight: boolean }) {
   const [open, setOpen] = useState(true)
   const Icon = section.icon
+  const iconColor = isLight ? (SECTION_COLORS_LIGHT[section.color] ?? section.color) : section.color
   return (
     <div className="glass-card rounded-2xl overflow-hidden">
       <button
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-6 py-5 text-left hover:bg-white/3 transition-colors cursor-pointer"
+        className={`w-full flex items-center justify-between px-6 py-5 text-left transition-colors cursor-pointer ${isLight ? 'hover:bg-gray-50' : 'hover:bg-white/3'}`}
       >
         <div className="flex items-center gap-3">
-          <Icon size={18} className={section.color} />
-          <h2 className="font-bold text-white">{section.title}</h2>
+          <Icon size={18} className={iconColor} />
+          <h2 className={`font-bold ${isLight ? 'text-gray-900' : 'text-white'}`}>{section.title}</h2>
         </div>
-        {open ? <ChevronUp size={16} className="text-gray-500" /> : <ChevronDown size={16} className="text-gray-500" />}
+        {open ? <ChevronUp size={16} className={isLight ? 'text-gray-400' : 'text-gray-500'} /> : <ChevronDown size={16} className={isLight ? 'text-gray-400' : 'text-gray-500'} />}
       </button>
 
       {open && (
-        <div className="px-6 pb-6 space-y-4 border-t border-white/5">
+        <div className={`px-6 pb-6 space-y-4 border-t pt-4 ${isLight ? 'border-gray-100' : 'border-white/5'}`}>
           {section.items.map((item, i) => (
             <div key={i} className="pt-4">
-              <h3 className="text-sm font-semibold text-gray-200 mb-1.5">{item.label}</h3>
-              <p className="text-sm text-gray-400 leading-relaxed">{item.text}</p>
+              <h3 className={`text-sm font-semibold mb-1.5 ${isLight ? 'text-gray-800' : 'text-gray-200'}`}>{item.label}</h3>
+              <p className={`text-sm leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-400'}`}>{item.text}</p>
             </div>
           ))}
         </div>
@@ -130,35 +143,43 @@ function SectionCard({ section }: { section: typeof SECTIONS[0] }) {
 
 export default function PrivacyPolicyPage() {
   const navigate = useNavigate()
+  const { theme } = useTheme()
+  const isLight = theme === 'light'
   return (
-    <div className="fixed inset-0 bg-[#09090f] text-white z-[200] overflow-y-auto font-['Inter',sans-serif]">
+    <div className={`fixed inset-0 z-[200] overflow-y-auto font-['Inter',sans-serif] ${isLight ? 'bg-gray-50 text-gray-900 page-light' : 'bg-[#09090f] text-white'}`}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: #111; }
         ::-webkit-scrollbar-thumb { background: #333; border-radius: 999px; }
+        .page-light ::-webkit-scrollbar-track { background: #e5e7eb; }
+        .page-light ::-webkit-scrollbar-thumb { background: #9ca3af; }
         .glass-card {
           background: rgba(255,255,255,0.03);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
           border: 1px solid rgba(255,255,255,0.07);
         }
+        .page-light .glass-card {
+          background: rgba(255,255,255,0.9);
+          border: 1px solid rgba(0,0,0,0.08);
+        }
       `}</style>
 
       {/* Header */}
-      <div className="sticky top-0 z-10 bg-[#09090f]/90 backdrop-blur-xl border-b border-white/5">
+      <div className={`sticky top-0 z-10 backdrop-blur-xl border-b ${isLight ? 'bg-gray-50/95 border-gray-200' : 'bg-[#09090f]/90 border-white/5'}`}>
         <div className="max-w-4xl mx-auto px-6 py-4 flex items-center gap-4">
           <button
             onClick={() => navigate(-1)}
-            className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors cursor-pointer group"
+            className={`flex items-center gap-2 transition-colors cursor-pointer group ${isLight ? 'text-gray-500 hover:text-gray-900' : 'text-gray-400 hover:text-white'}`}
           >
             <ArrowLeft size={20} className="group-hover:-translate-x-0.5 transition-transform" />
             <span className="text-sm font-medium">Back</span>
           </button>
-          <div className="h-5 w-px bg-white/10" />
+          <div className={`h-5 w-px ${isLight ? 'bg-gray-300' : 'bg-white/10'}`} />
           <div className="flex items-center gap-2.5">
             <img src="/images/image3.png" alt="Oolo" className="w-7 h-7 rounded-lg" />
-            <span className="font-bold text-white">Oolo</span>
+            <span className={`font-bold ${isLight ? 'text-gray-900' : 'text-white'}`}>Oolo</span>
           </div>
         </div>
       </div>
@@ -166,18 +187,18 @@ export default function PrivacyPolicyPage() {
       <div className="max-w-4xl mx-auto px-6 pt-14 pb-10">
         {/* Hero */}
         <div className="flex items-center gap-4 mb-6">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-lg shadow-violet-500/20">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-lg shadow-violet-500/20 text-white">
             <Lock size={26} />
           </div>
           <div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tight">Privacy Policy</h1>
-            <p className="text-gray-500 text-sm mt-0.5">Last updated: March 12, 2026</p>
+            <h1 className={`text-3xl md:text-4xl font-black tracking-tight ${isLight ? 'text-gray-900' : ''}`}>Privacy Policy</h1>
+            <p className={`text-sm mt-0.5 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>Last updated: March 12, 2026</p>
           </div>
         </div>
 
         {/* Intro */}
         <div className="glass-card rounded-2xl p-6 mb-8">
-          <p className="text-gray-300 leading-relaxed">
+          <p className={`leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-300'}`}>
             At Oolo, your privacy is a core principle — not an afterthought. This policy explains what data we collect, how we use it, and the choices you have. We&apos;ve written it in plain language so it&apos;s actually useful to you.
           </p>
         </div>
@@ -188,11 +209,11 @@ export default function PrivacyPolicyPage() {
             const Icon = h.icon
             return (
               <div key={i} className="glass-card rounded-2xl p-5">
-                <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${h.color} flex items-center justify-center mb-3 shadow-lg`}>
+                <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${h.color} flex items-center justify-center mb-3 shadow-lg text-white`}>
                   <Icon size={18} />
                 </div>
-                <h3 className="font-bold text-sm text-white mb-1">{h.title}</h3>
-                <p className="text-xs text-gray-500 leading-relaxed">{h.desc}</p>
+                <h3 className={`font-bold text-sm mb-1 ${isLight ? 'text-gray-900' : 'text-white'}`}>{h.title}</h3>
+                <p className={`text-xs leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-500'}`}>{h.desc}</p>
               </div>
             )
           })}
@@ -201,25 +222,25 @@ export default function PrivacyPolicyPage() {
         {/* Sections */}
         <div className="space-y-4 mb-14">
           {SECTIONS.map((s, i) => (
-            <SectionCard key={i} section={s} />
+            <SectionCard key={i} section={s} isLight={isLight} />
           ))}
         </div>
 
         {/* Footer nav */}
-        <div className="border-t border-white/5 pt-10 pb-6">
-          <p className="text-xs text-gray-600 mb-6 text-center">Also read our other policies</p>
+        <div className={`border-t pt-10 pb-6 ${isLight ? 'border-gray-200' : 'border-white/5'}`}>
+          <p className={`text-xs mb-6 text-center ${isLight ? 'text-gray-500' : 'text-gray-600'}`}>Also read our other policies</p>
           <div className="flex flex-wrap justify-center gap-4">
-            <Link to={ROUTES.TERMS} className="text-sm text-gray-500 hover:text-violet-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.TERMS} className="text-sm text-gray-500 hover:text-violet-500 transition-colors underline-offset-4 hover:underline">
               Terms of Service
             </Link>
-            <Link to={ROUTES.SAFETY} className="text-sm text-gray-500 hover:text-violet-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.SAFETY} className="text-sm text-gray-500 hover:text-violet-500 transition-colors underline-offset-4 hover:underline">
               Safety & Guidelines
             </Link>
-            <Link to={ROUTES.HELP} className="text-sm text-gray-500 hover:text-violet-400 transition-colors underline-offset-4 hover:underline">
+            <Link to={ROUTES.HELP} className="text-sm text-gray-500 hover:text-violet-500 transition-colors underline-offset-4 hover:underline">
               Help Center
             </Link>
           </div>
-          <p className="text-xs text-gray-700 text-center mt-8">© {new Date().getFullYear()} Oolo. All rights reserved.</p>
+          <p className={`text-xs text-center mt-8 ${isLight ? 'text-gray-500' : 'text-gray-700'}`}>© {new Date().getFullYear()} Oolo. All rights reserved.</p>
         </div>
       </div>
     </div>
