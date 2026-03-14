@@ -120,7 +120,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
   const gameTabHandlersRef = useRef<GameTabContentRef | null>(null)
   const { theme, setTheme, toggleTheme } = useTheme()
-  const storedUser = getStoredUser()
+  const _storedUser = getStoredUser()
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
@@ -926,7 +926,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       pendingCandidatesRef.current = []
       pendingSignalsRef.current = []
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   function handleNext() {

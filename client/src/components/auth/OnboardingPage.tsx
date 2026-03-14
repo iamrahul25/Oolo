@@ -116,7 +116,7 @@ export default function OnboardingPage() {
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
                   <Users className="w-6 h-6 text-[#1337ec]" />
-                  <h2 className="text-xl font-bold text-gray-900">What's your gender?</h2>
+                  <h2 className="text-xl font-bold text-gray-900">What&apos;s your gender?</h2>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   {GENDERS.map(({ value, label, emoji }) => (
