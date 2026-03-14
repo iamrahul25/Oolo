@@ -78,7 +78,7 @@ const FAQS: Record<string, { q: string; a: string }[]> = {
   account: [
     {
       q: 'How do I sign in to Oolo?',
-      a: 'Oolo uses Google Sign-In for authenticated accounts. Click "Sign in with Google" and authorize Oolo to access your Google profile. Alternatively, you can use "Continue as guest" which gives you immediate access without an account, though guest sessions have limited features.',
+      a: 'Oolo uses Google Sign-In. Click "Sign in with Google" and authorize Oolo to access your Google profile to get started.',
     },
     {
       q: 'How do I delete my account?',
@@ -90,7 +90,7 @@ const FAQS: Record<string, { q: string; a: string }[]> = {
     },
     {
       q: 'Can I use Oolo without an account?',
-      a: 'Yes. You can continue as a guest without signing in. Guest users can access core calling and game features, but may have limited access to certain settings, preferences, and premium features.',
+      a: 'No. You need to sign in with Google to use Oolo. This helps us maintain a secure and trusted community.',
     },
   ],
   billing: [

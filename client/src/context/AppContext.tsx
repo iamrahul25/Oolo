@@ -22,7 +22,6 @@ export interface AppContextValue {
   handleEndCall: () => void
   handleLogout: () => void
   handleSignIn: (user?: AuthUser) => void
-  handleContinueAsGuest: () => void
   handleOnboardingComplete: (data?: unknown) => void
 }
 

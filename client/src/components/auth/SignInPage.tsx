@@ -24,7 +24,7 @@ function displayNameFromUser(user: AuthUser | null): string {
 
 export default function SignInPage() {
   const { isDark } = useTheme()
-  const { handleSignIn, handleContinueAsGuest, onlineCount, queueCount } = useApp()
+  const { handleSignIn, onlineCount, queueCount } = useApp()
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
   /** When true, user chose to sign in with a different account — show Google button again */
@@ -80,10 +80,6 @@ export default function SignInPage() {
   const primaryBtnClass = isDark
     ? 'w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all shadow-lg hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 mb-2 flex items-center justify-center gap-3 cursor-pointer'
     : 'w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all shadow-lg hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 mb-2 flex items-center justify-center gap-3 cursor-pointer'
-
-  const guestBtnClass = isDark
-    ? 'w-full border border-white/10 text-gray-200 font-semibold py-3 px-6 rounded-2xl hover:bg-white/5 transition-all mb-5 cursor-pointer'
-    : 'w-full border border-gray-200 text-gray-800 font-semibold py-3 px-6 rounded-2xl hover:bg-gray-50 transition-all mb-5 cursor-pointer'
 
   const logoutBtnClass = isDark
     ? 'w-full border border-white/15 text-gray-300 font-semibold py-3 px-6 rounded-2xl hover:bg-white/5 hover:border-red-500/40 hover:text-red-300 transition-all mb-2 flex items-center justify-center gap-2 cursor-pointer'
@@ -197,10 +193,6 @@ export default function SignInPage() {
               )}
             </div>
           )}
-
-          <button type="button" onClick={handleContinueAsGuest} className={guestBtnClass}>
-            Continue as guest
-          </button>
 
           <div className={footerTextClass}>
             <Shield className="w-4 h-4 text-emerald-500" />

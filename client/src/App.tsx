@@ -190,18 +190,6 @@ export default function App() {
     navigate(ROUTES.ONBOARDING)
   }, [navigate])
 
-  const handleContinueAsGuest = useCallback(() => {
-    const guestName = getRandomName()
-    setUserName(guestName)
-    setIsSignedIn(true)
-    setIsOnboarded(true)
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'setUsername', username: guestName }))
-    }
-    setIsInCall(true)
-    navigate(ROUTES.CALL)
-  }, [navigate, ws])
-
   const handleOnboardingComplete = useCallback(async (data?: unknown) => {
     void data
     setIsOnboarded(true)
@@ -231,7 +219,6 @@ export default function App() {
     handleEndCall,
     handleLogout,
     handleSignIn,
-    handleContinueAsGuest,
     handleOnboardingComplete,
   }
 
