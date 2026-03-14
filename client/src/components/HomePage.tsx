@@ -1,17 +1,5 @@
 import React, { useState, useEffect } from 'react'
 
-// List of random meaningful names
-const RANDOM_NAMES = [
-  'John', 'Spider', 'Monkey', 'Lion', 'Hima', 'Tiger', 'Eagle', 'Wolf', 
-  'Bear', 'Fox', 'Dragon', 'Phoenix', 'Shark', 'Falcon', 'Panther', 'Hawk',
-  'Raven', 'Cobra', 'Jaguar', 'Leopard', 'Stallion', 'Thunder', 'Storm', 'Blaze',
-  'Shadow', 'Nova', 'Apex', 'Zenith', 'Vortex', 'Nexus', 'Orion', 'Atlas'
-]
-
-function getRandomName() {
-  return RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)]
-}
-
 // Check if running as installed PWA (standalone)
 function isStandalone() {
   return window.matchMedia('(display-mode: standalone)').matches ||
@@ -20,7 +8,7 @@ function isStandalone() {
 }
 
 export default function HomePage({ onlineCount, queueCount, onStartCall, ws, userId, userName, onUserNameChange }) {
-  const [localName, setLocalName] = useState(userName || getRandomName())
+  const [localName, setLocalName] = useState(userName || '')
   const [deferredPrompt, setDeferredPrompt] = useState(null)
   const [showInstallButton, setShowInstallButton] = useState(false)
 
@@ -65,11 +53,6 @@ export default function HomePage({ onlineCount, queueCount, onStartCall, ws, use
     }
   }
 
-  const handleRandomName = () => {
-    const newName = getRandomName()
-    setLocalName(newName)
-  }
-
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#667eea] to-[#764ba2] p-[15px]">
       <div className="bg-white rounded-[15px] p-[45px_30px] max-w-[375px] w-full shadow-[0_15px_45px_rgba(0,0,0,0.3)] text-center md:p-[30px_22.5px] sm:p-[22.5px_15px]">
@@ -97,25 +80,15 @@ export default function HomePage({ onlineCount, queueCount, onStartCall, ws, use
             <label htmlFor="user-name-input" className="block text-[0.7125rem] text-gray-600 mb-[6px] font-medium sm:text-[0.675rem] sm:mb-[4.5px]">
               Your Name
             </label>
-            <div className="flex gap-[6px] items-center">
-              <input
-                id="user-name-input"
-                type="text"
-                className="flex-1 p-[9px_12px] border-[1.5px] border-gray-300 rounded-[7.5px] text-[0.75rem] transition-all outline-none focus:border-[#667eea] focus:ring-[2.25px] focus:ring-[rgba(102,126,234,0.1)] md:text-[0.7125rem] md:p-[7.5px_10.5px] sm:text-[0.675rem] sm:p-[7.5px_9px]"
-                value={localName}
-                onChange={(e) => setLocalName(e.target.value)}
-                placeholder="Enter your name"
-                maxLength={20}
-              />
-              <button 
-                type="button"
-                className="bg-gradient-to-br from-[#667eea] to-[#764ba2] text-white border-none rounded-[7.5px] p-[9px_12px] text-[0.9rem] cursor-pointer transition-all min-w-[37.5px] hover:-translate-y-[1.5px] hover:shadow-[0_3px_9px_rgba(102,126,234,0.3)] active:translate-y-0 md:p-[7.5px_10.5px] md:text-[0.825rem] md:min-w-[33.75px] sm:p-[7.5px_9px] sm:text-[0.75rem] sm:min-w-[30px]"
-                onClick={handleRandomName}
-                title="Generate random name"
-              >
-                🎲
-              </button>
-            </div>
+            <input
+              id="user-name-input"
+              type="text"
+              className="w-full p-[9px_12px] border-[1.5px] border-gray-300 rounded-[7.5px] text-[0.75rem] transition-all outline-none focus:border-[#667eea] focus:ring-[2.25px] focus:ring-[rgba(102,126,234,0.1)] md:text-[0.7125rem] md:p-[7.5px_10.5px] sm:text-[0.675rem] sm:p-[7.5px_9px]"
+              value={localName}
+              onChange={(e) => setLocalName(e.target.value)}
+              placeholder="Enter your name"
+              maxLength={20}
+            />
           </div>
 
           {userId && (

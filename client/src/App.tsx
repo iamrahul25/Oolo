@@ -10,7 +10,7 @@ import SafetyPage from './components/legal/SafetyPage'
 import HelpCenterPage from './components/legal/HelpCenterPage'
 import { AppContext, type AppContextValue } from './context/AppContext'
 import type { AuthUser } from './lib/authApi'
-import { fetchMe } from './lib/authApi'
+import { fetchMe, getStoredUser } from './lib/authApi'
 import { ROUTES } from './routes'
 
 const _serverUrl = (import.meta.env.VITE_SIGNALING_SERVER_URL as string) || 'http://localhost:4001'
@@ -47,16 +47,7 @@ async function registerPushSubscription(socket: WebSocket, vapidPublicKey: strin
   }
 }
 
-const RANDOM_NAMES = [
-  'John', 'Spider', 'Monkey', 'Lion', 'Hima', 'Tiger', 'Eagle', 'Wolf',
-  'Bear', 'Fox', 'Dragon', 'Phoenix', 'Shark', 'Falcon', 'Panther', 'Hawk',
-  'Raven', 'Cobra', 'Jaguar', 'Leopard', 'Stallion', 'Thunder', 'Storm', 'Blaze',
-  'Shadow', 'Nova', 'Apex', 'Zenith', 'Vortex', 'Nexus', 'Orion', 'Atlas'
-]
-
-function getRandomName(): string {
-  return RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)]
-}
+const GUEST_NAME = 'Guest'
 
 export default function App() {
   const navigate = useNavigate()
@@ -65,7 +56,14 @@ export default function App() {
   const [queueCount, setQueueCount] = useState(0)
   const [isInCall, setIsInCall] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
-  const [userName, setUserName] = useState(getRandomName())
+  const [userName, setUserName] = useState<string>(() => {
+    const stored = getStoredUser()
+    if (stored?.name) {
+      const first = stored.name.trim().split(/\s+/)[0]
+      if (first) return first
+    }
+    return GUEST_NAME
+  })
   const [lobbyNotification, setLobbyNotification] = useState<{ userName: string; message: string; shownAt: number } | null>(null)
   const [isSignedIn, setIsSignedIn] = useState(false)
   const [isOnboarded, setIsOnboarded] = useState(false)
@@ -140,7 +138,7 @@ export default function App() {
 
   const startCall = useCallback((nameOverride?: string) => {
     setUserName((prev) => {
-      const finalName = nameOverride || prev || getRandomName()
+      const finalName = nameOverride || prev || GUEST_NAME
       if (ws && ws.readyState === WebSocket.OPEN && finalName) {
         ws.send(JSON.stringify({ type: 'setUsername', username: finalName }))
       }
@@ -166,7 +164,12 @@ export default function App() {
   const handleSignIn = useCallback(async (user?: AuthUser) => {
     if (user?.name) {
       const first = user.name.trim().split(/\s+/)[0]
-      if (first) setUserName(first)
+      if (first) {
+        setUserName(first)
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'setUsername', username: first }))
+        }
+      }
     }
     setIsSignedIn(true)
 
@@ -178,7 +181,12 @@ export default function App() {
         setIsInCall(true)
         if (me.name) {
           const first = me.name.trim().split(/\s+/)[0]
-          if (first) setUserName(first)
+          if (first) {
+            setUserName(first)
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'setUsername', username: first }))
+            }
+          }
         }
         navigate(ROUTES.CALL)
         return
@@ -188,13 +196,13 @@ export default function App() {
     }
 
     navigate(ROUTES.ONBOARDING)
-  }, [navigate])
+  }, [navigate, ws])
 
   const handleOnboardingComplete = useCallback(async (data?: unknown) => {
     void data
     setIsOnboarded(true)
     setUserName((prev) => {
-      const finalName = prev || getRandomName()
+      const finalName = prev || GUEST_NAME
       if (ws && ws.readyState === WebSocket.OPEN && finalName) {
         ws.send(JSON.stringify({ type: 'setUsername', username: finalName }))
       }
