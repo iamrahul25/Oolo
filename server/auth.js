@@ -102,6 +102,39 @@ function signAppJwt(userRow) {
 }
 
 /**
+ * If req.user has sub (Google ID) but no userId (e.g. JWT issued when DB was down),
+ * look up or upsert the user by google_id and set req.user.userId so the session is valid.
+ */
+async function ensureUserIdFromDb(req) {
+  if (req.user.userId || !req.user.sub || !process.env.DATABASE_URL) return;
+  let client;
+  try {
+    client = await pool.connect();
+    let result = await client.query('SELECT id FROM users WHERE google_id = $1', [req.user.sub]);
+    if (result.rows.length > 0) {
+      req.user.userId = result.rows[0].id;
+      return;
+    }
+    // No row yet (e.g. sign-in happened when DB was down) — upsert so this session gets a userId
+    result = await client.query(
+      `INSERT INTO users (google_id, email, name, picture, email_verified)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (google_id)
+       DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, picture = EXCLUDED.picture, updated_at = now()
+       RETURNING id`,
+      [req.user.sub, req.user.email || null, req.user.name || null, req.user.picture || null, false]
+    );
+    if (result.rows.length > 0) {
+      req.user.userId = result.rows[0].id;
+    }
+  } catch (e) {
+    console.warn('Could not resolve userId from DB:', e.message || e);
+  } finally {
+    if (client) client.release();
+  }
+}
+
+/**
  * Express middleware: Authorization: Bearer <app-jwt>
  * Sets req.user = { sub, email, name, picture } from JWT payload.
  */
@@ -172,6 +205,7 @@ function createAuthRouter(log) {
   });
 
   router.get('/api/me', requireAuth, async (req, res) => {
+    await ensureUserIdFromDb(req);
     if (!process.env.DATABASE_URL || !req.user.userId) {
       return res.json({ user: req.user });
     }
@@ -200,6 +234,7 @@ function createAuthRouter(log) {
   });
 
   router.post('/api/onboarding', requireAuth, async (req, res) => {
+    await ensureUserIdFromDb(req);
     const { gender, country } = req.body || {};
     if (!req.user.userId) {
       return res.status(400).json({ error: 'No database user ID in session. Sign in again.' });
