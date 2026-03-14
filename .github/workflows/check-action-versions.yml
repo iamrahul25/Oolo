@@ -1,0 +1,119 @@
+name: Check Action Versions
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - master
+  schedule:
+    - cron: "0 0 * * MON" # Run weekly on Mondays
+  workflow_dispatch: # Allow manual triggers
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  check-versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract action versions from workflows
+        id: extract
+        run: |
+          grep -rh "uses:.*@" .github/workflows/*.yml | \
+            sed 's/.*uses: *//' | \
+            sed 's/ *$//' | \
+            sed 's/ *#.*//' | \
+            sort -u > versions.txt
+          echo "Actions found:"
+          cat versions.txt
+
+      - name: Check versions and manage issues
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const lines = fs.readFileSync('versions.txt', 'utf8')
+              .split('\n')
+              .map(l => l.trim())
+              .filter(l => l && l.includes('@'));
+
+            // Deduplicate (same action may appear in multiple workflows)
+            const seen = new Set();
+            const versions = [];
+            for (const line of lines) {
+              if (seen.has(line)) continue;
+              seen.add(line);
+              const atIdx = line.lastIndexOf('@');
+              const actionPart = line.slice(0, atIdx);
+              const currentVersion = line.slice(atIdx + 1);
+              versions.push({
+                action: line,
+                currentVersion,
+                owner: actionPart.split('/')[0],
+                repo: actionPart.split('/').slice(1).join('/'),
+              });
+            }
+
+            // Close existing version check issues
+            const { data: existingIssues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: ['action-version-check'],
+            });
+
+            for (const issue of existingIssues) {
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                state: 'closed',
+              });
+            }
+
+            const outdatedActions = [];
+
+            for (const { action, currentVersion, owner, repo } of versions) {
+              try {
+                const { data: latest } = await github.rest.repos.getLatestRelease({
+                  owner,
+                  repo,
+                });
+                const latestVersion = latest.tag_name;
+                if (latestVersion !== currentVersion) {
+                  outdatedActions.push({
+                    action,
+                    currentVersion,
+                    latestVersion,
+                  });
+                }
+              } catch (err) {
+                console.log(`Could not check ${action}: ${err.message}`);
+              }
+            }
+
+            if (outdatedActions.length > 0) {
+              const body = `# Outdated GitHub Actions
+
+              The following actions have newer versions available:
+
+              | Action | Current | Latest |
+              |--------|---------|--------|
+              ${outdatedActions.map(a => `| \`${a.action}\` | ${a.currentVersion} | ${a.latestVersion} |`).join('\n')}
+
+              Please update these in the workflow files under \`.github/workflows/\`.`;
+
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: '⚠️ GitHub Actions version updates available',
+                body,
+                labels: ['action-version-check'],
+              });
+            }
