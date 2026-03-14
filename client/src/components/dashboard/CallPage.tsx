@@ -15,6 +15,8 @@ import GuessAnimalSoundInCall from '../games/GuessAnimalSoundInCall'
 import TapRaceInCall from '../games/TapRaceInCall'
 import RockPaperScissorsInCall from '../games/RockPaperScissorsInCall'
 import GuessCountryFlagInCall from '../games/GuessCountryFlagInCall'
+import { getStoredUser } from '../../lib/authApi'
+import { getCountryFlagAndName } from '../../lib/countryFlags'
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -31,6 +33,21 @@ const VIDEO_QUALITY_PRESETS = {
 
 type VideoQuality = keyof typeof VIDEO_QUALITY_PRESETS
 
+/** Format video label: "Name (🇺🇸 Country) - Gender" or "Name (You) (🇺🇸 Country) - Gender" */
+function formatUserVideoLabel(
+  name: string,
+  country: string | null | undefined,
+  gender: string | null | undefined,
+  isYou: boolean
+): string {
+  const displayName = name || (isYou ? 'You' : 'Guest')
+  const youSuffix = isYou ? ' (You)' : ''
+  const countryPart = country ? ` (${getCountryFlagAndName(country)})` : ''
+  const genderDisplay = gender ? gender.charAt(0).toUpperCase() + gender.slice(1).replace(/_/g, ' ') : ''
+  const genderPart = genderDisplay ? ` - ${genderDisplay}` : ''
+  return `${displayName}${youSuffix}${countryPart}${genderPart}`
+}
+
 export interface CallPageProps {
   ws: WebSocket | null
   userId: string | null
@@ -45,6 +62,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [matched, setMatched] = useState(false)
   const [peerId, setPeerId] = useState<string | null>(null)
   const [peerUsername, setPeerUsername] = useState<string | null>(null)
+  const [peerCountry, setPeerCountry] = useState<string | null>(null)
+  const [peerGender, setPeerGender] = useState<string | null>(null)
   const [_initiator, setInitiator] = useState(false)
   const [messages, setMessages] = useState<{
     from: string
@@ -110,6 +129,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
   const gameTabHandlersRef = useRef<GameTabContentRef | null>(null)
   const { theme, setTheme, toggleTheme } = useTheme()
+  const storedUser = getStoredUser()
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
@@ -369,6 +389,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         const peerName = msg.peerUsername || 'Guest'
         setPeerUsername(peerName)
         peerUsernameRef.current = peerName
+        setPeerCountry(msg.peerCountry ?? null)
+        setPeerGender(msg.peerGender ?? null)
         setInitiator(!!msg.initiator)
         setIsConnecting(false)
         startCall(msg.initiator, msg.peerId)
@@ -384,6 +406,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         setMatched(false)
         setPeerId(null)
         setPeerUsername(null)
+        setPeerCountry(null)
+        setPeerGender(null)
         peerUsernameRef.current = null
         gameTabHandlersRef.current?.reset?.()
         setGameInvitePending(null)
@@ -933,6 +957,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     setMatched(false)
     setPeerId(null)
     setPeerUsername(null)
+    setPeerCountry(null)
+    setPeerGender(null)
     peerUsernameRef.current = null
     setInitiator(false)
     setIsConnecting(true)
@@ -1907,11 +1933,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                 : 'bg-slate-800/95 backdrop-blur-sm border border-slate-700'
                             }`}
                           >
-                            <span className="text-sm">🌐</span>
                             <span
                               className={`text-sm font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}
                             >
-                              {peerUsername}
+                              {formatUserVideoLabel(peerUsername, peerCountry, peerGender, false)}
                             </span>
                           </div>
                         )}
@@ -2092,7 +2117,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               </div>
                             )}
                             <div className="absolute bottom-1 left-1 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[80%] pointer-events-none">
-                              {userName ? `${userName} (You)` : 'You'}
+                              {formatUserVideoLabel(userName, storedUser?.country ?? null, storedUser?.gender ?? null, true)}
                             </div>
                             {isConnected && (
                               <div className="absolute bottom-1 right-1 flex flex-col items-end gap-0.5 pointer-events-none">
@@ -2183,7 +2208,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         )}
                         {peerUsername && (
                           <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
-                            {peerUsername}
+                            {formatUserVideoLabel(peerUsername, peerCountry, peerGender, false)}
                           </div>
                         )}
                       </div>
@@ -2204,7 +2229,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           </div>
                         )}
                         <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
-                          {userName ? `${userName} (You)` : 'You'}
+                          {formatUserVideoLabel(userName, storedUser?.country ?? null, storedUser?.gender ?? null, true)}
                         </div>
                         <button className="absolute top-1 right-1 md:top-2 md:right-2 w-5 h-5 md:w-7 md:h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer">
                           <Video className="w-2.5 h-2.5 md:w-3.5 md:h-3.5 text-white" />

@@ -10,7 +10,7 @@ import SafetyPage from './components/legal/SafetyPage'
 import HelpCenterPage from './components/legal/HelpCenterPage'
 import { AppContext, type AppContextValue } from './context/AppContext'
 import type { AuthUser } from './lib/authApi'
-import { fetchMe, getStoredUser } from './lib/authApi'
+import { fetchMe, getStoredUser, updateStoredUser } from './lib/authApi'
 import { ROUTES } from './routes'
 
 const _serverUrl = (import.meta.env.VITE_SIGNALING_SERVER_URL as string) || 'http://localhost:4001'
@@ -94,7 +94,15 @@ export default function App() {
       if (msg.type === 'id') {
         setUserId(msg.id ?? null)
         setUserName((prev) => {
-          if (prev) socket.send(JSON.stringify({ type: 'setUsername', username: prev }))
+          if (prev) {
+            const stored = getStoredUser()
+            socket.send(JSON.stringify({
+              type: 'setUsername',
+              username: prev,
+              country: stored?.country ?? null,
+              gender: stored?.gender ?? null,
+            }))
+          }
           return prev
         })
         if (msg.vapidPublicKey && 'PushManager' in window && 'serviceWorker' in navigator) {
@@ -140,7 +148,13 @@ export default function App() {
     setUserName((prev) => {
       const finalName = nameOverride || prev || GUEST_NAME
       if (ws && ws.readyState === WebSocket.OPEN && finalName) {
-        ws.send(JSON.stringify({ type: 'setUsername', username: finalName }))
+        const stored = getStoredUser()
+        ws.send(JSON.stringify({
+          type: 'setUsername',
+          username: finalName,
+          country: stored?.country ?? null,
+          gender: stored?.gender ?? null,
+        }))
       }
       return finalName
     })
@@ -167,7 +181,13 @@ export default function App() {
       if (first) {
         setUserName(first)
         if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'setUsername', username: first }))
+          const stored = getStoredUser()
+          ws.send(JSON.stringify({
+            type: 'setUsername',
+            username: first,
+            country: stored?.country ?? null,
+            gender: stored?.gender ?? null,
+          }))
         }
       }
     }
@@ -177,6 +197,7 @@ export default function App() {
     try {
       const me = await fetchMe()
       if (me?.onboarded_at) {
+        updateStoredUser(me)
         setIsOnboarded(true)
         setIsInCall(true)
         if (me.name) {
@@ -184,7 +205,12 @@ export default function App() {
           if (first) {
             setUserName(first)
             if (ws && ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: 'setUsername', username: first }))
+              ws.send(JSON.stringify({
+                type: 'setUsername',
+                username: first,
+                country: me.country ?? null,
+                gender: me.gender ?? null,
+              }))
             }
           }
         }
@@ -204,7 +230,13 @@ export default function App() {
     setUserName((prev) => {
       const finalName = prev || GUEST_NAME
       if (ws && ws.readyState === WebSocket.OPEN && finalName) {
-        ws.send(JSON.stringify({ type: 'setUsername', username: finalName }))
+        const stored = getStoredUser()
+        ws.send(JSON.stringify({
+          type: 'setUsername',
+          username: finalName,
+          country: stored?.country ?? null,
+          gender: stored?.gender ?? null,
+        }))
       }
       return finalName
     })

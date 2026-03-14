@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { Camera, Mail, MapPin, Shield, Trash2, Save } from 'lucide-react'
-import { getStoredUser, fetchMe } from '../../lib/authApi'
+import { getStoredUser, fetchMe, updateStoredUser } from '../../lib/authApi'
 
 export default function AccountSettings({ theme, userName }) {
   const isLight = theme === 'light'
@@ -13,11 +13,12 @@ export default function AccountSettings({ theme, userName }) {
     picture: storedUser?.picture ?? '',
   })
 
-  // Load full profile from DB (country, gender, picture) so fields are populated
+  // Load full profile from DB (country, gender, picture) and keep localStorage in sync
   useEffect(() => {
     let cancelled = false
     fetchMe().then((user) => {
       if (cancelled || !user) return
+      updateStoredUser(user)
       setFormData((prev) => ({
         ...prev,
         country: user.country ?? prev.country,
