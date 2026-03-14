@@ -61,7 +61,7 @@ Play games with your call partner while chatting:
 
 ## How to Use
 
-1. **Sign In** - Use Google SSO or continue as guest
+1. **Sign In** - Sign in with Google
 2. **Set Up** - Allow camera and microphone access, verify age (18+)
 3. **Start Calling** - Click "Start Calling" to begin matching
 4. **Connect** - Wait while we match you with someone

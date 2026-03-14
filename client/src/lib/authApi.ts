@@ -47,6 +47,17 @@ export function setAuthSession(token: string, user: AuthUser): void {
   localStorage.setItem(USER_KEY, JSON.stringify(user))
 }
 
+/**
+ * Merge updates into the stored user (e.g. after onboarding or fetchMe).
+ * Use so that getStoredUser() returns the latest country/gender when sending setUsername.
+ */
+export function updateStoredUser(updates: Partial<AuthUser>): void {
+  const token = getStoredToken()
+  const current = getStoredUser()
+  if (!token || !current) return
+  setAuthSession(token, { ...current, ...updates })
+}
+
 export function clearAuthSession(): void {
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(USER_KEY)

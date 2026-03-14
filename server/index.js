@@ -97,6 +97,8 @@ const wss = new WebSocket.Server({
 
 const clients = new Map(); // id -> ws
 const usernames = new Map(); // id -> username
+const userCountries = new Map(); // id -> country name
+const userGenders = new Map(); // id -> gender
 const waitingQueue = []; // ids
 const pairs = new Map(); // id -> peerId
 const pushSubscriptions = new Map(); // id -> push subscription object (for Web Push when PWA is closed)
@@ -192,11 +194,18 @@ function tryPair() {
     log(`   → ${usernameA} (${a.substring(0, 8)}...) is INITIATOR`, 'info');
     log(`   → ${usernameB} (${b.substring(0, 8)}...) is RECEIVER`, 'info');
     
+    const countryB = userCountries.get(b) || null;
+    const genderB = userGenders.get(b) || null;
+    const countryA = userCountries.get(a) || null;
+    const genderA = userGenders.get(a) || null;
+
     if (wa && wa.readyState === WebSocket.OPEN) {
       wa.send(JSON.stringify({ 
         type: 'matched', 
         peerId: b, 
         peerUsername: usernameB,
+        peerCountry: countryB,
+        peerGender: genderB,
         initiator: true 
       }));
       log(`   ✓ Sent 'matched' to ${usernameA} (initiator)`, 'success');
@@ -206,6 +215,8 @@ function tryPair() {
         type: 'matched', 
         peerId: a, 
         peerUsername: usernameA,
+        peerCountry: countryA,
+        peerGender: genderA,
         initiator: false 
       }));
       log(`   ✓ Sent 'matched' to ${usernameB} (receiver)`, 'success');
@@ -238,11 +249,13 @@ wss.on('connection', (ws) => {
     const { type } = msg;
 
     if (type === 'setUsername') {
-      const { username } = msg;
+      const { username, country, gender } = msg;
       if (username && username.trim()) {
         usernames.set(id, username.trim());
         log(`📝 User ${id.substring(0, 8)}... set username to: ${username.trim()}`, 'info');
       }
+      if (country != null) userCountries.set(id, country);
+      if (gender != null) userGenders.set(id, gender);
     }
 
     if (type === 'pushSubscription') {
@@ -420,6 +433,8 @@ wss.on('connection', (ws) => {
     log(`🔴 DISCONNECT: ${username} (${id.substring(0, 8)}...) disconnected`, 'error');
     clients.delete(id);
     usernames.delete(id);
+    userCountries.delete(id);
+    userGenders.delete(id);
     pushSubscriptions.delete(id);
     log(`   Total clients: ${clients.size}`, 'info');
     const idx = waitingQueue.indexOf(id);

@@ -133,7 +133,7 @@ const GAMES = [
 ]
 
 const STEPS = [
-    { num: '01', title: 'Sign In', desc: 'Use Google SSO or jump in as a guest — it takes 2 seconds.' },
+    { num: '01', title: 'Sign In', desc: 'Sign in with Google — it takes 2 seconds.' },
     { num: '02', title: 'Set Up', desc: 'Allow camera & mic access and confirm you\'re 18+.' },
     { num: '03', title: 'Start Calling', desc: 'Hit "Start Calling" and we\'ll match you with someone instantly.' },
     { num: '04', title: 'Chat, Play & Enjoy', desc: 'Video chat, send messages, or challenge them to a game!' },

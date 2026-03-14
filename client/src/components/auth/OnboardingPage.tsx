@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Video, Mic, Rocket, Users, Globe, CheckCircle, XCircle, Loader2 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
-import { saveOnboardingData } from '../../lib/authApi'
+import { saveOnboardingData, updateStoredUser } from '../../lib/authApi'
 import { ROUTES } from '../../routes'
 
 
@@ -72,6 +72,7 @@ export default function OnboardingPage() {
     setSaveError('')
     try {
       await saveOnboardingData(selectedGender, selectedCountry)
+      updateStoredUser({ country: selectedCountry, gender: selectedGender })
       setSaveStatus('success')
       setTimeout(() => {
         handleOnboardingComplete({ gender: selectedGender, country: selectedCountry })
@@ -80,6 +81,7 @@ export default function OnboardingPage() {
       const msg = e instanceof Error ? e.message : 'Failed to save profile'
       setSaveError(msg)
       setSaveStatus('error')
+      updateStoredUser({ country: selectedCountry, gender: selectedGender })
       // Still proceed after a short delay even if save failed
       setTimeout(() => {
         handleOnboardingComplete({ gender: selectedGender, country: selectedCountry })
@@ -114,7 +116,7 @@ export default function OnboardingPage() {
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
                   <Users className="w-6 h-6 text-[#1337ec]" />
-                  <h2 className="text-xl font-bold text-gray-900">What's your gender?</h2>
+                  <h2 className="text-xl font-bold text-gray-900">What&apos;s your gender?</h2>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   {GENDERS.map(({ value, label, emoji }) => (

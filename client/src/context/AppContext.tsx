@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react'
+import { createContext, useContext } from 'react'
 import type { AuthUser } from '../lib/authApi'
 
 export interface LobbyNotification {
@@ -22,7 +22,6 @@ export interface AppContextValue {
   handleEndCall: () => void
   handleLogout: () => void
   handleSignIn: (user?: AuthUser) => void
-  handleContinueAsGuest: () => void
   handleOnboardingComplete: (data?: unknown) => void
 }
 
