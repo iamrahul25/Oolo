@@ -20,7 +20,7 @@ jobs:
   check-versions:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6.0.2
 
       - name: Extract action versions from workflows
         id: extract
@@ -34,7 +34,7 @@ jobs:
           cat versions.txt
 
       - name: Check versions and manage issues
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const fs = require('fs');
