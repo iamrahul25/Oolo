@@ -1,15 +1,11 @@
 /**
- * Auth API base URL: same host as signaling server, HTTP instead of WS.
- * Set VITE_API_URL if your REST API is on a different origin.
+ * Returns the REST API base URL from VITE_SIGNALING_SERVER_URL.
+ * Set it to http://... for local dev or https://... for production.
  */
-const WS_URL = (import.meta.env.VITE_SIGNALING_SERVER_URL as string) || 'ws://localhost:4001'
-
 export function getApiBaseUrl(): string {
-  const explicit = import.meta.env.VITE_API_URL as string | undefined
-  if (explicit) return explicit.replace(/\/$/, '')
-  if (WS_URL.startsWith('wss://')) return 'https://' + WS_URL.slice(6)
-  if (WS_URL.startsWith('ws://')) return 'http://' + WS_URL.slice(5)
-  return 'http://localhost:4001'
+  const url = import.meta.env.VITE_SIGNALING_SERVER_URL as string | undefined
+  if (!url) throw new Error('VITE_SIGNALING_SERVER_URL is not set.')
+  return url.replace(/\/$/, '')
 }
 
 const TOKEN_KEY = 'oolo_auth_token'

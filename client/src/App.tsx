@@ -13,7 +13,8 @@ import type { AuthUser } from './lib/authApi'
 import { fetchMe } from './lib/authApi'
 import { ROUTES } from './routes'
 
-const SIGNALING_SERVER = (import.meta.env.VITE_SIGNALING_SERVER_URL as string) || 'ws://localhost:4001'
+const _serverUrl = (import.meta.env.VITE_SIGNALING_SERVER_URL as string) || 'http://localhost:4001'
+const SIGNALING_SERVER = _serverUrl.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://')
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
