@@ -1,7 +1,8 @@
 import React, { useRef, useEffect, useState } from 'react'
-import { Send, Smile, X, Gamepad2, MessageSquare } from 'lucide-react'
+import { Send, Smile, X, Gamepad2, MessageSquare, User } from 'lucide-react'
 import EmojiPicker, { EmojiClickData, Theme as EmojiTheme } from 'emoji-picker-react'
 import GameTabContent from '../games/GameTabContent'
+import PeerTab from './PeerTab'
 import type { GameInvitePending, GameTabContentRef } from '../../types'
 
 interface ChatMessage {
@@ -140,6 +141,8 @@ interface ChatPanelProps {
   sidePanelTab: string
   setSidePanelTab: React.Dispatch<React.SetStateAction<string>>
   matched: boolean
+  peerCountry: string | null
+  peerGender: string | null
   sendGameMessage: (msg: Record<string, unknown>) => void
   gameMessageHandlerRef: React.MutableRefObject<((msg: Record<string, unknown>) => void) | null>
   gameInvitePending: GameInvitePending | null
@@ -169,6 +172,8 @@ export default function ChatPanel({
   sidePanelTab,
   setSidePanelTab,
   matched,
+  peerCountry,
+  peerGender,
   sendGameMessage,
   gameMessageHandlerRef,
   gameInvitePending,
@@ -309,6 +314,22 @@ export default function ChatPanel({
           >
             <Gamepad2 className="w-3.5 h-3.5" />
             Game
+          </button>
+
+          <button
+            onClick={() => setSidePanelTab('peer')}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+              sidePanelTab === 'peer'
+                ? isLight
+                  ? 'text-gray-900 bg-gray-100'
+                  : 'text-white bg-gray-700'
+                : isLight
+                  ? 'text-gray-400 hover:text-gray-700 hover:bg-gray-50'
+                  : 'text-gray-500 hover:text-gray-300 hover:bg-gray-700/50'
+            }`}
+          >
+            <User className="w-3.5 h-3.5" />
+            Peer
           </button>
         </div>
 
@@ -483,6 +504,17 @@ export default function ChatPanel({
             </div>
           </div>
         </>
+      )}
+
+      {/* ── Peer tab content ── */}
+      {sidePanelTab === 'peer' && (
+        <PeerTab
+          peerUsername={peerUsername}
+          peerCountry={peerCountry}
+          peerGender={peerGender}
+          matched={matched}
+          theme={theme}
+        />
       )}
 
       {/* ── Game tab content: always mounted so switching to Chat and back does not close the game ── */}

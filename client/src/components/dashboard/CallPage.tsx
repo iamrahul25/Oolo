@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, Maximize2, Minimize2, Settings } from 'lucide-react'
+import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, User, Maximize2, Minimize2, Settings } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import { useTheme } from '../../context/ThemeContext'
 import DashboardNav from './DashboardNav'
@@ -16,7 +16,6 @@ import TapRaceInCall from '../games/TapRaceInCall'
 import RockPaperScissorsInCall from '../games/RockPaperScissorsInCall'
 import GuessCountryFlagInCall from '../games/GuessCountryFlagInCall'
 import { getStoredUser } from '../../lib/authApi'
-import { getCountryFlagAndName } from '../../lib/countryFlags'
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -33,19 +32,11 @@ const VIDEO_QUALITY_PRESETS = {
 
 type VideoQuality = keyof typeof VIDEO_QUALITY_PRESETS
 
-/** Format video label: "Name (🇺🇸 Country) - Gender" or "Name (You) (🇺🇸 Country) - Gender" */
-function formatUserVideoLabel(
-  name: string,
-  country: string | null | undefined,
-  gender: string | null | undefined,
-  isYou: boolean
-): string {
+/** Format video label: name only, with " (You)" for self. */
+function formatUserVideoLabel(name: string, isYou: boolean): string {
   const displayName = name || (isYou ? 'You' : 'Guest')
   const youSuffix = isYou ? ' (You)' : ''
-  const countryPart = country ? ` (${getCountryFlagAndName(country)})` : ''
-  const genderDisplay = gender ? gender.charAt(0).toUpperCase() + gender.slice(1).replace(/_/g, ' ') : ''
-  const genderPart = genderDisplay ? ` - ${genderDisplay}` : ''
-  return `${displayName}${youSuffix}${countryPart}${genderPart}`
+  return `${displayName}${youSuffix}`
 }
 
 export interface CallPageProps {
@@ -125,7 +116,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const gameMessageHandlerRef = useRef<((msg: unknown) => void) | null>(null)
 
   const [gameInvitePending, setGameInvitePending] = useState<GameInvitePending | null>(null)
-  const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game'
+  const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game' | 'peer'
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
   const gameTabHandlersRef = useRef<GameTabContentRef | null>(null)
   const { theme, setTheme, toggleTheme } = useTheme()
@@ -1936,7 +1927,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                             <span
                               className={`text-sm font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}
                             >
-                              {formatUserVideoLabel(peerUsername, peerCountry, peerGender, false)}
+                              {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
                             </span>
                           </div>
                         )}
@@ -2117,7 +2108,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               </div>
                             )}
                             <div className="absolute bottom-1 left-1 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[80%] pointer-events-none">
-                              {formatUserVideoLabel(userName, storedUser?.country ?? null, storedUser?.gender ?? null, true)}
+                              {formatUserVideoLabel(userName, true)}
                             </div>
                             {isConnected && (
                               <div className="absolute bottom-1 right-1 flex flex-col items-end gap-0.5 pointer-events-none">
@@ -2208,7 +2199,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         )}
                         {peerUsername && (
                           <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
-                            {formatUserVideoLabel(peerUsername, peerCountry, peerGender, false)}
+                            {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
                           </div>
                         )}
                       </div>
@@ -2229,7 +2220,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           </div>
                         )}
                         <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
-                          {formatUserVideoLabel(userName, storedUser?.country ?? null, storedUser?.gender ?? null, true)}
+                          {formatUserVideoLabel(userName, true)}
                         </div>
                         <button className="absolute top-1 right-1 md:top-2 md:right-2 w-5 h-5 md:w-7 md:h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer">
                           <Video className="w-2.5 h-2.5 md:w-3.5 md:h-3.5 text-white" />
@@ -2246,6 +2237,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       disabled={!matched}
                       theme={theme}
                       peerUsername={peerUsername}
+                      peerCountry={peerCountry}
+                      peerGender={peerGender}
                       userName={userName}
                       peerIsTyping={peerIsTyping}
                       onTyping={sendChatTyping}
@@ -2409,6 +2402,22 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                   title="Game"
                 >
                   <Gamepad2 className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidePanelTab('peer')
+                    setMobilePanelOpen(true)
+                  }}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'peer'
+                      ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5]'
+                      : isLight
+                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
+                    }`}
+                  title="Peer"
+                >
+                  <User className="w-4 h-4" />
                 </button>
                 <button
                   onClick={handleEndCall}
