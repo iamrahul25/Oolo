@@ -6,6 +6,7 @@ const express = require('express');
 const cors = require('cors');
 const WebSocket = require('ws');
 const { createAuthRouter } = require('./auth');
+const { pool } = require('./db');
 const { v4: uuidv4 } = require('uuid');
 const webpush = require('web-push');
 
@@ -450,11 +451,42 @@ wss.on('connection', (ws) => {
   });
 });
 
-server.listen(PORT, () => {
-  log(`🚀 HTTP + WebSocket server on port ${PORT}`, 'success');
-  log(`   REST: http://0.0.0.0:${PORT}/api/health  POST /auth/google  GET /api/me (Bearer JWT)`, 'info');
-  log(`   WS:   ws://0.0.0.0:${PORT}`, 'info');
-  log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`, 'info');
-  log(process.env.DATABASE_URL ? '   DB: User data will be saved to Postgres (users table)' : '   DB: DATABASE_URL not set — run migrations and set it to save Google sign-in users', process.env.DATABASE_URL ? 'info' : 'info');
-});
+async function ensureDatabaseConnection() {
+  if (!process.env.DATABASE_URL) {
+    log('DATABASE_URL is not set. Set it in .env to connect to Postgres.', 'error');
+    process.exit(1);
+  }
+  try {
+    await pool.query('SELECT 1');
+    log('Database connection successful.', 'success');
+  } catch (err) {
+    log('Failed to connect to database.', 'error');
+    console.error('Error:', err.message);
+    process.exit(1);
+  }
+  // Ensure required tables exist (run migrations if not)
+  const tableCheck = await pool.query(
+    `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users'`
+  );
+  if (tableCheck.rows.length === 0) {
+    log('The "users" table does not exist. Run migrations first.', 'error');
+    console.error('  From the server directory run:  npm run db:migrate');
+    process.exit(1);
+  }
+}
+
+ensureDatabaseConnection()
+  .then(() => {
+    server.listen(PORT, () => {
+      log(`🚀 HTTP + WebSocket server on port ${PORT}`, 'success');
+      log(`   REST: http://0.0.0.0:${PORT}/api/health  POST /auth/google  GET /api/me (Bearer JWT)`, 'info');
+      log(`   WS:   ws://0.0.0.0:${PORT}`, 'info');
+      log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`, 'info');
+      log('   DB: Connected to Postgres (users table).', 'info');
+    });
+  })
+  .catch((err) => {
+    console.error('Startup failed:', err);
+    process.exit(1);
+  });
 
