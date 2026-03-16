@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, User, Maximize2, Minimize2, Settings, FlipHorizontal2, LayoutTemplate } from 'lucide-react'
+import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, User, Maximize2, Minimize2, Settings, FlipHorizontal2, LayoutTemplate, Crop } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import { useTheme } from '../../context/ThemeContext'
 import DashboardNav from './DashboardNav'
@@ -142,6 +142,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [videoLayout, setVideoLayout] = useState<VideoLayout>('overlap')
   const [showLayoutDropdown, setShowLayoutDropdown] = useState(false)
   const layoutDropdownRef = useRef<HTMLDivElement>(null)
+  const [maintainAspectRatio, setMaintainAspectRatio] = useState(false)
   // Unread chat count: partner messages received while chat tab was not visible
   const [unreadChatCount, setUnreadChatCount] = useState(0)
   const viewingChatRef = useRef(false)
@@ -1740,7 +1741,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       {videoLayout === 'overlap' ? (
                       <div
                         ref={remoteVideoContainerRef}
-                        className={`w-full flex-1 min-h-0 rounded-2xl md:rounded-3xl overflow-hidden relative ${isLight ? 'bg-gray-200' : 'bg-[#050816]'
+                        className={`w-full flex-1 min-h-0 rounded-2xl md:rounded-3xl overflow-hidden relative ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-200' : 'bg-[#050816]')
                           }`}
                       >
                         {/* Remote video / connecting state */}
@@ -1750,7 +1751,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               ref={remoteVideoCallbackRef}
                               autoPlay
                               playsInline
-                              className={`w-full h-full object-cover ${isRemoteFlipped ? '-scale-x-100' : ''}`}
+                              className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} ${isRemoteFlipped ? '-scale-x-100' : ''}`}
                             />
                             {!peerVideoEnabled && (
                               <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
@@ -1860,7 +1861,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               autoPlay
                               muted
                               playsInline
-                              className={`w-full h-full object-cover pointer-events-none ${isLocalFlipped ? '-scale-x-100' : ''}`}
+                              className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} pointer-events-none ${isLocalFlipped ? '-scale-x-100' : ''}`}
                             />
                             {!videoEnabled && (
                               <div className={`absolute inset-0 flex items-center justify-center pointer-events-none ${isLight ? 'bg-gray-200' : 'bg-[#050816]'}`}>
@@ -1917,17 +1918,17 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       /* ── Split layout: side-by-side or top-bottom ── */
                       <div
                         ref={remoteVideoContainerRef}
-                        className={`w-full flex-1 min-h-0 overflow-hidden flex ${videoLayout === 'side-by-side' ? 'flex-row' : 'flex-col'} gap-1.5 rounded-2xl md:rounded-3xl p-1.5 ${isLight ? 'bg-gray-200' : 'bg-[#0a0a1a]'}`}
+                        className={`w-full flex-1 min-h-0 overflow-hidden flex ${videoLayout === 'side-by-side' ? 'flex-row' : 'flex-col'} gap-1.5 rounded-2xl md:rounded-3xl p-1.5 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-200' : 'bg-[#0a0a1a]')}`}
                       >
                         {/* Remote video pane */}
-                        <div className={`flex-1 relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${isLight ? 'bg-gray-300' : 'bg-[#050816]'}`}>
+                        <div className={`flex-1 relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-300' : 'bg-[#050816]')}`}>
                           {isConnected ? (
                             <>
                               <video
                                 ref={remoteVideoCallbackRef}
                                 autoPlay
                                 playsInline
-                                className={`w-full h-full object-cover ${isRemoteFlipped ? '-scale-x-100' : ''}`}
+                                className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} ${isRemoteFlipped ? '-scale-x-100' : ''}`}
                               />
                               {!peerVideoEnabled && (
                                 <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
@@ -1983,13 +1984,13 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           )}
                         </div>
                         {/* Local video pane */}
-                        <div className={`flex-1 relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${isLight ? 'bg-gray-300' : 'bg-[#050816]'}`}>
+                        <div className={`flex-1 relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-300' : 'bg-[#050816]')}`}>
                           <video
                             ref={localVideoCallbackRef}
                             autoPlay
                             muted
                             playsInline
-                            className={`w-full h-full object-cover ${isLocalFlipped ? '-scale-x-100' : ''}`}
+                            className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} ${isLocalFlipped ? '-scale-x-100' : ''}`}
                           />
                           {!videoEnabled && (
                             <div className={`absolute inset-0 flex items-center justify-center ${isLight ? 'bg-gray-300' : 'bg-[#050816]'}`}>
@@ -2155,6 +2156,24 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                   )}
                                 </div>
 
+                                {/* Aspect Ratio Toggle */}
+                                <button
+                                  onClick={() => setMaintainAspectRatio((prev) => !prev)}
+                                  className={`h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer px-3 gap-1.5 shadow-md ${
+                                    maintainAspectRatio
+                                      ? isLight
+                                        ? 'bg-blue-50 text-[#1337ec] ring-1 ring-[#1337ec]/30 shadow-md'
+                                        : 'bg-indigo-900/50 text-indigo-300 ring-1 ring-indigo-500/40 shadow-md border border-slate-600'
+                                      : pillOn
+                                  }`}
+                                  title={maintainAspectRatio ? 'Aspect ratio maintained – click to fill frame' : 'Fill frame (cropping) – click to maintain aspect ratio'}
+                                >
+                                  <Crop className="w-4 h-4" />
+                                  <span className="text-xs font-medium">
+                                    {maintainAspectRatio ? 'Fit' : 'Fill'}
+                                  </span>
+                                </button>
+
                                 {/* Video Quality Dropdown */}
                                 <div ref={qualityDropdownDesktopRef} className="relative">
                                   <button
@@ -2264,7 +2283,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           ref={remoteVideoCallbackRef}
                           autoPlay
                           playsInline
-                          className={`w-full h-full object-cover ${isRemoteFlipped ? '-scale-x-100' : ''}`}
+                          className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} ${isRemoteFlipped ? '-scale-x-100' : ''}`}
                         />
                         {!peerVideoEnabled && (
                           <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
@@ -2286,7 +2305,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           autoPlay
                           muted
                           playsInline
-                          className="w-full h-full object-cover"
+                          className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'}`}
                         />
                         {!videoEnabled && (
                           <div className={`absolute inset-0 flex items-center justify-center ${isLight ? 'bg-gray-200' : 'bg-[#050816]'}`}>
