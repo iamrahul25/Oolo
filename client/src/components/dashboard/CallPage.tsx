@@ -143,6 +143,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [showLayoutDropdown, setShowLayoutDropdown] = useState(false)
   const layoutDropdownRef = useRef<HTMLDivElement>(null)
   const [maintainAspectRatio, setMaintainAspectRatio] = useState(false)
+  const [splitRatio, setSplitRatio] = useState(50) // % for remote (first) pane in split layouts
+  const [isDraggingSplitDivider, setIsDraggingSplitDivider] = useState(false)
   // Unread chat count: partner messages received while chat tab was not visible
   const [unreadChatCount, setUnreadChatCount] = useState(0)
   const viewingChatRef = useRef(false)
@@ -1615,6 +1617,42 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }, [showLayoutDropdown])
 
+  // Split video divider drag: resize remote vs local video panes
+  useEffect(() => {
+    if (!isDraggingSplitDivider) return
+    const container = remoteVideoContainerRef.current
+    const padding = 6 // p-1.5 = 6px
+    const onMove = (e) => {
+      if (!container) return
+      const rect = container.getBoundingClientRect()
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY
+      if (videoLayout === 'side-by-side') {
+        const x = clientX - rect.left - padding
+        const totalW = rect.width - padding * 2
+        const percent = Math.round(Math.max(15, Math.min(85, (x / totalW) * 100)))
+        setSplitRatio(percent)
+      } else {
+        const y = clientY - rect.top - padding
+        const totalH = rect.height - padding * 2
+        const percent = Math.round(Math.max(15, Math.min(85, (y / totalH) * 100)))
+        setSplitRatio(percent)
+      }
+      e.preventDefault()
+    }
+    const onEnd = () => setIsDraggingSplitDivider(false)
+    document.addEventListener('mousemove', onMove)
+    document.addEventListener('mouseup', onEnd)
+    document.addEventListener('touchmove', onMove, { passive: false })
+    document.addEventListener('touchend', onEnd)
+    return () => {
+      document.removeEventListener('mousemove', onMove)
+      document.removeEventListener('mouseup', onEnd)
+      document.removeEventListener('touchmove', onMove)
+      document.removeEventListener('touchend', onEnd)
+    }
+  }, [isDraggingSplitDivider, videoLayout])
+
   // Add event listeners for resizing local video
   useEffect(() => {
     if (isResizingLocal) {
@@ -1918,10 +1956,14 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       /* ── Split layout: side-by-side or top-bottom ── */
                       <div
                         ref={remoteVideoContainerRef}
-                        className={`w-full flex-1 min-h-0 overflow-hidden flex ${videoLayout === 'side-by-side' ? 'flex-row' : 'flex-col'} gap-1.5 rounded-2xl md:rounded-3xl p-1.5 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-200' : 'bg-[#0a0a1a]')}`}
+                        className={`w-full flex-1 min-h-0 overflow-hidden flex ${videoLayout === 'side-by-side' ? 'flex-row' : 'flex-col'} rounded-2xl md:rounded-3xl p-1.5 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-200' : 'bg-[#0a0a1a]')} ${isDraggingSplitDivider ? (videoLayout === 'side-by-side' ? 'cursor-col-resize' : 'cursor-row-resize') : ''}`}
+                        style={{ userSelect: isDraggingSplitDivider ? 'none' : undefined }}
                       >
                         {/* Remote video pane */}
-                        <div className={`flex-1 relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-300' : 'bg-[#050816]')}`}>
+                        <div
+                          className={`relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-300' : 'bg-[#050816]')}`}
+                          style={{ flexBasis: `${splitRatio}%`, flexShrink: 0, flexGrow: 0 }}
+                        >
                           {isConnected ? (
                             <>
                               <video
@@ -1983,6 +2025,27 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                             </div>
                           )}
                         </div>
+
+                        {/* ── Draggable split divider ── */}
+                        <div
+                          className={`flex-shrink-0 flex items-center justify-center group transition-colors select-none touch-none z-10 ${
+                            videoLayout === 'side-by-side'
+                              ? 'w-2.5 cursor-col-resize hover:bg-[#1337ec]/15 active:bg-[#1337ec]/25'
+                              : 'h-2.5 cursor-row-resize hover:bg-[#1337ec]/15 active:bg-[#1337ec]/25'
+                          }`}
+                          onMouseDown={() => setIsDraggingSplitDivider(true)}
+                          onTouchStart={() => setIsDraggingSplitDivider(true)}
+                          title="Drag to resize"
+                        >
+                          <div className={`rounded-full transition-colors ${
+                            isDraggingSplitDivider
+                              ? 'bg-[#1337ec]'
+                              : isLight
+                                ? 'bg-gray-400/60 group-hover:bg-[#1337ec]/70'
+                                : 'bg-white/25 group-hover:bg-[#1337ec]/70'
+                          } ${videoLayout === 'side-by-side' ? 'w-0.5 h-10' : 'h-0.5 w-10'}`} />
+                        </div>
+
                         {/* Local video pane */}
                         <div className={`flex-1 relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-300' : 'bg-[#050816]')}`}>
                           <video
