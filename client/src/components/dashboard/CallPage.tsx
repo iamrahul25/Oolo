@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, User, Maximize2, Minimize2, Settings } from 'lucide-react'
+import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, User, Maximize2, Minimize2, Settings, FlipHorizontal2 } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import { useTheme } from '../../context/ThemeContext'
 import DashboardNav from './DashboardNav'
@@ -144,6 +144,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [isDesktopLayout, setIsDesktopLayout] = useState(typeof window !== 'undefined' && window.innerWidth >= 768)
   // On mobile: panel (chat/game) hidden by default; open when user taps Chat or Game; close maximizes video
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  const [isRemoteFlipped, setIsRemoteFlipped] = useState(false)
+  const [isLocalFlipped, setIsLocalFlipped] = useState(false)
   // Unread chat count: partner messages received while chat tab was not visible
   const [unreadChatCount, setUnreadChatCount] = useState(0)
   const viewingChatRef = useRef(false)
@@ -1881,7 +1883,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               ref={remoteVideoCallbackRef}
                               autoPlay
                               playsInline
-                              className="w-full h-full object-cover"
+                              className={`w-full h-full object-cover ${isRemoteFlipped ? '-scale-x-100' : ''}`}
                             />
                             {!peerVideoEnabled && (
                               <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
@@ -2014,6 +2016,14 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           >
                             {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
                           </button>
+                          {/* Flip remote video */}
+                          <button
+                            onClick={() => setIsRemoteFlipped((prev) => !prev)}
+                            className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${pillOn}`}
+                            title={isRemoteFlipped ? 'Unflip other video' : 'Flip other video'}
+                          >
+                            <FlipHorizontal2 className="w-4 h-4" />
+                          </button>
 
                           {/* Video Quality Dropdown */}
                           <div ref={qualityDropdownDesktopRef} className="relative">
@@ -2099,7 +2109,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               autoPlay
                               muted
                               playsInline
-                              className="w-full h-full object-cover pointer-events-none"
+                              className={`w-full h-full object-cover pointer-events-none ${isLocalFlipped ? '-scale-x-100' : ''}`}
                             />
                             {!videoEnabled && (
                               <div className={`absolute inset-0 flex items-center justify-center pointer-events-none ${isLight ? 'bg-gray-200' : 'bg-[#050816]'}`}>
@@ -2121,8 +2131,16 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                 </div>
                               </div>
                             )}
-                            <button type="button" className="absolute top-1 right-1 w-6 h-6 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer pointer-events-auto">
-                              <Video className="w-3 h-3 text-white" />
+                            <button
+                              type="button"
+                              className="absolute top-1 right-1 w-6 h-6 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer pointer-events-auto"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setIsLocalFlipped((prev) => !prev)
+                              }}
+                              title={isLocalFlipped ? 'Unflip your video' : 'Flip your video'}
+                            >
+                              <FlipHorizontal2 className="w-3 h-3 text-white" />
                             </button>
                             <div
                               className="resize-handle absolute top-0 left-0 w-5 h-5 cursor-nw-resize flex items-start justify-start p-0.5 bg-black/40 hover:bg-black/60 rounded-br"
@@ -2189,7 +2207,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           ref={remoteVideoCallbackRef}
                           autoPlay
                           playsInline
-                          className="w-full h-full object-cover"
+                          className={`w-full h-full object-cover ${isRemoteFlipped ? '-scale-x-100' : ''}`}
                         />
                         {!peerVideoEnabled && (
                           <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
