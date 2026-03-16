@@ -6,15 +6,7 @@ import DashboardNav from './DashboardNav'
 import ChatPanel from './ChatPanel'
 import SettingsModal from '../settings/SettingsModal'
 import ReportModal from './ReportModal'
-import TicTacToeInCall from '../games/TicTacToeInCall'
-import ScribbleInCall from '../games/ScribbleInCall'
-import TypingRaceInCall from '../games/TypingRaceInCall'
-import IdentifyPictureInCall from '../games/IdentifyPictureInCall'
-import WhackAMoleInCall from '../games/WhackAMoleInCall'
-import GuessAnimalSoundInCall from '../games/GuessAnimalSoundInCall'
-import TapRaceInCall from '../games/TapRaceInCall'
-import RockPaperScissorsInCall from '../games/RockPaperScissorsInCall'
-import GuessCountryFlagInCall from '../games/GuessCountryFlagInCall'
+import MainGameContainer from './MainGameContainer'
 import { getStoredUser } from '../../lib/authApi'
 
 const ICE_SERVERS = [
@@ -1690,7 +1682,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             ref={containerRef}
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
-            <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 pt-3 px-3 pb-0 md:p-4 min-h-0 overflow-hidden relative">
+            <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 pt-2 px-2 pb-0 md:p-3 min-h-0 overflow-hidden relative">
               {/* ── Left: main area (remote video when no game on main; game rendered here when game on main) ── */}
               {(() => {
                 const activeGameForMain = gameOnMainScreen ? activeGameDescriptor : null
@@ -1708,167 +1700,19 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                     }}
                   >
                     {gameOnMainScreen && (
-                      <>
-                        <div
-                          className={`flex-1 min-h-0 rounded-2xl md:rounded-3xl overflow-hidden flex flex-col ${isLight ? 'bg-gray-100' : 'bg-[#050816]'}`}
-                        >
-                          {activeGameForMain?.type === 'tictactoe' && (
-                            <TicTacToeInCall
-                              sendGameMessage={sendGameMessage}
-                              registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                              initiator={activeGameForMain.initiator}
-                              roundsTotal={activeGameForMain.roundsTotal}
-                              myName={userName}
-                              peerName={peerUsername}
-                              onClose={() => {
-                                sendGameMessage({ type: 'gameEnd' })
-                                gameTabHandlersRef.current?.onGameEnd?.()
-                                setGameOnMainScreen(false)
-                                setActiveGameDescriptor(null)
-                              }}
-                              embedded
-                            />
-                          )}
-                          {activeGameForMain?.type === 'scribble' && (
-                            <ScribbleInCall
-                              sendGameMessage={sendGameMessage}
-                              registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                              initiator={activeGameForMain.initiator}
-                              roundsTotal={activeGameForMain.roundsTotal}
-                              myName={userName}
-                              peerName={peerUsername}
-                              onClose={() => {
-                                sendGameMessage({ type: 'gameEnd' })
-                                gameTabHandlersRef.current?.onGameEnd?.()
-                                setGameOnMainScreen(false)
-                                setActiveGameDescriptor(null)
-                              }}
-                              embedded
-                            />
-                          )}
-                          {activeGameForMain?.type === 'typingrace' && (
-                            <TypingRaceInCall
-                              sendGameMessage={sendGameMessage}
-                              registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                              initiator={activeGameForMain.initiator}
-                              timeLimit={activeGameForMain.timeLimit}
-                              myName={userName}
-                              peerName={peerUsername}
-                              onClose={() => {
-                                sendGameMessage({ type: 'gameEnd' })
-                                gameTabHandlersRef.current?.onGameEnd?.()
-                                setGameOnMainScreen(false)
-                                setActiveGameDescriptor(null)
-                              }}
-                              embedded
-                            />
-                          )}
-                          {activeGameForMain?.type === 'identifypicture' && (
-                            <IdentifyPictureInCall
-                              sendGameMessage={sendGameMessage}
-                              registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                              initiator={activeGameForMain.initiator}
-                              roundsTotal={activeGameForMain.pictureCount}
-                              myName={userName}
-                              peerName={peerUsername}
-                              onClose={() => {
-                                sendGameMessage({ type: 'gameEnd' })
-                                gameTabHandlersRef.current?.onGameEnd?.()
-                                setGameOnMainScreen(false)
-                                setActiveGameDescriptor(null)
-                              }}
-                              embedded
-                            />
-                          )}
-                          {activeGameForMain?.type === 'whackamole' && (
-                            <WhackAMoleInCall
-                              sendGameMessage={sendGameMessage}
-                              registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                              initiator={activeGameForMain.initiator}
-                              durationSec={activeGameForMain.timeLimit}
-                              gridSize={activeGameForMain.gridSize}
-                              difficultyLevel={activeGameForMain.difficultyLevel}
-                              myName={userName}
-                              peerName={peerUsername}
-                              onClose={() => {
-                                sendGameMessage({ type: 'gameEnd' })
-                                gameTabHandlersRef.current?.onGameEnd?.()
-                                setGameOnMainScreen(false)
-                                setActiveGameDescriptor(null)
-                              }}
-                              embedded
-                            />
-                          )}
-                          {activeGameForMain?.type === 'guessanimalsound' && (
-                            <GuessAnimalSoundInCall
-                              sendGameMessage={sendGameMessage}
-                              registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                              initiator={activeGameForMain.initiator}
-                              roundsTotal={activeGameForMain.rounds}
-                              myName={userName}
-                              peerName={peerUsername}
-                              onClose={() => {
-                                sendGameMessage({ type: 'gameEnd' })
-                                gameTabHandlersRef.current?.onGameEnd?.()
-                                setGameOnMainScreen(false)
-                                setActiveGameDescriptor(null)
-                              }}
-                              embedded
-                            />
-                          )}
-                          {activeGameForMain?.type === 'taprace' && (
-                            <TapRaceInCall
-                              sendGameMessage={sendGameMessage}
-                              registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                              initiator={activeGameForMain.initiator}
-                              durationSec={activeGameForMain.durationSec ?? 30}
-                              myName={userName}
-                              peerName={peerUsername}
-                              onClose={() => {
-                                sendGameMessage({ type: 'gameEnd' })
-                                gameTabHandlersRef.current?.onGameEnd?.()
-                                setGameOnMainScreen(false)
-                                setActiveGameDescriptor(null)
-                              }}
-                              embedded
-                            />
-                          )}
-                          {activeGameForMain?.type === 'rockpaperscissors' && (
-                            <RockPaperScissorsInCall
-                              sendGameMessage={sendGameMessage}
-                              registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                              initiator={activeGameForMain.initiator}
-                              roundsTotal={activeGameForMain.roundsTotal ?? 10}
-                              myName={userName}
-                              peerName={peerUsername}
-                              onClose={() => {
-                                sendGameMessage({ type: 'gameEnd' })
-                                gameTabHandlersRef.current?.onGameEnd?.()
-                                setGameOnMainScreen(false)
-                                setActiveGameDescriptor(null)
-                              }}
-                              embedded
-                            />
-                          )}
-                          {activeGameForMain?.type === 'guesscountryflag' && (
-                            <GuessCountryFlagInCall
-                              sendGameMessage={sendGameMessage}
-                              registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-                              initiator={activeGameForMain.initiator}
-                              roundsTotal={activeGameForMain.rounds}
-                              myName={userName}
-                              peerName={peerUsername}
-                              onClose={() => {
-                                sendGameMessage({ type: 'gameEnd' })
-                                gameTabHandlersRef.current?.onGameEnd?.()
-                                setGameOnMainScreen(false)
-                                setActiveGameDescriptor(null)
-                              }}
-                              embedded
-                            />
-                          )}
-                        </div>
-                      </>
+                      <MainGameContainer
+                        activeGame={activeGameForMain}
+                        userName={userName}
+                        peerUsername={peerUsername}
+                        isLight={isLight}
+                        sendGameMessage={sendGameMessage}
+                        gameTabHandlersRef={gameTabHandlersRef}
+                        gameMessageHandlerRef={gameMessageHandlerRef}
+                        onExitGame={() => {
+                          setGameOnMainScreen(false)
+                          setActiveGameDescriptor(null)
+                        }}
+                      />
                     )}
                     {!gameOnMainScreen && (
                       <>
