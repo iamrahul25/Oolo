@@ -1697,7 +1697,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 return (
                   <div
                     ref={leftColumnRef}
-                    className={`flex-1 relative min-h-0 min-w-0 ${gameOnMainScreen ? 'flex flex-col min-h-0' : ''}`}
+                    className={`flex-1 flex flex-col relative min-h-0 min-w-0`}
                     style={{
                       ...(gameOnMainScreen ? { minHeight: '50vh' } : {}),
                       ...(!isDesktopLayout
@@ -1871,9 +1871,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       </>
                     )}
                     {!gameOnMainScreen && (
+                      <>
                       <div
                         ref={remoteVideoContainerRef}
-                        className={`w-full h-full rounded-2xl md:rounded-3xl overflow-hidden relative ${isLight ? 'bg-gray-200' : 'bg-[#050816]'
+                        className={`w-full flex-1 min-h-0 rounded-2xl md:rounded-3xl overflow-hidden relative ${isLight ? 'bg-gray-200' : 'bg-[#050816]'
                           }`}
                       >
                         {/* Remote video / connecting state */}
@@ -1973,122 +1974,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           </div>
                         )}
 
-                        {/* ── Floating controls bar – bottom center (desktop only) ── */}
-                        <div className="hidden md:flex absolute bottom-5 left-1/2 -translate-x-1/2 z-10 items-center gap-2">
-                          {/* Shared pill styles: light = frosted white, dark = slate (matches mobile bar) */}
-                          {(() => {
-                            const pillLight =
-                              'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white shadow-md'
-                            const pillDark =
-                              'bg-slate-700 text-gray-200 hover:bg-slate-600 shadow-md border border-slate-600'
-                            const pillOn = isLight ? pillLight : pillDark
-                            return (
-                              <>
-                          {/* Report / Safety */}
-                          <button
-                            onClick={() => setIsReportOpen(true)}
-                            className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${pillOn}`}
-                            title="Report & safety tips"
-                          >
-                            <ShieldAlert className="w-4 h-4 text-red-500" />
-                          </button>
-
-                          {/* Mute toggle */}
-                          <button
-                            onClick={toggleAudio}
-                            className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!audioEnabled
-                                ? 'bg-red-500 text-white hover:bg-red-600'
-                                : pillOn
-                              }`}
-                            title={audioEnabled ? 'Mute' : 'Unmute'}
-                          >
-                            {audioEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-                          </button>
-
-                          {/* Video toggle */}
-                          <button
-                            onClick={toggleVideo}
-                            className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!videoEnabled
-                                ? 'bg-red-500 text-white hover:bg-red-600'
-                                : pillOn
-                              }`}
-                            title={videoEnabled ? 'Turn off video' : 'Turn on video'}
-                          >
-                            {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
-                          </button>
-                          {/* Flip remote video */}
-                          <button
-                            onClick={() => setIsRemoteFlipped((prev) => !prev)}
-                            className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${pillOn}`}
-                            title={isRemoteFlipped ? 'Unflip other video' : 'Flip other video'}
-                          >
-                            <FlipHorizontal2 className="w-4 h-4" />
-                          </button>
-
-                          {/* Video Quality Dropdown */}
-                          <div ref={qualityDropdownDesktopRef} className="relative">
-                            <button
-                              onClick={() => setShowQualityDropdown(!showQualityDropdown)}
-                              className={`h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer px-3 gap-1.5 ${pillOn}`}
-                              title="Video quality"
-                            >
-                              <Settings className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-300'}`} />
-                              <span className={`text-xs font-medium ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>
-                                {videoQuality}
-                              </span>
-                            </button>
-                            {showQualityDropdown && (
-                              <div
-                                className={`absolute bottom-12 left-1/2 -translate-x-1/2 rounded-xl shadow-lg border overflow-hidden min-w-[100px] ${
-                                  isLight
-                                    ? 'bg-white border-gray-200'
-                                    : 'bg-slate-800 border-slate-700'
-                                }`}
-                              >
-                                {(Object.keys(VIDEO_QUALITY_PRESETS) as VideoQuality[]).map((quality) => (
-                                  <button
-                                    key={quality}
-                                    onClick={() => changeVideoQuality(quality)}
-                                    className={`w-full px-4 py-2.5 text-sm text-left transition-colors cursor-pointer ${
-                                      videoQuality === quality
-                                        ? isLight
-                                          ? 'bg-blue-50 text-[#1337ec] font-medium'
-                                          : 'bg-indigo-900/50 text-indigo-300 font-medium'
-                                        : isLight
-                                          ? 'text-gray-700 hover:bg-gray-100'
-                                          : 'text-gray-200 hover:bg-slate-700'
-                                    }`}
-                                  >
-                                    {quality}
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                              </>
-                            )
-                          })()}
-
-                          {/* End */}
-                          <button
-                            onClick={handleEndCall}
-                            className="flex items-center gap-1.5 bg-red-500 hover:bg-red-600 text-white px-4 py-2.5 rounded-full shadow-md transition-colors font-semibold text-sm cursor-pointer"
-                          >
-                            <PhoneOff className="w-4 h-4" />
-                            End
-                          </button>
-
-                          {/* Next */}
-                          <button
-                            onClick={handleNext}
-                            disabled={isConnecting && !matched}
-                            className="flex items-center gap-1.5 bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-full shadow-md transition-colors font-semibold text-sm cursor-pointer"
-                          >
-                            Next
-                            <SkipForward className="w-4 h-4" />
-                          </button>
-                        </div>
-
                         {/* Floating moveable/resizable self-view (only when not in game-on-main mode) */}
                         {!gameOnMainScreen && (
                           <div
@@ -2162,6 +2047,123 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         )}
 
                       </div>
+
+                        {/* ── Controls bar – below video (desktop only) ── */}
+                        <div className="hidden md:flex justify-center items-center gap-2 flex-shrink-0 py-1 px-1">
+                          {(() => {
+                            const pillLight =
+                              'bg-white/90 backdrop-blur-sm text-gray-700 hover:bg-white shadow-md'
+                            const pillDark =
+                              'bg-slate-700 text-gray-200 hover:bg-slate-600 shadow-md border border-slate-600'
+                            const pillOn = isLight ? pillLight : pillDark
+                            return (
+                              <>
+                                {/* Report / Safety */}
+                                <button
+                                  onClick={() => setIsReportOpen(true)}
+                                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${pillOn}`}
+                                  title="Report & safety tips"
+                                >
+                                  <ShieldAlert className="w-4 h-4 text-red-500" />
+                                </button>
+
+                                {/* Mute toggle */}
+                                <button
+                                  onClick={toggleAudio}
+                                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!audioEnabled
+                                    ? 'bg-red-500 text-white hover:bg-red-600'
+                                    : pillOn
+                                  }`}
+                                  title={audioEnabled ? 'Mute' : 'Unmute'}
+                                >
+                                  {audioEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                                </button>
+
+                                {/* Video toggle */}
+                                <button
+                                  onClick={toggleVideo}
+                                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!videoEnabled
+                                    ? 'bg-red-500 text-white hover:bg-red-600'
+                                    : pillOn
+                                  }`}
+                                  title={videoEnabled ? 'Turn off video' : 'Turn on video'}
+                                >
+                                  {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
+                                </button>
+
+                                {/* Flip remote video */}
+                                <button
+                                  onClick={() => setIsRemoteFlipped((prev) => !prev)}
+                                  className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${pillOn}`}
+                                  title={isRemoteFlipped ? 'Unflip other video' : 'Flip other video'}
+                                >
+                                  <FlipHorizontal2 className="w-4 h-4" />
+                                </button>
+
+                                {/* Video Quality Dropdown */}
+                                <div ref={qualityDropdownDesktopRef} className="relative">
+                                  <button
+                                    onClick={() => setShowQualityDropdown(!showQualityDropdown)}
+                                    className={`h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer px-3 gap-1.5 ${pillOn}`}
+                                    title="Video quality"
+                                  >
+                                    <Settings className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-300'}`} />
+                                    <span className={`text-xs font-medium ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>
+                                      {videoQuality}
+                                    </span>
+                                  </button>
+                                  {showQualityDropdown && (
+                                    <div
+                                      className={`absolute bottom-12 left-1/2 -translate-x-1/2 rounded-xl shadow-lg border overflow-hidden min-w-[100px] ${
+                                        isLight
+                                          ? 'bg-white border-gray-200'
+                                          : 'bg-slate-800 border-slate-700'
+                                      }`}
+                                    >
+                                      {(Object.keys(VIDEO_QUALITY_PRESETS) as VideoQuality[]).map((quality) => (
+                                        <button
+                                          key={quality}
+                                          onClick={() => changeVideoQuality(quality)}
+                                          className={`w-full px-4 py-2.5 text-sm text-left transition-colors cursor-pointer ${
+                                            videoQuality === quality
+                                              ? isLight
+                                                ? 'bg-blue-50 text-[#1337ec] font-medium'
+                                                : 'bg-indigo-900/50 text-indigo-300 font-medium'
+                                              : isLight
+                                                ? 'text-gray-700 hover:bg-gray-100'
+                                                : 'text-gray-200 hover:bg-slate-700'
+                                          }`}
+                                        >
+                                          {quality}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </>
+                            )
+                          })()}
+
+                          {/* End */}
+                          <button
+                            onClick={handleEndCall}
+                            className="flex items-center gap-1.5 bg-red-500 hover:bg-red-600 text-white px-4 py-2.5 rounded-full shadow-md transition-colors font-semibold text-sm cursor-pointer"
+                          >
+                            <PhoneOff className="w-4 h-4" />
+                            End
+                          </button>
+
+                          {/* Next */}
+                          <button
+                            onClick={handleNext}
+                            disabled={isConnecting && !matched}
+                            className="flex items-center gap-1.5 bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-full shadow-md transition-colors font-semibold text-sm cursor-pointer"
+                          >
+                            Next
+                            <SkipForward className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </>
                     )}
                   </div>
                 )

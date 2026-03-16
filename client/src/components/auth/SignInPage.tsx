@@ -27,6 +27,7 @@ export default function SignInPage() {
   const { handleSignIn, onlineCount, queueCount } = useApp()
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
+  const [continueLoading, setContinueLoading] = useState(false)
   /** When true, user chose to sign in with a different account — show Google button again */
   const [forceGoogleChooser, setForceGoogleChooser] = useState(false)
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
@@ -36,7 +37,9 @@ export default function SignInPage() {
   const continueAsName = displayNameFromUser(storedUser)
 
   const handleContinueAsSignedInUser = () => {
-    if (storedUser) handleSignIn(storedUser)
+    if (!storedUser || continueLoading) return
+    setContinueLoading(true)
+    handleSignIn(storedUser)
   }
 
   const handleUseDifferentAccount = () => {
@@ -78,8 +81,8 @@ export default function SignInPage() {
   const bodyTextClass = isDark ? 'text-gray-400 mb-8 leading-relaxed' : 'text-gray-600 mb-8 leading-relaxed'
 
   const primaryBtnClass = isDark
-    ? 'w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all shadow-lg hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 mb-2 flex items-center justify-center gap-3 cursor-pointer'
-    : 'w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all shadow-lg hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 mb-2 flex items-center justify-center gap-3 cursor-pointer'
+    ? 'w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all shadow-lg hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 mb-2 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-70 disabled:pointer-events-none disabled:translate-y-0 disabled:shadow-none'
+    : 'w-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold py-4 px-6 rounded-2xl transition-all shadow-lg hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 mb-2 flex items-center justify-center gap-3 cursor-pointer disabled:opacity-70 disabled:pointer-events-none disabled:translate-y-0 disabled:shadow-none'
 
   const logoutBtnClass = isDark
     ? 'w-full border border-white/15 text-gray-300 font-semibold py-3 px-6 rounded-2xl hover:bg-white/5 hover:border-red-500/40 hover:text-red-300 transition-all mb-2 flex items-center justify-center gap-2 cursor-pointer'
@@ -152,8 +155,18 @@ export default function SignInPage() {
                 type="button"
                 onClick={handleContinueAsSignedInUser}
                 className={primaryBtnClass}
+                disabled={continueLoading}
               >
-                Continue as <span className="font-bold ml-1">{continueAsName}</span>
+                {continueLoading && (
+                  <span
+                    className="w-5 h-5 border-2 border-white/60 border-t-transparent rounded-full animate-spin"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="flex items-center gap-1">
+                  {continueLoading ? 'Connecting as' : 'Continue as'}
+                  <span className="font-bold ml-0.5">{continueAsName}</span>
+                </span>
               </button>
               <button
                 type="button"
