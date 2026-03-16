@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, User, Maximize2, Minimize2, Settings, FlipHorizontal2, LayoutTemplate, Crop } from 'lucide-react'
+import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, User, Maximize2, Minimize2, Settings, FlipHorizontal2, LayoutTemplate, Crop, PictureInPicture2 } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import { useTheme } from '../../context/ThemeContext'
 import DashboardNav from './DashboardNav'
@@ -145,6 +145,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [maintainAspectRatio, setMaintainAspectRatio] = useState(false)
   const [splitRatio, setSplitRatio] = useState(50) // % for remote (first) pane in split layouts
   const [isDraggingSplitDivider, setIsDraggingSplitDivider] = useState(false)
+  const [remotePipActive, setRemotePipActive] = useState(false)
+  const [localPipActive, setLocalPipActive] = useState(false)
   // Unread chat count: partner messages received while chat tab was not visible
   const [unreadChatCount, setUnreadChatCount] = useState(0)
   const viewingChatRef = useRef(false)
@@ -1315,6 +1317,47 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }, [])
 
+  // Picture-in-Picture handlers
+  const toggleRemotePip = useCallback(async () => {
+    try {
+      if (!document.pictureInPictureEnabled) return
+      const videoEl = remoteVideoRef.current
+      if (!videoEl) return
+      if (document.pictureInPictureElement === videoEl) {
+        await document.exitPictureInPicture()
+      } else {
+        await videoEl.requestPictureInPicture()
+      }
+    } catch (err) {
+      console.error('Remote PiP error:', err)
+    }
+  }, [])
+
+  const toggleLocalPip = useCallback(async () => {
+    try {
+      if (!document.pictureInPictureEnabled) return
+      const videoEl = localVideoRef.current
+      if (!videoEl) return
+      if (document.pictureInPictureElement === videoEl) {
+        await document.exitPictureInPicture()
+      } else {
+        await videoEl.requestPictureInPicture()
+      }
+    } catch (err) {
+      console.error('Local PiP error:', err)
+    }
+  }, [])
+
+  // Sync PiP active state when browser changes PiP (e.g. user closes via OS controls)
+  useEffect(() => {
+    const handlePipChange = () => {
+      setRemotePipActive(document.pictureInPictureElement === remoteVideoRef.current)
+      setLocalPipActive(document.pictureInPictureElement === localVideoRef.current)
+    }
+    document.addEventListener('pictureinpicturechange', handlePipChange)
+    return () => document.removeEventListener('pictureinpicturechange', handlePipChange)
+  }, [])
+
   useEffect(() => {
     if (isResizing) {
       const handleMouseMove = (e) => handleResize(e)
@@ -1853,23 +1896,39 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           </div>
                         )}
 
-                        {/* ── Fullscreen: desktop = F11-like, mobile = hide nav + bottom bar ── */}
+                        {/* ── Flip remote video – moved to top-right ── */}
                         <button
                           type="button"
-                          onClick={handleFullscreenClick}
+                          onClick={() => setIsRemoteFlipped((prev) => !prev)}
                           className={`absolute top-3 right-3 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
                             isLight
                               ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
                               : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
                           }`}
-                          title={isDesktopLayout ? (isFullscreen ? 'Exit fullscreen' : 'Fullscreen') : (mobileVideoFullscreen ? 'Exit fullscreen' : 'Fullscreen')}
+                          title={isRemoteFlipped ? 'Unflip other video' : 'Flip other video'}
                         >
-                          {(isDesktopLayout ? isFullscreen : mobileVideoFullscreen) ? (
-                            <Minimize2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
-                          ) : (
-                            <Maximize2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
-                          )}
+                          <FlipHorizontal2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
                         </button>
+
+                        {/* ── PiP button – remote video (overlap layout) ── */}
+                        {document.pictureInPictureEnabled && isConnected && (
+                          <button
+                            type="button"
+                            onClick={toggleRemotePip}
+                            className={`absolute top-3 right-14 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
+                              remotePipActive
+                                ? isLight
+                                  ? 'bg-blue-100 text-[#1337ec] hover:bg-blue-200'
+                                  : 'bg-indigo-900/70 text-indigo-300 hover:bg-indigo-900 border border-indigo-500/50'
+                                : isLight
+                                  ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
+                                  : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
+                            }`}
+                            title={remotePipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (peer)'}
+                          >
+                            <PictureInPicture2 className={`w-4 h-4 ${remotePipActive ? '' : isLight ? 'text-gray-700' : 'text-gray-200'}`} />
+                          </button>
+                        )}
 
                         {/* ── Peer muted indicator ── */}
                         {peerAudioMuted && isConnected && (
@@ -1932,6 +1991,18 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                             >
                               <FlipHorizontal2 className="w-3 h-3 text-white" />
                             </button>
+                            {document.pictureInPictureEnabled && (
+                              <button
+                                type="button"
+                                className={`absolute top-1 right-8 w-6 h-6 rounded-full flex items-center justify-center transition-colors cursor-pointer pointer-events-auto ${
+                                  localPipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
+                                }`}
+                                onClick={(e) => { e.stopPropagation(); toggleLocalPip() }}
+                                title={localPipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (you)'}
+                              >
+                                <PictureInPicture2 className="w-3 h-3 text-white" />
+                              </button>
+                            )}
                             <div
                               className="resize-handle absolute top-0 left-0 w-5 h-5 cursor-nw-resize flex items-start justify-start p-0.5 bg-black/40 hover:bg-black/60 rounded-br"
                               onMouseDown={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'nw') }}
@@ -2018,6 +2089,20 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               <Maximize2 className={`w-3.5 h-3.5 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
                             )}
                           </button>
+                          {document.pictureInPictureEnabled && isConnected && (
+                            <button
+                              type="button"
+                              onClick={toggleRemotePip}
+                              className={`absolute top-2 right-12 z-10 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
+                                remotePipActive
+                                  ? isLight ? 'bg-blue-100 text-[#1337ec] hover:bg-blue-200' : 'bg-indigo-900/70 text-indigo-300 hover:bg-indigo-900 border border-indigo-500/50'
+                                  : isLight ? 'bg-white/90 backdrop-blur-sm hover:bg-white' : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
+                              }`}
+                              title={remotePipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (peer)'}
+                            >
+                              <PictureInPicture2 className={`w-3.5 h-3.5 ${remotePipActive ? '' : isLight ? 'text-gray-700' : 'text-gray-200'}`} />
+                            </button>
+                          )}
                           {peerAudioMuted && isConnected && (
                             <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-red-500/90 backdrop-blur-sm rounded-full px-2.5 py-1">
                               <MicOff className="w-3 h-3 text-white" />
@@ -2079,6 +2164,18 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           >
                             <FlipHorizontal2 className="w-3.5 h-3.5 text-white" />
                           </button>
+                          {document.pictureInPictureEnabled && (
+                            <button
+                              type="button"
+                              className={`absolute top-2 right-11 w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                                localPipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
+                              }`}
+                              onClick={toggleLocalPip}
+                              title={localPipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (you)'}
+                            >
+                              <PictureInPicture2 className="w-3.5 h-3.5 text-white" />
+                            </button>
+                          )}
                         </div>
                       </div>
                       )}
@@ -2126,13 +2223,17 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                   {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
                                 </button>
 
-                                {/* Flip remote video */}
+                                {/* Fullscreen – moved to bottom controls */}
                                 <button
-                                  onClick={() => setIsRemoteFlipped((prev) => !prev)}
+                                  onClick={handleFullscreenClick}
                                   className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${pillOn}`}
-                                  title={isRemoteFlipped ? 'Unflip other video' : 'Flip other video'}
+                                  title={isDesktopLayout ? (isFullscreen ? 'Exit fullscreen' : 'Fullscreen') : (mobileVideoFullscreen ? 'Exit fullscreen' : 'Fullscreen')}
                                 >
-                                  <FlipHorizontal2 className="w-4 h-4" />
+                                  {(isDesktopLayout ? isFullscreen : mobileVideoFullscreen) ? (
+                                    <Minimize2 className="w-4 h-4" />
+                                  ) : (
+                                    <Maximize2 className="w-4 h-4" />
+                                  )}
                                 </button>
 
                                 {/* Layout Button */}
@@ -2358,6 +2459,18 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                             {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
                           </div>
                         )}
+                        {document.pictureInPictureEnabled && (
+                          <button
+                            type="button"
+                            onClick={toggleRemotePip}
+                            className={`absolute top-1 right-1 md:top-2 md:right-2 w-5 h-5 md:w-7 md:h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer z-10 ${
+                              remotePipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
+                            }`}
+                            title={remotePipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (peer)'}
+                          >
+                            <PictureInPicture2 className="w-2.5 h-2.5 md:w-3.5 md:h-3.5 text-white" />
+                          </button>
+                        )}
                       </div>
                       <div
                         className={`flex-1 min-w-0 min-h-0 rounded-2xl overflow-hidden relative ${isLight ? 'bg-gray-200' : 'bg-[#050816]'
@@ -2378,9 +2491,18 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
                           {formatUserVideoLabel(userName, true)}
                         </div>
-                        <button className="absolute top-1 right-1 md:top-2 md:right-2 w-5 h-5 md:w-7 md:h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer">
-                          <Video className="w-2.5 h-2.5 md:w-3.5 md:h-3.5 text-white" />
-                        </button>
+                        {document.pictureInPictureEnabled && (
+                          <button
+                            type="button"
+                            onClick={toggleLocalPip}
+                            className={`absolute top-1 right-1 md:top-2 md:right-2 w-5 h-5 md:w-7 md:h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer z-10 ${
+                              localPipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
+                            }`}
+                            title={localPipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (you)'}
+                          >
+                            <PictureInPicture2 className="w-2.5 h-2.5 md:w-3.5 md:h-3.5 text-white" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ) : null}
