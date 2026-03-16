@@ -1865,20 +1865,36 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           </div>
                         )}
 
-                        {/* ── Peer badge bottom-left ── */}
-                        {peerUsername && (
-                          <div
-                            className={`absolute bottom-3 left-3 z-10 flex items-center gap-1.5 rounded-full px-3 py-1.5 shadow-sm ${
-                              isLight
-                                ? 'bg-white/90 backdrop-blur-sm'
-                                : 'bg-slate-800/95 backdrop-blur-sm border border-slate-700'
-                            }`}
-                          >
-                            <span
-                              className={`text-sm font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}
-                            >
-                              {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
-                            </span>
+                        {/* ── Peer badge + mobile network speed (bottom-left) ── */}
+                        {(peerUsername || isConnected) && (
+                          <div className="absolute bottom-3 left-3 z-10 flex flex-col items-start gap-1">
+                            {peerUsername && (
+                              <div
+                                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 shadow-sm ${
+                                  isLight
+                                    ? 'bg-white/90 backdrop-blur-sm'
+                                    : 'bg-slate-800/95 backdrop-blur-sm border border-slate-700'
+                                }`}
+                              >
+                                <span
+                                  className={`text-sm font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}
+                                >
+                                  {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
+                                </span>
+                              </div>
+                            )}
+                            {isConnected && (
+                              <div className="flex flex-col items-start gap-0.5 md:hidden">
+                                <div className="flex items-center gap-0.5 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5">
+                                  <span className="text-blue-400 text-[9px] font-bold leading-none">↑</span>
+                                  <span className="text-white text-[9px] font-medium tabular-nums leading-none">{formatSpeed(uploadSpeed)}</span>
+                                </div>
+                                <div className="flex items-center gap-0.5 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5">
+                                  <span className="text-green-400 text-[9px] font-bold leading-none">↓</span>
+                                  <span className="text-white text-[9px] font-medium tabular-nums leading-none">{formatSpeed(downloadSpeed)}</span>
+                                </div>
+                              </div>
+                            )}
                           </div>
                         )}
 
@@ -2547,10 +2563,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             {/* ── Mobile: control bar at bottom (hidden when mobile video fullscreen) ── */}
             {(!isDesktopLayout && mobileVideoFullscreen) ? null : (
               <div
-                className={`md:hidden flex-shrink-0 flex items-center justify-center gap-2 py-3 px-2 ${
+                className={`md:hidden flex-shrink-0 flex flex-wrap items-center justify-center gap-2 py-3 px-2 ${
                   isLight ? 'bg-gray-100' : 'bg-[#0f172a] border-t border-slate-800'
                 }`}
               >
+                {/* Report / Safety (match desktop order) */}
                 <button
                   onClick={() => setIsReportOpen(true)}
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
@@ -2562,6 +2579,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 >
                   <ShieldAlert className="w-4 h-4 text-red-500" />
                 </button>
+
+                {/* Mute toggle */}
                 <button
                   onClick={toggleAudio}
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!audioEnabled
@@ -2574,6 +2593,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 >
                   {audioEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
                 </button>
+
+                {/* Video toggle */}
                 <button
                   onClick={toggleVideo}
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!videoEnabled
@@ -2586,11 +2607,115 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 >
                   {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
                 </button>
+
+                {/* Fullscreen (mobile) */}
+                <button
+                  onClick={handleFullscreenClick}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    isLight ? 'bg-gray-200 hover:bg-gray-300' : 'bg-slate-700 hover:bg-slate-600'
+                  }`}
+                  title={mobileVideoFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                >
+                  {mobileVideoFullscreen ? (
+                    <Minimize2 className="w-4 h-4" />
+                  ) : (
+                    <Maximize2 className="w-4 h-4" />
+                  )}
+                </button>
+
+                {/* Layout (mobile) */}
+                <div ref={layoutDropdownRef} className="relative">
+                  <button
+                    onClick={() => setShowLayoutDropdown((prev) => !prev)}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                      isLight ? 'bg-gray-200 hover:bg-gray-300' : 'bg-slate-700 hover:bg-slate-600'
+                    }`}
+                    title="Video layout"
+                  >
+                    <LayoutTemplate className="w-4 h-4" />
+                  </button>
+                  {showLayoutDropdown && (
+                    <div
+                      className={`absolute bottom-12 left-1/2 -translate-x-1/2 rounded-xl shadow-xl border overflow-hidden min-w-[200px] z-50 ${
+                        isLight ? 'bg-white border-gray-200' : 'bg-slate-800 border-slate-700'
+                      }`}
+                    >
+                      <div
+                        className={`px-4 py-2 border-b text-[11px] font-semibold uppercase tracking-wider ${
+                          isLight ? 'text-gray-400 border-gray-100' : 'text-slate-500 border-slate-700'
+                        }`}
+                      >
+                        Video Layout
+                      </div>
+                      {[
+                        {
+                          id: 'overlap' as VideoLayout,
+                          label: 'Overlapping',
+                          desc: 'Picture-in-picture overlay',
+                        },
+                        {
+                          id: 'side-by-side' as VideoLayout,
+                          label: 'Side by Side',
+                          desc: 'Horizontal split view',
+                        },
+                        {
+                          id: 'top-bottom' as VideoLayout,
+                          label: 'Top & Bottom',
+                          desc: 'Vertical split view',
+                        },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          onClick={() => {
+                            setVideoLayout(opt.id)
+                            setShowLayoutDropdown(false)
+                          }}
+                          className={`w-full px-4 py-2.5 text-left flex items-center gap-3 text-sm transition-colors cursor-pointer ${
+                            videoLayout === opt.id
+                              ? isLight
+                                ? 'bg-blue-50 text-[#1337ec]'
+                                : 'bg-indigo-900/40 text-indigo-200'
+                              : isLight
+                                ? 'text-gray-700 hover:bg-gray-50'
+                                : 'text-gray-200 hover:bg-slate-700'
+                          }`}
+                        >
+                          <span className="flex-1">
+                            <span className="block font-medium">{opt.label}</span>
+                            <span className="block text-xs opacity-75">{opt.desc}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Aspect ratio (mobile) */}
+                <button
+                  onClick={() => setMaintainAspectRatio((prev) => !prev)}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                    maintainAspectRatio
+                      ? isLight
+                        ? 'bg-blue-50 text-[#1337ec]'
+                        : 'bg-indigo-900/50 text-indigo-300'
+                      : isLight
+                        ? 'bg-gray-200 hover:bg-gray-300'
+                        : 'bg-slate-700 hover:bg-slate-600'
+                  }`}
+                  title={
+                    maintainAspectRatio
+                      ? 'Aspect ratio maintained – tap to fill frame'
+                      : 'Fill frame – tap to maintain aspect ratio'
+                  }
+                >
+                  <Crop className="w-4 h-4" />
+                </button>
+
                 {/* Video Quality Dropdown - Mobile */}
                 <div ref={qualityDropdownMobileRef} className="relative">
                   <button
                     onClick={() => setShowQualityDropdown(!showQualityDropdown)}
-                    className={`h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer px-2.5 gap-1 ${
+                    className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                       isLight
                         ? 'bg-gray-200 hover:bg-gray-300'
                         : 'bg-slate-700 hover:bg-slate-600'
@@ -2598,9 +2723,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                     title="Video quality"
                   >
                     <Settings className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-300'}`} />
-                    <span className={`text-[10px] font-medium ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>
-                      {videoQuality}
-                    </span>
                   </button>
                   {showQualityDropdown && (
                     <div
@@ -2630,19 +2752,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                     </div>
                   )}
                 </div>
-                {/* Network speed – mobile */}
-                {isConnected && (
-                  <div className="flex flex-col items-center gap-0.5">
-                    <div className="flex items-center gap-0.5 bg-gray-700 rounded-full px-2 py-0.5">
-                      <span className="text-blue-400 text-[9px] font-bold leading-none">↑</span>
-                      <span className="text-white text-[9px] font-medium tabular-nums leading-none">{formatSpeed(uploadSpeed)}</span>
-                    </div>
-                    <div className="flex items-center gap-0.5 bg-gray-700 rounded-full px-2 py-0.5">
-                      <span className="text-green-400 text-[9px] font-bold leading-none">↓</span>
-                      <span className="text-white text-[9px] font-medium tabular-nums leading-none">{formatSpeed(downloadSpeed)}</span>
-                    </div>
-                  </div>
-                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -2707,9 +2816,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 <button
                   onClick={handleNext}
                   disabled={isConnecting && !matched}
-                  className="flex items-center gap-1.5 bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-full transition-colors font-semibold text-sm cursor-pointer"
+                  className="w-10 h-10 rounded-full flex items-center justify-center bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white transition-colors cursor-pointer"
+                  title="Next"
                 >
-                  Next
                   <SkipForward className="w-4 h-4" />
                 </button>
               </div>
