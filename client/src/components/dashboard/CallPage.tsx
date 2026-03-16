@@ -142,6 +142,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [videoLayout, setVideoLayout] = useState<VideoLayout>('overlap')
   const [showLayoutDropdown, setShowLayoutDropdown] = useState(false)
   const layoutDropdownRef = useRef<HTMLDivElement>(null)
+  const layoutDropdownMobileRef = useRef<HTMLDivElement>(null)
   const [maintainAspectRatio, setMaintainAspectRatio] = useState(false)
   const [splitRatio, setSplitRatio] = useState(50) // % for remote (first) pane in split layouts
   const [isDraggingSplitDivider, setIsDraggingSplitDivider] = useState(false)
@@ -1646,7 +1647,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
       const target = e.target as Node
-      if (!layoutDropdownRef.current?.contains(target)) {
+      if (
+        !layoutDropdownRef.current?.contains(target) &&
+        !layoutDropdownMobileRef.current?.contains(target)
+      ) {
         setShowLayoutDropdown(false)
       }
     }
@@ -1926,6 +1930,22 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           <FlipHorizontal2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
                         </button>
 
+                        {/* ── Mobile fullscreen exit button – next to flip ─*/}
+                        {!isDesktopLayout && mobileVideoFullscreen && (
+                          <button
+                            type="button"
+                            onClick={handleFullscreenClick}
+                            className={`absolute top-3 right-14 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
+                              isLight
+                                ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
+                                : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
+                            }`}
+                            title="Exit fullscreen"
+                          >
+                            <Minimize2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
+                          </button>
+                        )}
+
                         {/* ── PiP button – remote video (overlap layout) ── */}
                         {document.pictureInPictureEnabled && isConnected && (
                           <button
@@ -2095,14 +2115,28 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           )}
                           <button
                             type="button"
-                            onClick={handleFullscreenClick}
+                            onClick={
+                              videoLayout !== 'overlap'
+                                ? () => setIsRemoteFlipped((prev) => !prev)
+                                : handleFullscreenClick
+                            }
                             className={`absolute top-2 right-2 z-10 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${isLight ? 'bg-white/90 backdrop-blur-sm hover:bg-white' : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'}`}
-                            title={isDesktopLayout ? (isFullscreen ? 'Exit fullscreen' : 'Fullscreen') : (mobileVideoFullscreen ? 'Exit fullscreen' : 'Fullscreen')}
+                            title={
+                              videoLayout !== 'overlap'
+                                ? (isRemoteFlipped ? 'Unflip other video' : 'Flip other video')
+                                : (isDesktopLayout
+                                  ? (isFullscreen ? 'Exit fullscreen' : 'Fullscreen')
+                                  : (mobileVideoFullscreen ? 'Exit fullscreen' : 'Fullscreen'))
+                            }
                           >
-                            {(isDesktopLayout ? isFullscreen : mobileVideoFullscreen) ? (
-                              <Minimize2 className={`w-3.5 h-3.5 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
+                            {videoLayout !== 'overlap' ? (
+                              <FlipHorizontal2 className={`w-3.5 h-3.5 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
                             ) : (
-                              <Maximize2 className={`w-3.5 h-3.5 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
+                              (isDesktopLayout ? isFullscreen : mobileVideoFullscreen) ? (
+                                <Minimize2 className={`w-3.5 h-3.5 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
+                              ) : (
+                                <Maximize2 className={`w-3.5 h-3.5 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
+                              )
                             )}
                           </button>
                           {document.pictureInPictureEnabled && isConnected && (
@@ -2624,7 +2658,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </button>
 
                 {/* Layout (mobile) */}
-                <div ref={layoutDropdownRef} className="relative">
+                <div ref={layoutDropdownMobileRef} className="relative">
                   <button
                     onClick={() => setShowLayoutDropdown((prev) => !prev)}
                     className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
