@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, User, Maximize2, Minimize2, Settings, FlipHorizontal2 } from 'lucide-react'
+import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, MessageCircle, Gamepad2, User, Maximize2, Minimize2, Settings, FlipHorizontal2, LayoutTemplate } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import { useTheme } from '../../context/ThemeContext'
 import DashboardNav from './DashboardNav'
@@ -23,6 +23,7 @@ const VIDEO_QUALITY_PRESETS = {
 }
 
 type VideoQuality = keyof typeof VIDEO_QUALITY_PRESETS
+type VideoLayout = 'overlap' | 'side-by-side' | 'top-bottom'
 
 /** Format video label: name only, with " (You)" for self. */
 function formatUserVideoLabel(name: string, isYou: boolean): string {
@@ -138,6 +139,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
   const [isRemoteFlipped, setIsRemoteFlipped] = useState(false)
   const [isLocalFlipped, setIsLocalFlipped] = useState(false)
+  const [videoLayout, setVideoLayout] = useState<VideoLayout>('overlap')
+  const [showLayoutDropdown, setShowLayoutDropdown] = useState(false)
+  const layoutDropdownRef = useRef<HTMLDivElement>(null)
   // Unread chat count: partner messages received while chat tab was not visible
   const [unreadChatCount, setUnreadChatCount] = useState(0)
   const viewingChatRef = useRef(false)
@@ -1593,6 +1597,23 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }, [showQualityDropdown])
 
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node
+      if (!layoutDropdownRef.current?.contains(target)) {
+        setShowLayoutDropdown(false)
+      }
+    }
+    if (showLayoutDropdown) {
+      document.addEventListener('mousedown', handleClickOutside)
+      document.addEventListener('touchstart', handleClickOutside)
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('touchstart', handleClickOutside)
+    }
+  }, [showLayoutDropdown])
+
   // Add event listeners for resizing local video
   useEffect(() => {
     if (isResizingLocal) {
@@ -1716,6 +1737,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                     )}
                     {!gameOnMainScreen && (
                       <>
+                      {videoLayout === 'overlap' ? (
                       <div
                         ref={remoteVideoContainerRef}
                         className={`w-full flex-1 min-h-0 rounded-2xl md:rounded-3xl overflow-hidden relative ${isLight ? 'bg-gray-200' : 'bg-[#050816]'
@@ -1891,6 +1913,111 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         )}
 
                       </div>
+                      ) : (
+                      /* ── Split layout: side-by-side or top-bottom ── */
+                      <div
+                        ref={remoteVideoContainerRef}
+                        className={`w-full flex-1 min-h-0 overflow-hidden flex ${videoLayout === 'side-by-side' ? 'flex-row' : 'flex-col'} gap-1.5 rounded-2xl md:rounded-3xl p-1.5 ${isLight ? 'bg-gray-200' : 'bg-[#0a0a1a]'}`}
+                      >
+                        {/* Remote video pane */}
+                        <div className={`flex-1 relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${isLight ? 'bg-gray-300' : 'bg-[#050816]'}`}>
+                          {isConnected ? (
+                            <>
+                              <video
+                                ref={remoteVideoCallbackRef}
+                                autoPlay
+                                playsInline
+                                className={`w-full h-full object-cover ${isRemoteFlipped ? '-scale-x-100' : ''}`}
+                              />
+                              {!peerVideoEnabled && (
+                                <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
+                                  <div className="text-center">
+                                    <VideoOff className="w-10 h-10 text-gray-400 mx-auto mb-2" />
+                                    <p className="text-gray-400 text-sm">Video Off</p>
+                                  </div>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <div className="text-center">
+                                <div className={`w-10 h-10 border-4 rounded-full animate-spin mx-auto mb-3 ${isLight ? 'border-gray-200 border-t-[#1337ec]' : 'border-gray-700 border-t-blue-400'}`} />
+                                <p className={`text-base font-semibold ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>Connecting…</p>
+                              </div>
+                            </div>
+                          )}
+                          {peerUsername && (
+                            <div className={`absolute bottom-2 left-2 z-10 flex items-center gap-1.5 rounded-full px-2.5 py-1 shadow-sm ${isLight ? 'bg-white/90 backdrop-blur-sm' : 'bg-slate-800/95 backdrop-blur-sm border border-slate-700'}`}>
+                              <span className={`text-xs font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}>{formatUserVideoLabel(peerUsername ?? 'Guest', false)}</span>
+                            </div>
+                          )}
+                          {isConnected && (
+                            <div className="absolute bottom-2 right-2 z-10 hidden md:flex flex-col items-end gap-1">
+                              <div className="flex items-center gap-1 bg-black/60 backdrop-blur-sm rounded-full px-2 py-0.5">
+                                <span className="text-green-400 text-[10px] font-bold">↓</span>
+                                <span className="text-white text-[10px] font-medium tabular-nums">{formatSpeed(downloadSpeed)}</span>
+                              </div>
+                              <div className="flex items-center gap-1 bg-black/60 backdrop-blur-sm rounded-full px-2 py-0.5">
+                                <span className="text-blue-400 text-[10px] font-bold">↑</span>
+                                <span className="text-white text-[10px] font-medium tabular-nums">{formatSpeed(uploadSpeed)}</span>
+                              </div>
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            onClick={handleFullscreenClick}
+                            className={`absolute top-2 right-2 z-10 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${isLight ? 'bg-white/90 backdrop-blur-sm hover:bg-white' : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'}`}
+                            title={isDesktopLayout ? (isFullscreen ? 'Exit fullscreen' : 'Fullscreen') : (mobileVideoFullscreen ? 'Exit fullscreen' : 'Fullscreen')}
+                          >
+                            {(isDesktopLayout ? isFullscreen : mobileVideoFullscreen) ? (
+                              <Minimize2 className={`w-3.5 h-3.5 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
+                            ) : (
+                              <Maximize2 className={`w-3.5 h-3.5 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
+                            )}
+                          </button>
+                          {peerAudioMuted && isConnected && (
+                            <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-red-500/90 backdrop-blur-sm rounded-full px-2.5 py-1">
+                              <MicOff className="w-3 h-3 text-white" />
+                              <span className="text-xs text-white font-medium">Muted</span>
+                            </div>
+                          )}
+                        </div>
+                        {/* Local video pane */}
+                        <div className={`flex-1 relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${isLight ? 'bg-gray-300' : 'bg-[#050816]'}`}>
+                          <video
+                            ref={localVideoCallbackRef}
+                            autoPlay
+                            muted
+                            playsInline
+                            className={`w-full h-full object-cover ${isLocalFlipped ? '-scale-x-100' : ''}`}
+                          />
+                          {!videoEnabled && (
+                            <div className={`absolute inset-0 flex items-center justify-center ${isLight ? 'bg-gray-300' : 'bg-[#050816]'}`}>
+                              <VideoOff className="w-10 h-10 text-gray-500" />
+                            </div>
+                          )}
+                          <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[70%]">
+                            {formatUserVideoLabel(userName, true)}
+                          </div>
+                          {isConnected && (
+                            <div className="absolute bottom-2 right-2 flex flex-col items-end gap-0.5">
+                              <div className="flex items-center gap-0.5 bg-black/60 backdrop-blur-sm rounded-full px-1.5 py-0.5">
+                                <span className="text-blue-400 text-[9px] font-bold leading-none">↑</span>
+                                <span className="text-white text-[9px] font-medium tabular-nums leading-none">{formatSpeed(uploadSpeed)}</span>
+                              </div>
+                            </div>
+                          )}
+                          <button
+                            type="button"
+                            className="absolute top-2 right-2 w-7 h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer"
+                            onClick={() => setIsLocalFlipped((prev) => !prev)}
+                            title={isLocalFlipped ? 'Unflip your video' : 'Flip your video'}
+                          >
+                            <FlipHorizontal2 className="w-3.5 h-3.5 text-white" />
+                          </button>
+                        </div>
+                      </div>
+                      )}
 
                         {/* ── Controls bar – below video (desktop only) ── */}
                         <div className="hidden md:flex justify-center items-center gap-2 flex-shrink-0 py-1 px-1">
@@ -1943,6 +2070,90 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                 >
                                   <FlipHorizontal2 className="w-4 h-4" />
                                 </button>
+
+                                {/* Layout Button */}
+                                <div ref={layoutDropdownRef} className="relative">
+                                  <button
+                                    onClick={() => setShowLayoutDropdown((prev) => !prev)}
+                                    className={`h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer px-3 gap-1.5 ${showLayoutDropdown ? (isLight ? 'bg-blue-50 text-[#1337ec] shadow-md' : 'bg-indigo-900/50 text-indigo-300 shadow-md border border-slate-600') : pillOn}`}
+                                    title="Video layout"
+                                  >
+                                    <LayoutTemplate className="w-4 h-4" />
+                                    <span className="text-xs font-medium">Layout</span>
+                                  </button>
+                                  {showLayoutDropdown && (
+                                    <div
+                                      className={`absolute bottom-12 left-1/2 -translate-x-1/2 rounded-xl shadow-xl border overflow-hidden min-w-[200px] z-50 ${
+                                        isLight ? 'bg-white border-gray-200' : 'bg-slate-800 border-slate-700'
+                                      }`}
+                                    >
+                                      <div className={`px-4 py-2 border-b text-[11px] font-semibold uppercase tracking-wider ${isLight ? 'text-gray-400 border-gray-100' : 'text-slate-500 border-slate-700'}`}>
+                                        Video Layout
+                                      </div>
+                                      {([
+                                        {
+                                          id: 'overlap' as VideoLayout,
+                                          label: 'Overlapping',
+                                          desc: 'Picture-in-picture overlay',
+                                          preview: (
+                                            <svg width="28" height="20" viewBox="0 0 28 20" fill="none">
+                                              <rect x="1" y="1" width="26" height="18" rx="2" fill="currentColor" opacity="0.15" stroke="currentColor" strokeWidth="1.5"/>
+                                              <rect x="14" y="10" width="11" height="8" rx="1.5" fill="currentColor" opacity="0.6" stroke="currentColor" strokeWidth="1"/>
+                                            </svg>
+                                          ),
+                                        },
+                                        {
+                                          id: 'side-by-side' as VideoLayout,
+                                          label: 'Side by Side',
+                                          desc: 'Horizontal split view',
+                                          preview: (
+                                            <svg width="28" height="20" viewBox="0 0 28 20" fill="none">
+                                              <rect x="1" y="1" width="12" height="18" rx="2" fill="currentColor" opacity="0.5" stroke="currentColor" strokeWidth="1.5"/>
+                                              <rect x="15" y="1" width="12" height="18" rx="2" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="1.5"/>
+                                            </svg>
+                                          ),
+                                        },
+                                        {
+                                          id: 'top-bottom' as VideoLayout,
+                                          label: 'Top & Bottom',
+                                          desc: 'Vertical split view',
+                                          preview: (
+                                            <svg width="28" height="20" viewBox="0 0 28 20" fill="none">
+                                              <rect x="1" y="1" width="26" height="8" rx="2" fill="currentColor" opacity="0.5" stroke="currentColor" strokeWidth="1.5"/>
+                                              <rect x="1" y="11" width="26" height="8" rx="2" fill="currentColor" opacity="0.2" stroke="currentColor" strokeWidth="1.5"/>
+                                            </svg>
+                                          ),
+                                        },
+                                      ] as { id: VideoLayout; label: string; desc: string; preview: React.ReactNode }[]).map((opt) => {
+                                        const isActive = videoLayout === opt.id
+                                        return (
+                                          <button
+                                            key={opt.id}
+                                            onClick={() => { setVideoLayout(opt.id); setShowLayoutDropdown(false) }}
+                                            className={`w-full px-4 py-3 text-sm text-left transition-colors cursor-pointer flex items-center gap-3 ${
+                                              isActive
+                                                ? isLight ? 'bg-blue-50 text-[#1337ec]' : 'bg-indigo-900/50 text-indigo-300'
+                                                : isLight ? 'text-gray-700 hover:bg-gray-50' : 'text-gray-200 hover:bg-slate-700'
+                                            }`}
+                                          >
+                                            <span className={isActive ? (isLight ? 'text-[#1337ec]' : 'text-indigo-300') : (isLight ? 'text-gray-400' : 'text-slate-500')}>
+                                              {opt.preview}
+                                            </span>
+                                            <div className="flex-1 min-w-0">
+                                              <div className={`font-medium text-sm ${isActive ? '' : ''}`}>{opt.label}</div>
+                                              <div className={`text-xs mt-0.5 ${isActive ? (isLight ? 'text-blue-400' : 'text-indigo-400') : (isLight ? 'text-gray-400' : 'text-slate-500')}`}>{opt.desc}</div>
+                                            </div>
+                                            {isActive && (
+                                              <svg className={`w-4 h-4 flex-shrink-0 ${isLight ? 'text-[#1337ec]' : 'text-indigo-300'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                                              </svg>
+                                            )}
+                                          </button>
+                                        )
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
 
                                 {/* Video Quality Dropdown */}
                                 <div ref={qualityDropdownDesktopRef} className="relative">
