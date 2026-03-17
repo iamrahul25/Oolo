@@ -1,12 +1,116 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
+import { getApiBaseUrl } from '../../lib/authApi'
+import Toast, { type ToastType } from '../Toast'
 
-export default function ReportModal({ isOpen, onClose, theme }) {
+type ReportModalProps = {
+  isOpen: boolean
+  onClose: () => void
+  theme: 'light' | 'dark'
+  reporterEmail?: string | null
+  reportedEmail?: string | null
+  callId?: string | null
+}
+
+export default function ReportModal({
+  isOpen,
+  onClose,
+  theme,
+  reporterEmail,
+  reportedEmail,
+  callId,
+}: ReportModalProps) {
   const isLight = theme === 'light'
 
-  if (!isOpen) return null
+  const [selectedReason, setSelectedReason] = useState<string | null>(null)
+  const [details, setDetails] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ visible: boolean; message: string; type: ToastType }>({
+    visible: false,
+    message: '',
+    type: 'info',
+  })
+
+  const quickReasons = [
+    'Harassment',
+    'Nudity or sexual content',
+    'Hate or threats',
+    'Spam or scam',
+    'Other',
+  ] as const
+
+  async function handleSubmit() {
+    setError(null)
+
+    if (!selectedReason && !details.trim()) {
+      setError('Please select an issue type or add some details.')
+      return
+    }
+
+    const payload = {
+      reporter_email: reporterEmail ?? null,
+      reported_email: reportedEmail ?? null,
+      issue_type: selectedReason ?? 'Other',
+      issue_detail: details.trim() || null,
+      severity: deriveSeverity(selectedReason),
+      status: 'pending' as const,
+      call_id: callId ?? null,
+      source: 'call_page',
+    }
+
+    try {
+      setIsSubmitting(true)
+      setError(null)
+
+      const base = getApiBaseUrl()
+      const res = await fetch(`${base}/api/reports`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      })
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}))
+        const errMessage =
+          (errBody as { message?: string }).message ||
+          (errBody as { error?: string }).error ||
+          'Failed to submit report. Please try again.'
+        setError(errMessage)
+        setToast({ visible: true, message: errMessage, type: 'error' })
+        return
+      }
+
+      setSelectedReason(null)
+      setDetails('')
+      onClose()
+      setToast({
+        visible: true,
+        message: 'Your report has been submitted. Thank you for helping keep Oolo safe.',
+        type: 'success',
+      })
+    } catch (_err) {
+      const errMessage = 'Something went wrong while submitting the report. Please try again.'
+      setError(errMessage)
+      setToast({ visible: true, message: errMessage, type: 'error' })
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  function deriveSeverity(reason: string | null) {
+    if (!reason) return 'low'
+    if (reason === 'Harassment' || reason === 'Hate or threats') return 'high'
+    if (reason === 'Nudity or sexual content') return 'medium'
+    if (reason === 'Spam or scam') return 'medium'
+    return 'low'
+  }
 
   return (
+    <>
+      {isOpen && (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
@@ -54,20 +158,27 @@ export default function ReportModal({ isOpen, onClose, theme }) {
               What&apos;s going on?
             </p>
             <div className="flex flex-wrap gap-2">
-              {['Harassment', 'Nudity or sexual content', 'Hate or threats', 'Spam or scam', 'Other'].map(
-                (reason) => (
+              {quickReasons.map((reason) => {
+                const isActive = selectedReason === reason
+                return (
                   <button
+                    type="button"
                     key={reason}
+                    onClick={() => setSelectedReason(isActive ? null : reason)}
                     className={`px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
                       isLight
-                        ? 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                        : 'bg-gray-800 text-gray-200 hover:bg-gray-700'
+                        ? isActive
+                          ? 'bg-red-100 text-red-700 border border-red-200'
+                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        : isActive
+                          ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                          : 'bg-gray-800 text-gray-200 hover:bg-gray-700'
                     }`}
                   >
                     {reason}
                   </button>
                 )
-              )}
+              })}
             </div>
           </div>
 
@@ -77,6 +188,8 @@ export default function ReportModal({ isOpen, onClose, theme }) {
               Add details (optional)
             </p>
             <textarea
+              value={details}
+              onChange={(e) => setDetails(e.target.value)}
               rows={3}
               className={`w-full text-sm rounded-xl border px-3 py-2 outline-none resize-none ${
                 isLight
@@ -85,6 +198,11 @@ export default function ReportModal({ isOpen, onClose, theme }) {
               }`}
               placeholder="Describe what happened so our team can review it."
             />
+            {error && (
+              <p className="mt-1 text-xs text-red-500">
+                {error}
+              </p>
+            )}
           </div>
 
           {/* Safety tips */}
@@ -125,13 +243,30 @@ export default function ReportModal({ isOpen, onClose, theme }) {
             Cancel
           </button>
           <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs md:text-sm font-semibold bg-red-500 text-white hover:bg-red-600 cursor-pointer"
+            type="button"
+            onClick={handleSubmit}
+            disabled={isSubmitting}
+            className={`px-4 py-2 rounded-xl text-xs md:text-sm font-semibold cursor-pointer ${
+              isSubmitting
+                ? 'bg-red-300 text-white cursor-not-allowed'
+                : 'bg-red-500 text-white hover:bg-red-600'
+            }`}
           >
-            Submit report
+            {isSubmitting ? 'Submitting...' : 'Submit report'}
           </button>
         </div>
       </div>
     </div>
+      )}
+
+      <Toast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onClose={() => setToast((t) => ({ ...t, visible: false }))}
+        position="bottom-right"
+        autoHideMs={4500}
+      />
+    </>
   )
 }

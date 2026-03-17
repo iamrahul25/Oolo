@@ -7,6 +7,7 @@ const express = require('express');
 const { OAuth2Client } = require('google-auth-library');
 const jwt = require('jsonwebtoken');
 const { pool } = require('./db');
+const { ensureReportsTable } = require('./schema/reportsSchema');
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -267,6 +268,119 @@ function createAuthRouter(log) {
   // Alias for load balancers that expect /health
   router.get('/health', (_req, res) => {
     res.json({ status: 'ok', ok: true });
+  });
+
+  /**
+   * Create a safety report from the client.
+   * This endpoint is intentionally left unauthenticated because reports may be sent
+   * even when JWT/session is not available. We still rely on server-side validation
+   * and rate limiting should be added via middleware in front of this app (e.g. proxy).
+   */
+  router.post('/api/reports', async (req, res) => {
+    const {
+      reporter_email,
+      reported_email,
+      issue_type,
+      issue_detail,
+      severity,
+      status,
+      call_id,
+      source,
+    } = req.body || {};
+
+    if (!issue_type || typeof issue_type !== 'string') {
+      return res.status(400).json({ error: 'Bad Request', message: 'issue_type is required' });
+    }
+
+    if (!process.env.DATABASE_URL) {
+      // If DB is not configured, accept but do not persist so UI does not break in dev
+      if (log) {
+        log('⚠️ Received report but DATABASE_URL is not set; skipping DB save', 'warning');
+      }
+      return res.json({ ok: true, saved: false });
+    }
+
+    const safeSeverity = ['low', 'medium', 'high'].includes((severity || '').toLowerCase())
+      ? severity.toLowerCase()
+      : 'low';
+    const safeStatus = ['pending', 'under_review', 'resolved', 'dismissed'].includes(
+      (status || '').toLowerCase()
+    )
+      ? status.toLowerCase()
+      : 'pending';
+
+    let client;
+    try {
+      client = await pool.connect();
+
+      async function insertReport() {
+        const result = await client.query(
+          `
+            INSERT INTO reports (
+              reporter_email,
+              reported_email,
+              issue_type,
+              issue_detail,
+              severity,
+              status,
+              call_id,
+              source
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING id, created_at, status, severity
+          `,
+          [
+            reporter_email || null,
+            reported_email || null,
+            issue_type,
+            issue_detail || null,
+            safeSeverity,
+            safeStatus,
+            call_id || null,
+            source || null,
+          ]
+        );
+        return result;
+      }
+
+      let result;
+      try {
+        // First attempt: assume reports table exists
+        result = await insertReport();
+      } catch (e) {
+        const message = e && e.message ? e.message : String(e);
+        // If reports table is missing, create it on the fly (idempotent) then retry once.
+        // Match a bit more loosely to cover variants like public.reports, different quotes, etc.
+        const missingReportsTable =
+          message.toLowerCase().includes('relation') &&
+          message.toLowerCase().includes('reports') &&
+          message.toLowerCase().includes('does not exist');
+        if (missingReportsTable) {
+          if (log) {
+            log('⚠️ reports table missing; creating it on the fly before saving report.', 'warning');
+          }
+          await ensureReportsTable(client);
+          // Retry insert once after creating table
+          result = await insertReport();
+        } else {
+          throw e;
+        }
+      }
+
+      if (log) {
+        log(
+          `🛡️ New report created (id=${result.rows[0].id}, type=${issue_type}, severity=${safeSeverity})`,
+          'info'
+        );
+      }
+
+      return res.status(201).json({ ok: true, saved: true, report: result.rows[0] });
+    } catch (e) {
+      console.error('Failed to save report:', e.message || e);
+      return res.status(500).json({ error: 'Failed to save report' });
+    } finally {
+      if (client) client.release();
+    }
   });
 
   return router;
