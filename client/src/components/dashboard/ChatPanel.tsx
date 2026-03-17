@@ -1,9 +1,11 @@
 import React, { useRef, useEffect, useState } from 'react'
-import { Send, Smile, X, Gamepad2, MessageSquare, User } from 'lucide-react'
+import { Send, Smile, X, Gamepad2, MessageSquare, User, Settings2 } from 'lucide-react'
 import EmojiPicker, { EmojiClickData, Theme as EmojiTheme } from 'emoji-picker-react'
 import GameTabContent from '../games/GameTabContent'
 import PeerTab from './PeerTab'
+import CallSettingsTab from './CallSettingsTab'
 import type { GameInvitePending, GameTabContentRef } from '../../types'
+import type { VideoLayout, VideoQuality } from './CallSettingsTab'
 
 interface ChatMessage {
   id?: string
@@ -157,6 +159,19 @@ interface ChatPanelProps {
   onOpenChat?: () => void
   peerIsTyping?: boolean
   onTyping?: () => void
+  // Call settings tab props
+  videoLayout?: VideoLayout
+  setVideoLayout?: (layout: VideoLayout) => void
+  maintainAspectRatio?: boolean
+  setMaintainAspectRatio?: (value: boolean) => void
+  videoQuality?: VideoQuality
+  changeVideoQuality?: (quality: VideoQuality) => void
+  uploadSpeed?: number | null
+  downloadSpeed?: number | null
+  hideNavBar?: boolean
+  setHideNavBar?: React.Dispatch<React.SetStateAction<boolean>>
+  hideUserInfo?: boolean
+  setHideUserInfo?: React.Dispatch<React.SetStateAction<boolean>>
 }
 
 export default function ChatPanel({
@@ -188,6 +203,18 @@ export default function ChatPanel({
   onOpenChat,
   peerIsTyping = false,
   onTyping,
+  videoLayout = 'overlap',
+  setVideoLayout,
+  maintainAspectRatio = false,
+  setMaintainAspectRatio,
+  videoQuality = '720p',
+  changeVideoQuality,
+  uploadSpeed = null,
+  downloadSpeed = null,
+  hideNavBar = false,
+  setHideNavBar,
+  hideUserInfo = false,
+  setHideUserInfo,
 }: ChatPanelProps) {
   const [value, setValue] = useState('')
   const messagesRef = useRef(null)
@@ -331,20 +358,36 @@ export default function ChatPanel({
             <User className="w-3.5 h-3.5" />
             Peer
           </button>
+
+          <button
+            onClick={() => setSidePanelTab('settings')}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+              sidePanelTab === 'settings'
+                ? isLight
+                  ? 'text-gray-900 bg-gray-100'
+                  : 'text-white bg-gray-700'
+                : isLight
+                  ? 'text-gray-400 hover:text-gray-700 hover:bg-gray-50'
+                  : 'text-gray-500 hover:text-gray-300 hover:bg-gray-700/50'
+            }`}
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+            Settings
+          </button>
         </div>
 
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            className={`p-1.5 rounded-lg transition-colors ${
+            className={`ml-1 h-8 w-8 flex items-center justify-center rounded-md transition-colors ${
               isLight
-                ? 'bg-gray-100 text-gray-600 hover:bg-gray-200 hover:text-gray-800'
-                : 'bg-gray-700/80 text-gray-300 hover:bg-gray-600 hover:text-gray-200'
+                ? 'bg-red-50 text-red-500 hover:bg-red-100 hover:text-red-600'
+                : 'bg-red-900/60 text-red-300 hover:bg-red-800/80 hover:text-red-200'
             }`}
             title="Close"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         )}
       </div>
@@ -514,6 +557,30 @@ export default function ChatPanel({
           peerGender={peerGender}
           matched={matched}
           theme={theme}
+        />
+      )}
+
+      {/* ── Settings tab content ── */}
+      {sidePanelTab === 'settings' &&
+        setVideoLayout &&
+        setMaintainAspectRatio &&
+        changeVideoQuality &&
+        setHideNavBar &&
+        setHideUserInfo && (
+        <CallSettingsTab
+          theme={theme}
+          videoLayout={videoLayout}
+          setVideoLayout={setVideoLayout}
+          maintainAspectRatio={maintainAspectRatio}
+          setMaintainAspectRatio={setMaintainAspectRatio}
+          videoQuality={videoQuality}
+          changeVideoQuality={changeVideoQuality}
+          uploadSpeed={uploadSpeed}
+          downloadSpeed={downloadSpeed}
+          hideNavBar={hideNavBar}
+          setHideNavBar={setHideNavBar}
+          hideUserInfo={hideUserInfo}
+          setHideUserInfo={setHideUserInfo}
         />
       )}
 
