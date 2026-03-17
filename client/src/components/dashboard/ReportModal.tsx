@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { getApiBaseUrl } from '../../lib/authApi'
+import Toast, { type ToastType } from '../Toast'
 
 type ReportModalProps = {
   isOpen: boolean
@@ -25,7 +26,11 @@ export default function ReportModal({
   const [details, setDetails] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState(false)
+  const [toast, setToast] = useState<{ visible: boolean; message: string; type: ToastType }>({
+    visible: false,
+    message: '',
+    type: 'info',
+  })
 
   const quickReasons = [
     'Harassment',
@@ -37,7 +42,6 @@ export default function ReportModal({
 
   async function handleSubmit() {
     setError(null)
-    setSuccess(false)
 
     if (!selectedReason && !details.trim()) {
       setError('Please select an issue type or add some details.')
@@ -57,10 +61,10 @@ export default function ReportModal({
 
     try {
       setIsSubmitting(true)
+      setError(null)
 
       const base = getApiBaseUrl()
-
-      await fetch(`${base}/api/reports`, {
+      const res = await fetch(`${base}/api/reports`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -68,13 +72,29 @@ export default function ReportModal({
         body: JSON.stringify(payload),
       })
 
-      setSuccess(true)
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}))
+        const errMessage =
+          (errBody as { message?: string }).message ||
+          (errBody as { error?: string }).error ||
+          'Failed to submit report. Please try again.'
+        setError(errMessage)
+        setToast({ visible: true, message: errMessage, type: 'error' })
+        return
+      }
+
       setSelectedReason(null)
       setDetails('')
-
       onClose()
+      setToast({
+        visible: true,
+        message: 'Your report has been submitted. Thank you for helping keep Oolo safe.',
+        type: 'success',
+      })
     } catch (err) {
-      setError('Something went wrong while submitting the report. Please try again.')
+      const errMessage = 'Something went wrong while submitting the report. Please try again.'
+      setError(errMessage)
+      setToast({ visible: true, message: errMessage, type: 'error' })
     } finally {
       setIsSubmitting(false)
     }
@@ -88,9 +108,9 @@ export default function ReportModal({
     return 'low'
   }
 
-  if (!isOpen) return null
-
   return (
+    <>
+      {isOpen && (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
@@ -183,11 +203,6 @@ export default function ReportModal({
                 {error}
               </p>
             )}
-            {success && (
-              <p className="mt-1 text-xs text-green-500">
-                Thank you. Your report has been submitted.
-              </p>
-            )}
           </div>
 
           {/* Safety tips */}
@@ -242,5 +257,16 @@ export default function ReportModal({
         </div>
       </div>
     </div>
+      )}
+
+      <Toast
+        visible={toast.visible}
+        message={toast.message}
+        type={toast.type}
+        onClose={() => setToast((t) => ({ ...t, visible: false }))}
+        position="bottom-right"
+        autoHideMs={4500}
+      />
+    </>
   )
 }

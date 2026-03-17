@@ -7,6 +7,7 @@ const express = require('express');
 const { OAuth2Client } = require('google-auth-library');
 const jwt = require('jsonwebtoken');
 const { pool } = require('./db');
+const { ensureReportsTable } = require('./schema/reportsSchema');
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -311,32 +312,60 @@ function createAuthRouter(log) {
     let client;
     try {
       client = await pool.connect();
-      const result = await client.query(
-        `
-          INSERT INTO reports (
-            reporter_email,
-            reported_email,
+
+      async function insertReport() {
+        const result = await client.query(
+          `
+            INSERT INTO reports (
+              reporter_email,
+              reported_email,
+              issue_type,
+              issue_detail,
+              severity,
+              status,
+              call_id,
+              source
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING id, created_at, status, severity
+          `,
+          [
+            reporter_email || null,
+            reported_email || null,
             issue_type,
-            issue_detail,
-            severity,
-            status,
-            call_id,
-            source
-          )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-          RETURNING id, created_at, status, severity
-        `,
-        [
-          reporter_email || null,
-          reported_email || null,
-          issue_type,
-          issue_detail || null,
-          safeSeverity,
-          safeStatus,
-          call_id || null,
-          source || null,
-        ]
-      );
+            issue_detail || null,
+            safeSeverity,
+            safeStatus,
+            call_id || null,
+            source || null,
+          ]
+        );
+        return result;
+      }
+
+      let result;
+      try {
+        // First attempt: assume reports table exists
+        result = await insertReport();
+      } catch (e) {
+        const message = e && e.message ? e.message : String(e);
+        // If reports table is missing, create it on the fly (idempotent) then retry once.
+        // Match a bit more loosely to cover variants like public.reports, different quotes, etc.
+        const missingReportsTable =
+          message.toLowerCase().includes('relation') &&
+          message.toLowerCase().includes('reports') &&
+          message.toLowerCase().includes('does not exist');
+        if (missingReportsTable) {
+          if (log) {
+            log('⚠️ reports table missing; creating it on the fly before saving report.', 'warning');
+          }
+          await ensureReportsTable(client);
+          // Retry insert once after creating table
+          result = await insertReport();
+        } else {
+          throw e;
+        }
+      }
 
       if (log) {
         log(

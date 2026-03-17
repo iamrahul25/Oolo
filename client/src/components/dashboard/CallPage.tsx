@@ -1781,6 +1781,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         isOpen={isReportOpen}
         onClose={() => setIsReportOpen(false)}
         theme={theme}
+        reporterEmail={getStoredUser()?.email ?? null}
+        reportedEmail={peerUsername ?? null}
       />
       <SettingsModal
         isOpen={isSettingsOpen}
