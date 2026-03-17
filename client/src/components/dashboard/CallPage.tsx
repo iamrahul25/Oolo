@@ -25,6 +25,26 @@ const VIDEO_QUALITY_PRESETS = {
 type VideoQuality = keyof typeof VIDEO_QUALITY_PRESETS
 type VideoLayout = 'overlap' | 'side-by-side' | 'top-bottom'
 
+const CALL_SETTINGS_STORAGE_KEY = 'anyconnect-call-settings-v1'
+
+const DEFAULT_CALL_SETTINGS: {
+  videoLayout: VideoLayout
+  maintainAspectRatio: boolean
+  videoQuality: VideoQuality
+  hideNavBar: boolean
+  hideUserInfo: boolean
+  panelWidth: number
+  splitRatio: number
+} = {
+  videoLayout: 'overlap',
+  maintainAspectRatio: false,
+  videoQuality: '720p',
+  hideNavBar: false,
+  hideUserInfo: false,
+  panelWidth: 450, // default ~35% wider than 288 (chat/message panel)
+  splitRatio: 50, // % for remote (first) pane in split layouts
+}
+
 /** Format video label: name only, with " (You)" for self. */
 function formatUserVideoLabel(name: string, isYou: boolean): string {
   const displayName = name || (isYou ? 'You' : 'Guest')
@@ -69,8 +89,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [isFullscreen, setIsFullscreen] = useState(false)
   // Mobile: hide navbar and bottom control bar to maximize video (toggle via fullscreen button)
   const [mobileVideoFullscreen, setMobileVideoFullscreen] = useState(false)
-  const [hideNavBar, setHideNavBar] = useState(false)
-  const [hideUserInfo, setHideUserInfo] = useState(false)
+  const [hideNavBar, setHideNavBar] = useState(DEFAULT_CALL_SETTINGS.hideNavBar)
+  const [hideUserInfo, setHideUserInfo] = useState(DEFAULT_CALL_SETTINGS.hideUserInfo)
   const [isPanelCollapsed, setIsPanelCollapsed] = useState(false)
   const [isMobileControlsCollapsed, setIsMobileControlsCollapsed] = useState(false)
   const [viewportHeight, setViewportHeight] = useState('100vh')
@@ -121,8 +141,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
-  const [videoQuality, setVideoQuality] = useState<VideoQuality>('720p')
-  const videoQualityRef = useRef<VideoQuality>('720p')
+  const [videoQuality, setVideoQuality] = useState<VideoQuality>(DEFAULT_CALL_SETTINGS.videoQuality)
+  const videoQualityRef = useRef<VideoQuality>(DEFAULT_CALL_SETTINGS.videoQuality)
   const [uploadSpeed, setUploadSpeed] = useState<number | null>(null)
   const [downloadSpeed, setDownloadSpeed] = useState<number | null>(null)
   const prevStatsRef = useRef<{ bytesSent: number; bytesReceived: number; timestamp: number } | null>(null)
@@ -131,7 +151,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const acknowledgedPartnerMessageIdsRef = useRef<Set<string>>(new Set())
 
   // Resizable layout: panel width (px, desktop); video height % (mobile)
-  const [panelWidth, setPanelWidth] = useState(389) // default ~35% wider than 288 (chat/message panel)
+  const [panelWidth, setPanelWidth] = useState(DEFAULT_CALL_SETTINGS.panelWidth)
   const [isDraggingPanelDivider, setIsDraggingPanelDivider] = useState(false)
   const [mobileVideoHeightPercent, setMobileVideoHeightPercent] = useState(50) // % of body for video area on mobile
   const [isDraggingMobileDivider, setIsDraggingMobileDivider] = useState(false)
@@ -140,9 +160,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
   const [isRemoteFlipped, setIsRemoteFlipped] = useState(false)
   const [isLocalFlipped, setIsLocalFlipped] = useState(false)
-  const [videoLayout, setVideoLayout] = useState<VideoLayout>('overlap')
-  const [maintainAspectRatio, setMaintainAspectRatio] = useState(false)
-  const [splitRatio, setSplitRatio] = useState(50) // % for remote (first) pane in split layouts
+  const [videoLayout, setVideoLayout] = useState<VideoLayout>(DEFAULT_CALL_SETTINGS.videoLayout)
+  const [maintainAspectRatio, setMaintainAspectRatio] = useState(DEFAULT_CALL_SETTINGS.maintainAspectRatio)
+  const [splitRatio, setSplitRatio] = useState(DEFAULT_CALL_SETTINGS.splitRatio)
   const [isDraggingSplitDivider, setIsDraggingSplitDivider] = useState(false)
   const [remotePipActive, setRemotePipActive] = useState(false)
   const [localPipActive, setLocalPipActive] = useState(false)
@@ -151,6 +171,77 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const viewingChatRef = useRef(false)
   const setUnreadChatCountRef = useRef(setUnreadChatCount)
   setUnreadChatCountRef.current = setUnreadChatCount
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    try {
+      const raw = window.localStorage.getItem(CALL_SETTINGS_STORAGE_KEY)
+      if (!raw) return
+      const parsed = JSON.parse(raw) as Partial<typeof DEFAULT_CALL_SETTINGS> | null
+      if (!parsed) return
+
+      if (parsed.videoLayout && ['overlap', 'side-by-side', 'top-bottom'].includes(parsed.videoLayout)) {
+        setVideoLayout(parsed.videoLayout as VideoLayout)
+      }
+      if (typeof parsed.maintainAspectRatio === 'boolean') {
+        setMaintainAspectRatio(parsed.maintainAspectRatio)
+      }
+      if (parsed.videoQuality && Object.prototype.hasOwnProperty.call(VIDEO_QUALITY_PRESETS, parsed.videoQuality)) {
+        setVideoQuality(parsed.videoQuality as VideoQuality)
+        videoQualityRef.current = parsed.videoQuality as VideoQuality
+      }
+      if (typeof parsed.hideNavBar === 'boolean') {
+        setHideNavBar(parsed.hideNavBar)
+      }
+      if (typeof parsed.hideUserInfo === 'boolean') {
+        setHideUserInfo(parsed.hideUserInfo)
+      }
+      if (typeof parsed.panelWidth === 'number' && Number.isFinite(parsed.panelWidth) && parsed.panelWidth > 0) {
+        setPanelWidth(parsed.panelWidth)
+      }
+      if (typeof parsed.splitRatio === 'number' && Number.isFinite(parsed.splitRatio) && parsed.splitRatio >= 10 && parsed.splitRatio <= 90) {
+        setSplitRatio(parsed.splitRatio)
+      }
+    } catch {
+      // ignore malformed data
+    }
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const payload: typeof DEFAULT_CALL_SETTINGS = {
+      videoLayout,
+      maintainAspectRatio,
+      videoQuality,
+      hideNavBar,
+      hideUserInfo,
+      panelWidth,
+      splitRatio,
+    }
+    try {
+      window.localStorage.setItem(CALL_SETTINGS_STORAGE_KEY, JSON.stringify(payload))
+    } catch {
+      // ignore quota / privacy errors
+    }
+  }, [videoLayout, maintainAspectRatio, videoQuality, hideNavBar, hideUserInfo, panelWidth, splitRatio])
+
+  const resetCallSettingsToDefault = useCallback(() => {
+    setVideoLayout(DEFAULT_CALL_SETTINGS.videoLayout)
+    setMaintainAspectRatio(DEFAULT_CALL_SETTINGS.maintainAspectRatio)
+    setVideoQuality(DEFAULT_CALL_SETTINGS.videoQuality)
+    videoQualityRef.current = DEFAULT_CALL_SETTINGS.videoQuality
+    setHideNavBar(DEFAULT_CALL_SETTINGS.hideNavBar)
+    setHideUserInfo(DEFAULT_CALL_SETTINGS.hideUserInfo)
+    setPanelWidth(DEFAULT_CALL_SETTINGS.panelWidth)
+    setSplitRatio(DEFAULT_CALL_SETTINGS.splitRatio)
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(CALL_SETTINGS_STORAGE_KEY)
+      } catch {
+        // ignore
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const onResize = () => setIsDesktopLayout(window.innerWidth >= 768)
@@ -2408,6 +2499,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       setHideNavBar={setHideNavBar}
                       hideUserInfo={hideUserInfo}
                       setHideUserInfo={setHideUserInfo}
+                      onResetCallSettings={resetCallSettingsToDefault}
                     />
                   </div>
                 </div>

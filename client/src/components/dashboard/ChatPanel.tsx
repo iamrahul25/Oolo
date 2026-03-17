@@ -172,6 +172,7 @@ interface ChatPanelProps {
   setHideNavBar?: React.Dispatch<React.SetStateAction<boolean>>
   hideUserInfo?: boolean
   setHideUserInfo?: React.Dispatch<React.SetStateAction<boolean>>
+  onResetCallSettings?: () => void
 }
 
 export default function ChatPanel({
@@ -215,6 +216,7 @@ export default function ChatPanel({
   setHideNavBar,
   hideUserInfo = false,
   setHideUserInfo,
+  onResetCallSettings,
 }: ChatPanelProps) {
   const [value, setValue] = useState('')
   const messagesRef = useRef(null)
@@ -581,6 +583,7 @@ export default function ChatPanel({
           setHideNavBar={setHideNavBar}
           hideUserInfo={hideUserInfo}
           setHideUserInfo={setHideUserInfo}
+          onResetCallSettings={onResetCallSettings}
         />
       )}
 

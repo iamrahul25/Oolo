@@ -1,4 +1,17 @@
 import React, { useState, useImperativeHandle, forwardRef } from 'react'
+import {
+  Puzzle,
+  PencilLine,
+  Type,
+  Hand,
+  MousePointerClick,
+  Image as ImageIcon,
+  Volume2,
+  Flag,
+  Crown,
+  Ship,
+  Disc3,
+} from 'lucide-react'
 import type { GameType, GameInvitePending as GameInvitePendingType, ActiveGameDescriptor, GameTabContentRef } from '../../types'
 import TicTacToeInCall from './TicTacToeInCall'
 import ScribbleInCall from './ScribbleInCall'
@@ -441,30 +454,185 @@ function GameTabContentInner(
         ) : (
           <>
             <p className="text-gray-400 text-sm">Play a game with your partner. Choose game, then send an invite.</p>
-            <p className="text-xs text-gray-500">Game:</p>
-            <div className="flex gap-2 flex-wrap">
-              {(['tictactoe', 'scribble', 'typingrace', 'taprace', 'rockpaperscissors', 'identifypicture', 'whackamole', 'guessanimalsound', 'guesscountryflag', 'chess', 'battleship', 'carromboard'] as const).map((game) => (
-                <button
-                  key={game}
-                  type="button"
-                  onClick={() => setGameType(game)}
-                  className={`py-1.5 px-3 rounded-lg text-sm font-medium transition-all ${gameType === game ? 'bg-blue-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'
-                    }`}
-                >
-                  {game === 'tictactoe' && 'Tic Tac Toe'}
-                  {game === 'scribble' && 'Scribble'}
-                  {game === 'typingrace' && 'Typing Race'}
-                  {game === 'taprace' && 'Tap Race'}
-                  {game === 'rockpaperscissors' && 'Rock Paper Scissors'}
-                  {game === 'identifypicture' && 'Identify Picture'}
-                  {game === 'whackamole' && 'Whack-a-Mole'}
-                  {game === 'guessanimalsound' && 'Guess the Animal Sound'}
-                  {game === 'guesscountryflag' && 'Guess the Flag'}
-                  {game === 'chess' && '♛ Chess'}
-                  {game === 'battleship' && '⚓ Battleship'}
-                  {game === 'carromboard' && '🎯 Carrom Board'}
-                </button>
-              ))}
+            <p className="text-xs text-gray-500 mt-1">Game:</p>
+            <div className="flex flex-wrap gap-2 sm:gap-3">
+              {([
+                {
+                  id: 'tictactoe',
+                  label: 'Tic Tac Toe',
+                  icon: Puzzle,
+                  badge: 'Classic',
+                  color: '#38bdf8',
+                  glow: 'rgba(56,189,248,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(14,165,233,0.18), rgba(56,189,248,0.08))',
+                  border: 'rgba(56,189,248,0.35)',
+                },
+                {
+                  id: 'scribble',
+                  label: 'Scribble',
+                  icon: PencilLine,
+                  badge: 'Draw & Guess',
+                  color: '#fb7185',
+                  glow: 'rgba(251,113,133,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(244,63,94,0.18), rgba(251,113,133,0.08))',
+                  border: 'rgba(251,113,133,0.35)',
+                },
+                {
+                  id: 'typingrace',
+                  label: 'Typing Race',
+                  icon: Type,
+                  badge: 'Speed',
+                  color: '#34d399',
+                  glow: 'rgba(52,211,153,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(16,185,129,0.18), rgba(52,211,153,0.08))',
+                  border: 'rgba(52,211,153,0.35)',
+                },
+                {
+                  id: 'taprace',
+                  label: 'Tap Race',
+                  icon: Hand,
+                  badge: 'Fast taps',
+                  color: '#fbbf24',
+                  glow: 'rgba(251,191,36,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(245,158,11,0.18), rgba(251,191,36,0.08))',
+                  border: 'rgba(251,191,36,0.35)',
+                },
+                {
+                  id: 'rockpaperscissors',
+                  label: 'Rock Paper Scissors',
+                  icon: MousePointerClick,
+                  badge: 'Best of rounds',
+                  color: '#a78bfa',
+                  glow: 'rgba(167,139,250,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(139,92,246,0.18), rgba(167,139,250,0.08))',
+                  border: 'rgba(167,139,250,0.35)',
+                },
+                {
+                  id: 'identifypicture',
+                  label: 'Identify Picture',
+                  icon: ImageIcon,
+                  badge: 'Guess image',
+                  color: '#818cf8',
+                  glow: 'rgba(129,140,248,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(99,102,241,0.18), rgba(129,140,248,0.08))',
+                  border: 'rgba(129,140,248,0.35)',
+                },
+                {
+                  id: 'whackamole',
+                  label: 'Whack-a-Mole',
+                  icon: Disc3,
+                  badge: 'Arcade',
+                  color: '#a3e635',
+                  glow: 'rgba(163,230,53,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(132,204,22,0.18), rgba(163,230,53,0.08))',
+                  border: 'rgba(163,230,53,0.35)',
+                },
+                {
+                  id: 'guessanimalsound',
+                  label: 'Guess the Animal',
+                  icon: Volume2,
+                  badge: 'Sound',
+                  color: '#fb923c',
+                  glow: 'rgba(251,146,60,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(249,115,22,0.18), rgba(251,146,60,0.08))',
+                  border: 'rgba(251,146,60,0.35)',
+                },
+                {
+                  id: 'guesscountryflag',
+                  label: 'Guess the Flag',
+                  icon: Flag,
+                  badge: 'World quiz',
+                  color: '#22d3ee',
+                  glow: 'rgba(34,211,238,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(6,182,212,0.18), rgba(34,211,238,0.08))',
+                  border: 'rgba(34,211,238,0.35)',
+                },
+                {
+                  id: 'chess',
+                  label: 'Chess',
+                  icon: Crown,
+                  badge: 'Strategy',
+                  color: '#c084fc',
+                  glow: 'rgba(192,132,252,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(168,85,247,0.18), rgba(192,132,252,0.08))',
+                  border: 'rgba(192,132,252,0.35)',
+                },
+                {
+                  id: 'battleship',
+                  label: 'Battleship',
+                  icon: Ship,
+                  badge: 'Grid war',
+                  color: '#94a3b8',
+                  glow: 'rgba(148,163,184,0.2)',
+                  gradient: 'linear-gradient(135deg, rgba(100,116,139,0.18), rgba(148,163,184,0.08))',
+                  border: 'rgba(148,163,184,0.3)',
+                },
+                {
+                  id: 'carromboard',
+                  label: 'Carrom Board',
+                  icon: Disc3,
+                  badge: 'Board',
+                  color: '#e879f9',
+                  glow: 'rgba(232,121,249,0.25)',
+                  gradient: 'linear-gradient(135deg, rgba(217,70,239,0.18), rgba(232,121,249,0.08))',
+                  border: 'rgba(232,121,249,0.35)',
+                },
+              ] as const).map(({ id, label, icon: Icon, badge, color, glow }) => {
+                const active = gameType === id
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setGameType(id)}
+                    style={{
+                      background: active
+                        ? `linear-gradient(145deg, ${color}18 0%, ${color}08 100%)`
+                        : '#ffffff',
+                      borderColor: active ? color : 'rgba(0,0,0,0.09)',
+                      boxShadow: active
+                        ? `0 0 0 1.5px ${color}cc, 0 8px 24px ${glow}`
+                        : '0 2px 8px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
+                    }}
+                    className="group relative flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all duration-200 min-w-[9.5rem] max-w-[11.5rem] flex-1 hover:-translate-y-1 hover:shadow-md active:scale-[0.98]"
+                  >
+                    {active && (
+                      <span
+                        className="absolute top-0 left-3 right-3 h-[2.5px] rounded-b-full pointer-events-none"
+                        style={{ background: `linear-gradient(90deg, transparent, ${color}, transparent)` }}
+                      />
+                    )}
+                    <div
+                      className="flex h-9 w-9 items-center justify-center rounded-xl shrink-0 transition-all duration-200"
+                      style={{
+                        background: active
+                          ? `linear-gradient(135deg, ${color}f0, ${color}b0)`
+                          : `${color}18`,
+                        boxShadow: active ? `0 4px 12px ${glow}` : 'none',
+                        color: active ? '#fff' : color,
+                      }}
+                    >
+                      <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2.5 : 2} />
+                    </div>
+                    <div className="flex flex-col min-w-0 gap-1">
+                      <span
+                        className="text-[11px] font-bold truncate leading-none transition-colors duration-200"
+                        style={{ color: active ? color : '#0f172a' }}
+                      >
+                        {label}
+                      </span>
+                      <span
+                        className="text-[9px] font-semibold truncate uppercase tracking-wide px-1.5 py-0.5 rounded-md w-fit leading-none transition-colors duration-200"
+                        style={{
+                          background: active ? `${color}20` : 'transparent',
+                          color: active ? color : '#94a3b8',
+                        }}
+                      >
+                        {badge}
+                      </span>
+                    </div>
+                  </button>
+                )
+              })}
             </div>
             {gameType === 'taprace' && (
               <>

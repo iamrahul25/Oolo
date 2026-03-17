@@ -29,6 +29,7 @@ interface CallSettingsTabProps {
   setHideNavBar: React.Dispatch<React.SetStateAction<boolean>>
   hideUserInfo: boolean
   setHideUserInfo: React.Dispatch<React.SetStateAction<boolean>>
+  onResetCallSettings?: () => void
 }
 
 function formatSpeed(bps: number | null): string {
@@ -75,6 +76,7 @@ export default function CallSettingsTab({
   setHideNavBar,
   hideUserInfo,
   setHideUserInfo,
+  onResetCallSettings,
 }: CallSettingsTabProps) {
   const isLight = theme === 'light'
 
@@ -93,38 +95,74 @@ export default function CallSettingsTab({
   return (
     <div className="flex-1 overflow-y-auto min-h-0 px-4 py-4 space-y-5" style={{ overscrollBehavior: 'contain' }}>
 
+      {/* ── Header / actions ── */}
+      <div className="flex items-center justify-between mb-2">
+        <div className={`text-xs font-semibold uppercase tracking-wider ${sectionTitle}`}>
+          Call Settings
+        </div>
+        {onResetCallSettings && (
+          <button
+            type="button"
+            onClick={onResetCallSettings}
+            className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
+              isLight
+                ? 'border-red-200 text-red-500 bg-red-50 hover:bg-red-100'
+                : 'border-red-500/40 text-red-300 bg-slate-800 hover:bg-red-900/40'
+            }`}
+          >
+            Reset to defaults
+          </button>
+        )}
+      </div>
+
       {/* ── UI ── */}
       <section>
         <div className={`flex items-center gap-2 mb-2.5`}>
           <span className={`text-xs font-semibold uppercase tracking-wider ${sectionTitle}`}>UI</span>
         </div>
-        <div className={`rounded-xl border p-3 space-y-3 ${cardBg}`}>
-          <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
-            <div className="min-w-0">
-              <div className={`text-sm font-semibold ${labelText}`}>Hide navbar</div>
-              <div className={`text-[11px] ${subText}`}>Hide the top navigation bar during the call.</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={hideNavBar}
-              onChange={(e) => setHideNavBar(e.target.checked)}
-              className="h-5 w-5"
-            />
+        <div className="flex flex-wrap gap-3">
+          <label className={`inline-flex items-center gap-3 rounded-xl border px-3 py-2 min-w-[180px] cursor-pointer select-none ${cardBg}`}>
+            <button
+              type="button"
+              onClick={() => setHideNavBar(!hideNavBar)}
+              className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors flex-shrink-0 ${
+                hideNavBar
+                  ? 'bg-blue-500'
+                  : isLight
+                    ? 'bg-gray-300'
+                    : 'bg-slate-600'
+              }`}
+              aria-pressed={hideNavBar}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full bg-white transform transition-transform ${
+                  hideNavBar ? 'translate-x-5' : 'translate-x-1'
+                }`}
+              />
+            </button>
+            <span className={`text-sm font-semibold ${labelText}`}>Hide navbar</span>
           </label>
 
-          <div className={`h-px ${divider}`} />
-
-          <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
-            <div className="min-w-0">
-              <div className={`text-sm font-semibold ${labelText}`}>Hide user info</div>
-              <div className={`text-[11px] ${subText}`}>Hide user names and PiP/flip icons on the video.</div>
-            </div>
-            <input
-              type="checkbox"
-              checked={hideUserInfo}
-              onChange={(e) => setHideUserInfo(e.target.checked)}
-              className="h-5 w-5"
-            />
+          <label className={`inline-flex items-center gap-3 rounded-xl border px-3 py-2 min-w-[180px] cursor-pointer select-none ${cardBg}`}>
+            <button
+              type="button"
+              onClick={() => setHideUserInfo(!hideUserInfo)}
+              className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors flex-shrink-0 ${
+                hideUserInfo
+                  ? 'bg-blue-500'
+                  : isLight
+                    ? 'bg-gray-300'
+                    : 'bg-slate-600'
+              }`}
+              aria-pressed={hideUserInfo}
+            >
+              <span
+                className={`inline-block h-4 w-4 rounded-full bg-white transform transition-transform ${
+                  hideUserInfo ? 'translate-x-5' : 'translate-x-1'
+                }`}
+              />
+            </button>
+            <span className={`text-sm font-semibold ${labelText}`}>Hide user info</span>
           </label>
         </div>
       </section>
@@ -137,19 +175,21 @@ export default function CallSettingsTab({
           <LayoutTemplate className={`w-3.5 h-3.5 ${sectionTitle}`} />
           <span className={`text-xs font-semibold uppercase tracking-wider ${sectionTitle}`}>Layout</span>
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="flex flex-wrap gap-2">
           {LAYOUT_OPTIONS.map((opt) => {
             const isActive = videoLayout === opt.id
             return (
               <button
                 key={opt.id}
                 onClick={() => setVideoLayout(opt.id)}
-                className={`flex flex-col items-center gap-1.5 py-2.5 px-2 rounded-xl border text-center transition-all ${
+                className={`flex flex-col items-center gap-1.5 py-2.5 px-2 rounded-xl border text-center transition-all min-w-[120px] ${
                   isActive ? activeBg : inactiveBg
                 }`}
               >
-                {opt.icon}
-                <span className="text-[11px] font-semibold leading-tight">{opt.label}</span>
+                <div className="flex items-center gap-1.5">
+                  {opt.icon}
+                  <span className="text-[11px] font-semibold leading-tight">{opt.label}</span>
+                </div>
                 <span className={`text-[10px] leading-tight ${isActive ? (isLight ? 'text-blue-400' : 'text-blue-500') : subText}`}>
                   {opt.desc}
                 </span>
@@ -167,27 +207,31 @@ export default function CallSettingsTab({
           <Crop className={`w-3.5 h-3.5 ${sectionTitle}`} />
           <span className={`text-xs font-semibold uppercase tracking-wider ${sectionTitle}`}>Fill</span>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={() => setMaintainAspectRatio(false)}
-            className={`flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border transition-all ${
+            className={`flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border transition-all min-w-[140px] ${
               !maintainAspectRatio ? activeBg : inactiveBg
             }`}
           >
-            <Crop className="w-4 h-4" />
-            <span className="text-[12px] font-semibold">Fill</span>
+            <div className="flex items-center gap-1.5">
+              <Crop className="w-4 h-4" />
+              <span className="text-[12px] font-semibold">Fill</span>
+            </div>
             <span className={`text-[10px] ${!maintainAspectRatio ? (isLight ? 'text-blue-400' : 'text-blue-500') : subText}`}>
               Crop to fit frame
             </span>
           </button>
           <button
             onClick={() => setMaintainAspectRatio(true)}
-            className={`flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border transition-all ${
+            className={`flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border transition-all min-w-[140px] ${
               maintainAspectRatio ? activeBg : inactiveBg
             }`}
           >
-            <ScanLine className="w-4 h-4" />
-            <span className="text-[12px] font-semibold">Fit</span>
+            <div className="flex items-center gap-1.5">
+              <ScanLine className="w-4 h-4" />
+              <span className="text-[12px] font-semibold">Fit</span>
+            </div>
             <span className={`text-[10px] ${maintainAspectRatio ? (isLight ? 'text-blue-400' : 'text-blue-500') : subText}`}>
               Maintain aspect ratio
             </span>
@@ -203,14 +247,14 @@ export default function CallSettingsTab({
           <MonitorPlay className={`w-3.5 h-3.5 ${sectionTitle}`} />
           <span className={`text-xs font-semibold uppercase tracking-wider ${sectionTitle}`}>Resolution</span>
         </div>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {QUALITY_OPTIONS.map((q) => {
             const isActive = videoQuality === q
             return (
               <button
                 key={q}
                 onClick={() => changeVideoQuality(q)}
-                className={`py-2 rounded-xl border text-[12px] font-bold transition-all ${
+                className={`py-2 rounded-xl border text-[12px] font-bold transition-all min-w-[90px] ${
                   isActive ? activeBg : inactiveBg
                 }`}
               >
@@ -219,9 +263,6 @@ export default function CallSettingsTab({
             )
           })}
         </div>
-        <p className={`mt-1.5 text-[10px] ${subText}`}>
-          Requests peer to send video at selected quality.
-        </p>
       </section>
 
       <div className={`border-t ${divider}`} />
@@ -230,50 +271,24 @@ export default function CallSettingsTab({
       <section>
         <div className={`flex items-center gap-2 mb-2.5`}>
           <Wifi className={`w-3.5 h-3.5 ${sectionTitle}`} />
-          <span className={`text-xs font-semibold uppercase tracking-wider ${sectionTitle}`}>Network Speed</span>
+          <span className={`text-xs font-semibold uppercase tracking-wider ${sectionTitle}`}>Network</span>
         </div>
-        <div className={`rounded-xl border p-3 flex flex-col gap-2 ${cardBg}`}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${isLight ? 'bg-green-100' : 'bg-green-900/40'}`}>
-                <ArrowDown className="w-3.5 h-3.5 text-green-500" />
-              </div>
-              <span className={`text-sm font-medium ${labelText}`}>Download</span>
-            </div>
-            <span className={`text-sm font-bold tabular-nums ${
-              downloadSpeed === null
-                ? subText
-                : downloadSpeed >= 1_000_000
-                ? (isLight ? 'text-green-600' : 'text-green-400')
-                : (isLight ? 'text-amber-600' : 'text-amber-400')
-            }`}>
+        <div className="flex flex-wrap gap-2">
+          <div className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${isLight ? 'bg-green-50 text-green-700' : 'bg-green-900/40 text-green-300'}`}>
+            <ArrowDown className="w-3 h-3" />
+            <span>Down</span>
+            <span className="font-semibold tabular-nums">
               {formatSpeed(downloadSpeed)}
             </span>
           </div>
-
-          <div className={`h-px ${divider}`} />
-
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${isLight ? 'bg-blue-100' : 'bg-blue-900/40'}`}>
-                <ArrowUp className="w-3.5 h-3.5 text-blue-500" />
-              </div>
-              <span className={`text-sm font-medium ${labelText}`}>Upload</span>
-            </div>
-            <span className={`text-sm font-bold tabular-nums ${
-              uploadSpeed === null
-                ? subText
-                : uploadSpeed >= 1_000_000
-                ? (isLight ? 'text-blue-600' : 'text-blue-400')
-                : (isLight ? 'text-amber-600' : 'text-amber-400')
-            }`}>
+          <div className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${isLight ? 'bg-blue-50 text-blue-700' : 'bg-blue-900/40 text-blue-300'}`}>
+            <ArrowUp className="w-3 h-3" />
+            <span>Up</span>
+            <span className="font-semibold tabular-nums">
               {formatSpeed(uploadSpeed)}
             </span>
           </div>
         </div>
-        <p className={`mt-1.5 text-[10px] ${subText}`}>
-          Live stats from your WebRTC connection.
-        </p>
       </section>
 
     </div>
