@@ -1,8 +1,92 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
+import { getApiBaseUrl } from '../../lib/authApi'
 
-export default function ReportModal({ isOpen, onClose, theme }) {
+type ReportModalProps = {
+  isOpen: boolean
+  onClose: () => void
+  theme: 'light' | 'dark'
+  reporterEmail?: string | null
+  reportedEmail?: string | null
+  callId?: string | null
+}
+
+export default function ReportModal({
+  isOpen,
+  onClose,
+  theme,
+  reporterEmail,
+  reportedEmail,
+  callId,
+}: ReportModalProps) {
   const isLight = theme === 'light'
+
+  const [selectedReason, setSelectedReason] = useState<string | null>(null)
+  const [details, setDetails] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState(false)
+
+  const quickReasons = [
+    'Harassment',
+    'Nudity or sexual content',
+    'Hate or threats',
+    'Spam or scam',
+    'Other',
+  ] as const
+
+  async function handleSubmit() {
+    setError(null)
+    setSuccess(false)
+
+    if (!selectedReason && !details.trim()) {
+      setError('Please select an issue type or add some details.')
+      return
+    }
+
+    const payload = {
+      reporter_email: reporterEmail ?? null,
+      reported_email: reportedEmail ?? null,
+      issue_type: selectedReason ?? 'Other',
+      issue_detail: details.trim() || null,
+      severity: deriveSeverity(selectedReason),
+      status: 'pending' as const,
+      call_id: callId ?? null,
+      source: 'call_page',
+    }
+
+    try {
+      setIsSubmitting(true)
+
+      const base = getApiBaseUrl()
+
+      await fetch(`${base}/api/reports`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      })
+
+      setSuccess(true)
+      setSelectedReason(null)
+      setDetails('')
+
+      onClose()
+    } catch (err) {
+      setError('Something went wrong while submitting the report. Please try again.')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  function deriveSeverity(reason: string | null) {
+    if (!reason) return 'low'
+    if (reason === 'Harassment' || reason === 'Hate or threats') return 'high'
+    if (reason === 'Nudity or sexual content') return 'medium'
+    if (reason === 'Spam or scam') return 'medium'
+    return 'low'
+  }
 
   if (!isOpen) return null
 
@@ -54,20 +138,27 @@ export default function ReportModal({ isOpen, onClose, theme }) {
               What&apos;s going on?
             </p>
             <div className="flex flex-wrap gap-2">
-              {['Harassment', 'Nudity or sexual content', 'Hate or threats', 'Spam or scam', 'Other'].map(
-                (reason) => (
+              {quickReasons.map((reason) => {
+                const isActive = selectedReason === reason
+                return (
                   <button
+                    type="button"
                     key={reason}
+                    onClick={() => setSelectedReason(isActive ? null : reason)}
                     className={`px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
                       isLight
-                        ? 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                        : 'bg-gray-800 text-gray-200 hover:bg-gray-700'
+                        ? isActive
+                          ? 'bg-red-100 text-red-700 border border-red-200'
+                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        : isActive
+                          ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                          : 'bg-gray-800 text-gray-200 hover:bg-gray-700'
                     }`}
                   >
                     {reason}
                   </button>
                 )
-              )}
+              })}
             </div>
           </div>
 
@@ -77,6 +168,8 @@ export default function ReportModal({ isOpen, onClose, theme }) {
               Add details (optional)
             </p>
             <textarea
+              value={details}
+              onChange={(e) => setDetails(e.target.value)}
               rows={3}
               className={`w-full text-sm rounded-xl border px-3 py-2 outline-none resize-none ${
                 isLight
@@ -85,6 +178,16 @@ export default function ReportModal({ isOpen, onClose, theme }) {
               }`}
               placeholder="Describe what happened so our team can review it."
             />
+            {error && (
+              <p className="mt-1 text-xs text-red-500">
+                {error}
+              </p>
+            )}
+            {success && (
+              <p className="mt-1 text-xs text-green-500">
+                Thank you. Your report has been submitted.
+              </p>
+            )}
           </div>
 
           {/* Safety tips */}
@@ -125,10 +228,16 @@ export default function ReportModal({ isOpen, onClose, theme }) {
             Cancel
           </button>
           <button
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs md:text-sm font-semibold bg-red-500 text-white hover:bg-red-600 cursor-pointer"
+            type="button"
+            onClick={handleSubmit}
+            disabled={isSubmitting}
+            className={`px-4 py-2 rounded-xl text-xs md:text-sm font-semibold cursor-pointer ${
+              isSubmitting
+                ? 'bg-red-300 text-white cursor-not-allowed'
+                : 'bg-red-500 text-white hover:bg-red-600'
+            }`}
           >
-            Submit report
+            {isSubmitting ? 'Submitting...' : 'Submit report'}
           </button>
         </div>
       </div>

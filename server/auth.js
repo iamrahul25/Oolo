@@ -269,6 +269,91 @@ function createAuthRouter(log) {
     res.json({ status: 'ok', ok: true });
   });
 
+  /**
+   * Create a safety report from the client.
+   * This endpoint is intentionally left unauthenticated because reports may be sent
+   * even when JWT/session is not available. We still rely on server-side validation
+   * and rate limiting should be added via middleware in front of this app (e.g. proxy).
+   */
+  router.post('/api/reports', async (req, res) => {
+    const {
+      reporter_email,
+      reported_email,
+      issue_type,
+      issue_detail,
+      severity,
+      status,
+      call_id,
+      source,
+    } = req.body || {};
+
+    if (!issue_type || typeof issue_type !== 'string') {
+      return res.status(400).json({ error: 'Bad Request', message: 'issue_type is required' });
+    }
+
+    if (!process.env.DATABASE_URL) {
+      // If DB is not configured, accept but do not persist so UI does not break in dev
+      if (log) {
+        log('⚠️ Received report but DATABASE_URL is not set; skipping DB save', 'warning');
+      }
+      return res.json({ ok: true, saved: false });
+    }
+
+    const safeSeverity = ['low', 'medium', 'high'].includes((severity || '').toLowerCase())
+      ? severity.toLowerCase()
+      : 'low';
+    const safeStatus = ['pending', 'under_review', 'resolved', 'dismissed'].includes(
+      (status || '').toLowerCase()
+    )
+      ? status.toLowerCase()
+      : 'pending';
+
+    let client;
+    try {
+      client = await pool.connect();
+      const result = await client.query(
+        `
+          INSERT INTO reports (
+            reporter_email,
+            reported_email,
+            issue_type,
+            issue_detail,
+            severity,
+            status,
+            call_id,
+            source
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          RETURNING id, created_at, status, severity
+        `,
+        [
+          reporter_email || null,
+          reported_email || null,
+          issue_type,
+          issue_detail || null,
+          safeSeverity,
+          safeStatus,
+          call_id || null,
+          source || null,
+        ]
+      );
+
+      if (log) {
+        log(
+          `🛡️ New report created (id=${result.rows[0].id}, type=${issue_type}, severity=${safeSeverity})`,
+          'info'
+        );
+      }
+
+      return res.status(201).json({ ok: true, saved: true, report: result.rows[0] });
+    } catch (e) {
+      console.error('Failed to save report:', e.message || e);
+      return res.status(500).json({ error: 'Failed to save report' });
+    } finally {
+      if (client) client.release();
+    }
+  });
+
   return router;
 }
 
