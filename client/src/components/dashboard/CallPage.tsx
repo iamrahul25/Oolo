@@ -1296,13 +1296,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }, [isConnected])
 
-  function formatSpeed(bps: number | null): string {
-    if (bps === null) return '—'
-    if (bps >= 1_000_000) return `${(bps / 1_000_000).toFixed(1)} Mbps`
-    if (bps >= 1_000) return `${Math.round(bps / 1_000)} Kbps`
-    return `${Math.round(bps)} bps`
-  }
-
   // Handle resize logic
   const _handleResizeStart = (e) => {
     setIsResizing(true)

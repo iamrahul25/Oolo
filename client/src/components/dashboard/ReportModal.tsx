@@ -91,7 +91,7 @@ export default function ReportModal({
         message: 'Your report has been submitted. Thank you for helping keep Oolo safe.',
         type: 'success',
       })
-    } catch (err) {
+    } catch (_err) {
       const errMessage = 'Something went wrong while submitting the report. Please try again.'
       setError(errMessage)
       setToast({ visible: true, message: errMessage, type: 'error' })
