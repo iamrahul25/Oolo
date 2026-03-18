@@ -6,8 +6,9 @@
 const express = require('express');
 const { OAuth2Client } = require('google-auth-library');
 const jwt = require('jsonwebtoken');
+const fs = require('fs');
+const path = require('path');
 const { pool } = require('./db');
-const { ensureReportsTable } = require('./schema/reportsSchema');
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -132,6 +133,37 @@ async function ensureUserIdFromDb(req) {
     console.warn('Could not resolve userId from DB:', e.message || e);
   } finally {
     if (client) client.release();
+  }
+}
+
+let reportsMigrationSql = null;
+async function ensureReportsTable(client) {
+  const db = client || (await pool.connect());
+  const release = !client;
+
+  try {
+    // `003_create_reports_table.sql` creates a trigger that depends on `set_updated_at()`,
+    // so ensure the function exists even if migrations were not run yet.
+    await db.query(`
+      CREATE OR REPLACE FUNCTION set_updated_at()
+      RETURNS TRIGGER AS $$
+      BEGIN
+        NEW.updated_at = now();
+        RETURN NEW;
+      END;
+      $$ LANGUAGE plpgsql;
+    `);
+
+    if (!reportsMigrationSql) {
+      const migrationPath = path.join(__dirname, 'migrations', '003_create_reports_table.sql');
+      reportsMigrationSql = fs.readFileSync(migrationPath, 'utf8');
+    }
+
+    await db.query(reportsMigrationSql);
+  } finally {
+    if (release) {
+      db.release();
+    }
   }
 }
 
