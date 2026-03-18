@@ -312,6 +312,8 @@ function createAuthRouter(log) {
     const {
       reporter_email,
       reported_email,
+      user_reported_id,
+      user_reporter_id,
       issue_type,
       issue_detail,
       severity,
@@ -344,6 +346,8 @@ function createAuthRouter(log) {
     let client;
     try {
       client = await pool.connect();
+      // Ensure the reports table schema exists (including user id columns).
+      await ensureReportsTable(client);
 
       async function insertReport() {
         const result = await client.query(
@@ -351,6 +355,8 @@ function createAuthRouter(log) {
             INSERT INTO reports (
               reporter_email,
               reported_email,
+              user_reported_id,
+              user_reporter_id,
               issue_type,
               issue_detail,
               severity,
@@ -358,12 +364,14 @@ function createAuthRouter(log) {
               call_id,
               source
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             RETURNING id, created_at, status, severity
           `,
           [
             reporter_email || null,
             reported_email || null,
+            typeof user_reported_id === 'string' && user_reported_id.trim() ? user_reported_id.trim() : null,
+            typeof user_reporter_id === 'string' && user_reporter_id.trim() ? user_reporter_id.trim() : null,
             issue_type,
             issue_detail || null,
             safeSeverity,
@@ -383,10 +391,9 @@ function createAuthRouter(log) {
         const message = e && e.message ? e.message : String(e);
         // If reports table is missing, create it on the fly (idempotent) then retry once.
         // Match a bit more loosely to cover variants like public.reports, different quotes, etc.
-        const missingReportsTable =
-          message.toLowerCase().includes('relation') &&
-          message.toLowerCase().includes('reports') &&
-          message.toLowerCase().includes('does not exist');
+        const lower = message.toLowerCase();
+        const isReportsRelationMissing = /relation\s+"?reports"?\s+does\s+not\s+exist/i.test(message);
+        const missingReportsTable = !lower.includes('column') && isReportsRelationMissing;
         if (missingReportsTable) {
           if (log) {
             log('⚠️ reports table missing; creating it on the fly before saving report.', 'warning');

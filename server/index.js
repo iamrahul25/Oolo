@@ -99,6 +99,7 @@ const clients = new Map(); // id -> ws
 const usernames = new Map(); // id -> username
 const userCountries = new Map(); // id -> country name
 const userGenders = new Map(); // id -> gender
+const dbUserIds = new Map(); // id -> users.id (DB UUID), set by the frontend after auth
 const waitingQueue = []; // ids
 const pairs = new Map(); // id -> peerId
 const pushSubscriptions = new Map(); // id -> push subscription object (for Web Push when PWA is closed)
@@ -189,6 +190,8 @@ function tryPair() {
     
     const usernameA = usernames.get(a) || 'Guest';
     const usernameB = usernames.get(b) || 'Guest';
+    const dbIdA = dbUserIds.get(a) || null;
+    const dbIdB = dbUserIds.get(b) || null;
     
     log(`🔗 PAIRED: ${usernameA} (${a.substring(0, 8)}...) ↔ ${usernameB} (${b.substring(0, 8)}...)`, 'success');
     log(`   → ${usernameA} (${a.substring(0, 8)}...) is INITIATOR`, 'info');
@@ -204,6 +207,7 @@ function tryPair() {
         type: 'matched', 
         peerId: b, 
         peerUsername: usernameB,
+        peerDbId: dbIdB,
         peerCountry: countryB,
         peerGender: genderB,
         initiator: true 
@@ -215,6 +219,7 @@ function tryPair() {
         type: 'matched', 
         peerId: a, 
         peerUsername: usernameA,
+        peerDbId: dbIdA,
         peerCountry: countryA,
         peerGender: genderA,
         initiator: false 
@@ -256,6 +261,14 @@ wss.on('connection', (ws) => {
       }
       if (country != null) userCountries.set(id, country);
       if (gender != null) userGenders.set(id, gender);
+    }
+
+    if (type === 'setDbUserId') {
+      const { dbUserId } = msg;
+      if (typeof dbUserId === 'string' && dbUserId.trim()) {
+        dbUserIds.set(id, dbUserId.trim());
+        log(`🗂️  User ${id.substring(0, 8)}... set DB user id to: ${dbUserId.trim().substring(0, 8)}...`, 'info');
+      }
     }
 
     if (type === 'pushSubscription') {

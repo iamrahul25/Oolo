@@ -45,11 +45,12 @@ const DEFAULT_CALL_SETTINGS: {
   splitRatio: 50, // % for remote (first) pane in split layouts
 }
 
-/** Format video label: name only, with " (You)" for self. */
-function formatUserVideoLabel(name: string, isYou: boolean): string {
+/** Format video label: "{name} (id: ...)" and with " (You)" for self. */
+function formatUserVideoLabel(name: string, isYou: boolean, userDbId: string | null): string {
   const displayName = name || (isYou ? 'You' : 'Guest')
   const youSuffix = isYou ? ' (You)' : ''
-  return `${displayName}${youSuffix}`
+  const idSuffix = userDbId ? ` (id: ${userDbId})` : ''
+  return `${displayName}${idSuffix}${youSuffix}`
 }
 
 export interface CallPageProps {
@@ -65,6 +66,7 @@ export interface CallPageProps {
 export default function CallPage({ ws, userName, queueCount: _queueCount, onlineCount, onEndCall, onLogout }: CallPageProps) {
   const [matched, setMatched] = useState(false)
   const [peerId, setPeerId] = useState<string | null>(null)
+  const [peerDbId, setPeerDbId] = useState<string | null>(null)
   const [peerUsername, setPeerUsername] = useState<string | null>(null)
   const [peerCountry, setPeerCountry] = useState<string | null>(null)
   const [peerGender, setPeerGender] = useState<string | null>(null)
@@ -138,6 +140,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const gameTabHandlersRef = useRef<GameTabContentRef | null>(null)
   const { theme, setTheme, toggleTheme } = useTheme()
   const _storedUser = getStoredUser()
+  const localDbId = _storedUser?.id ?? null
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
@@ -251,10 +254,22 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
   // Keep ref in sync so data channel handler can know if user is viewing chat (no stale closure)
   useEffect(() => {
-    viewingChatRef.current =
+    const isViewing =
       (isDesktopLayout && sidePanelTab === 'chat') ||
       (!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'chat')
-  }, [isDesktopLayout, sidePanelTab, mobilePanelOpen])
+    viewingChatRef.current = isViewing
+
+    if (isViewing && unreadChatCount > 0) {
+      setUnreadChatCount(0)
+      // Mark existing partner messages as seen
+      const partnerIds = messages
+        .filter((m) => m.from === 'partner' && m.id)
+        .map((m) => m.id as string)
+      if (partnerIds.length > 0) {
+        sendSeenForMessages(partnerIds)
+      }
+    }
+  }, [isDesktopLayout, sidePanelTab, mobilePanelOpen, unreadChatCount, messages])
 
   // Game on main screen: when game is accepted, show it on main immediately
   const [gameOnMainScreen, setGameOnMainScreen] = useState(false)
@@ -443,6 +458,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     wsRef.current = ws
     if (ws && ws.readyState === WebSocket.OPEN && !isMatchedRef.current) {
       // Request to be matched (only if not already matched)
+      if (localDbId) {
+        ws.send(JSON.stringify({ type: 'setDbUserId', dbUserId: localDbId }))
+      }
       ws.send(JSON.stringify({ type: 'ready' }))
       setIsConnecting(true)
     }
@@ -470,6 +488,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         isMatchedRef.current = true
         setMatched(true)
         setPeerId(msg.peerId)
+        setPeerDbId(msg.peerDbId ?? null)
         const peerName = msg.peerUsername || 'Guest'
         setPeerUsername(peerName)
         peerUsernameRef.current = peerName
@@ -489,6 +508,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         isMatchedRef.current = false
         setMatched(false)
         setPeerId(null)
+        setPeerDbId(null)
         setPeerUsername(null)
         setPeerCountry(null)
         setPeerGender(null)
@@ -815,8 +835,20 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         if (msg.type === 'chat') {
           setPeerIsTyping(false)
           const senderName = peerUsernameRef.current || 'Partner'
+          const isViewing = viewingChatRef.current
           appendMessage('partner', msg.text, senderName, { id: msg.id })
           if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
+          if (!isViewing) {
+            setUnreadChatCountRef.current((c) => c + 1)
+          } else if (msg.id) {
+            // If viewing, immediately acknowledge
+            try {
+              dataChannelRef.current?.send(JSON.stringify({
+                type: 'seen',
+                seenIds: [msg.id]
+              }))
+            } catch { /* ignore */ }
+          }
           return
         }
         if (msg.type === 'chatTyping') {
@@ -1034,11 +1066,13 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     // Store peer info before cleanup for disconnect message
     const previousPeerName = peerUsername || 'Partner'
     const previousPeerId = peerId
+    const previousPeerDbId = peerDbId
 
     // Reset state immediately to show "Connecting to someone..."
     isMatchedRef.current = false
     setMatched(false)
     setPeerId(null)
+    setPeerDbId(null)
     setPeerUsername(null)
     setPeerCountry(null)
     setPeerGender(null)
@@ -1074,7 +1108,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     // Optionally log disconnect to console, but avoid noisy chat messages
     if (previousPeerId) {
-      console.log('Peer disconnected:', previousPeerName, previousPeerId)
+      console.log('Peer disconnected:', previousPeerName, previousPeerId, previousPeerDbId ? `(db: ${previousPeerDbId})` : '')
     }
 
     // Send next request to server
@@ -1776,6 +1810,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         theme={theme}
         reporterEmail={getStoredUser()?.email ?? null}
         reportedEmail={peerUsername ?? null}
+        userReportedId={peerDbId}
+        userReporterId={localDbId}
       />
       <SettingsModal
         isOpen={isSettingsOpen}
@@ -1928,7 +1964,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                 <span
                                   className={`text-sm font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}
                                 >
-                                  {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
+                                  {formatUserVideoLabel(peerUsername ?? 'Guest', false, peerDbId)}
                                 </span>
                               </div>
                             )}
@@ -2014,7 +2050,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                             {!hideUserInfo && (
                               <>
                                 <div className="absolute bottom-1 left-1 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[80%] pointer-events-none">
-                                  {formatUserVideoLabel(userName, true)}
+                                  {formatUserVideoLabel(userName, true, localDbId)}
                                 </div>
                                 <button
                                   type="button"
@@ -2110,7 +2146,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               }`}
                             >
                               <span className={`text-xs font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}>
-                                {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
+                                {formatUserVideoLabel(peerUsername ?? 'Guest', false, peerDbId)}
                               </span>
                             </div>
                           )}
@@ -2200,7 +2236,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           {!hideUserInfo && (
                             <>
                               <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[70%]">
-                                {formatUserVideoLabel(userName, true)}
+                                {formatUserVideoLabel(userName, true, localDbId)}
                               </div>
                               {/* network speed badges removed */}
                               <button
@@ -2392,7 +2428,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         )}
                         {peerUsername && (
                           <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
-                            {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
+                            {formatUserVideoLabel(peerUsername ?? 'Guest', false, peerDbId)}
                           </div>
                         )}
                         {document.pictureInPictureEnabled && (
@@ -2431,7 +2467,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         {!hideUserInfo && (
                           <>
                             <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
-                              {formatUserVideoLabel(userName, true)}
+                              {formatUserVideoLabel(userName, true, localDbId)}
                             </div>
                             {document.pictureInPictureEnabled && (
                               <button

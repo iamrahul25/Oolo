@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { getApiBaseUrl } from '../../lib/authApi'
 import Toast, { type ToastType } from '../Toast'
@@ -9,6 +9,8 @@ type ReportModalProps = {
   theme: 'light' | 'dark'
   reporterEmail?: string | null
   reportedEmail?: string | null
+  userReportedId?: string | null
+  userReporterId?: string | null
   callId?: string | null
 }
 
@@ -18,9 +20,15 @@ export default function ReportModal({
   theme,
   reporterEmail,
   reportedEmail,
+  userReportedId,
+  userReporterId,
   callId,
 }: ReportModalProps) {
   const isLight = theme === 'light'
+
+  const handleToastClose = useCallback(() => {
+    setToast((t) => ({ ...t, visible: false }))
+  }, [])
 
   const [selectedReason, setSelectedReason] = useState<string | null>(null)
   const [details, setDetails] = useState('')
@@ -51,6 +59,8 @@ export default function ReportModal({
     const payload = {
       reporter_email: reporterEmail ?? null,
       reported_email: reportedEmail ?? null,
+      user_reported_id: userReportedId ?? null,
+      user_reporter_id: userReporterId ?? null,
       issue_type: selectedReason ?? 'Other',
       issue_detail: details.trim() || null,
       severity: deriveSeverity(selectedReason),
@@ -263,7 +273,7 @@ export default function ReportModal({
         visible={toast.visible}
         message={toast.message}
         type={toast.type}
-        onClose={() => setToast((t) => ({ ...t, visible: false }))}
+        onClose={handleToastClose}
         position="bottom-right"
         autoHideMs={4500}
       />

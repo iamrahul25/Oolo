@@ -144,6 +144,17 @@ export default function App() {
     }
   }, [])
 
+  // Let the signaling server know the DB UUID for this authenticated user,
+  // so it can include the peer's DB id in the `matched` payload.
+  useEffect(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return
+    if (!isSignedIn) return
+    const stored = getStoredUser()
+    const dbUserId = stored?.id ?? null
+    if (!dbUserId) return
+    ws.send(JSON.stringify({ type: 'setDbUserId', dbUserId }))
+  }, [ws, isSignedIn])
+
   const startCall = useCallback((nameOverride?: string) => {
     setUserName((prev) => {
       const finalName = nameOverride || prev || GUEST_NAME
