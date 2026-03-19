@@ -1,0 +1,320 @@
+const WebSocket = require('ws')
+const { v4: uuidv4 } = require('uuid')
+
+/**
+ * Attaches the WS server to an existing HTTP server.
+ * Keeps all WS message-type logic isolated from REST.
+ */
+function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicKey, webpush }) {
+  const wss = new WebSocket.Server({
+    server,
+    verifyClient: (info) => {
+      const origin = info.origin
+      const allowed = verifyOrigin(origin)
+      if (!allowed) {
+        log(`🚫 Connection rejected from origin: ${origin}`, 'warning')
+      }
+      return allowed
+    },
+  })
+
+  const clients = new Map() // wsId -> ws
+  const usernames = new Map() // wsId -> username
+  const userCountries = new Map() // wsId -> country
+  const userGenders = new Map() // wsId -> gender
+  const dbUserIds = new Map() // wsId -> users.id (DB UUID)
+  const waitingQueue = [] // wsIds
+  const pairs = new Map() // wsId -> peerWsId
+  const pushSubscriptions = new Map() // wsId -> subscription
+  const pushSubscriptionOwners = new Map() // wsId -> dbUserId (if known)
+
+  function notifyDbUserById(dbUserId, payload) {
+    if (!dbUserId) return
+    for (const [wsId, mappedDbId] of dbUserIds.entries()) {
+      if (mappedDbId !== dbUserId) continue
+      const ws = clients.get(wsId)
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload))
+      }
+    }
+  }
+
+  function broadcastOnlineCount() {
+    const count = clients.size
+    const queueCount = waitingQueue.length
+    const msg = JSON.stringify({ type: 'onlineCount', count, queueCount })
+    log(`Broadcasting online count: ${count}, queue: ${queueCount}`, 'info')
+    for (const ws of clients.values()) {
+      if (ws.readyState === WebSocket.OPEN) ws.send(msg)
+    }
+  }
+
+  function broadcastQueueCount() {
+    const queueCount = waitingQueue.length
+    const msg = JSON.stringify({ type: 'queueCount', count: queueCount })
+    log(`📊 Queue count updated: ${queueCount} users waiting`, 'info')
+    for (const ws of clients.values()) {
+      if (ws.readyState === WebSocket.OPEN) ws.send(msg)
+    }
+  }
+
+  function tryPair() {
+    // Filter out disconnected/paired users
+    const validQueue = []
+    for (const userId of waitingQueue) {
+      if (clients.has(userId) && !pairs.has(userId) && !validQueue.includes(userId)) validQueue.push(userId)
+    }
+    waitingQueue.length = 0
+    waitingQueue.push(...validQueue)
+
+    while (waitingQueue.length >= 2) {
+      const a = waitingQueue.shift()
+      const b = waitingQueue.shift()
+
+      if (!clients.has(a) || !clients.has(b)) {
+        if (clients.has(a) && !pairs.has(a)) waitingQueue.unshift(a)
+        if (clients.has(b) && !pairs.has(b)) waitingQueue.unshift(b)
+        continue
+      }
+      if (pairs.has(a) || pairs.has(b)) {
+        if (!pairs.has(a)) waitingQueue.unshift(a)
+        if (!pairs.has(b)) waitingQueue.unshift(b)
+        continue
+      }
+
+      pairs.set(a, b)
+      pairs.set(b, a)
+
+      const wa = clients.get(a)
+      const wb = clients.get(b)
+
+      const usernameA = usernames.get(a) || 'Guest'
+      const usernameB = usernames.get(b) || 'Guest'
+
+      const dbIdA = dbUserIds.get(a) || null
+      const dbIdB = dbUserIds.get(b) || null
+
+      const countryB = userCountries.get(b) || null
+      const genderB = userGenders.get(b) || null
+      const countryA = userCountries.get(a) || null
+      const genderA = userGenders.get(a) || null
+
+      if (wa && wa.readyState === WebSocket.OPEN) {
+        wa.send(
+          JSON.stringify({
+            type: 'matched',
+            peerId: b,
+            peerUsername: usernameB,
+            peerUserId: dbIdB,
+            peerCountry: countryB,
+            peerGender: genderB,
+            initiator: true,
+          })
+        )
+      }
+
+      if (wb && wb.readyState === WebSocket.OPEN) {
+        wb.send(
+          JSON.stringify({
+            type: 'matched',
+            peerId: a,
+            peerUsername: usernameA,
+            peerUserId: dbIdA,
+            peerCountry: countryA,
+            peerGender: genderA,
+            initiator: false,
+          })
+        )
+      }
+
+      broadcastQueueCount()
+    }
+  }
+
+  wss.on('connection', (ws) => {
+    const id = uuidv4()
+    ws._id = id
+    clients.set(id, ws)
+    usernames.set(id, 'Guest')
+
+    log(`🟢 NEW CONNECTION: User ${id.substring(0, 8)}... connected`, 'success')
+    ws.send(JSON.stringify({ type: 'id', id, vapidPublicKey }))
+    broadcastOnlineCount()
+
+    ws.on('message', async (raw) => {
+      let msg = null
+      try {
+        msg = JSON.parse(raw)
+      } catch (_e) {
+        return
+      }
+      const { type } = msg || {}
+
+      if (type === 'setUsername') {
+        const { username, country, gender } = msg
+        if (username && username.trim()) usernames.set(id, username.trim())
+        if (country != null) userCountries.set(id, country)
+        if (gender != null) userGenders.set(id, gender)
+      }
+
+      if (type === 'setDbUserId') {
+        const { dbUserId } = msg
+        if (typeof dbUserId === 'string' && dbUserId.trim()) {
+          dbUserIds.set(id, dbUserId.trim())
+          if (pushSubscriptions.has(id)) {
+            pushSubscriptionOwners.set(id, dbUserIds.get(id) || null)
+          }
+        }
+      }
+
+      if (type === 'pushSubscription') {
+        const { subscription } = msg
+        if (subscription && subscription.endpoint) {
+          pushSubscriptions.set(id, subscription)
+          pushSubscriptionOwners.set(id, dbUserIds.get(id) || null)
+        }
+      }
+
+      if (type === 'pushSubscriptionUnsubscribe') {
+        pushSubscriptions.delete(id)
+        pushSubscriptionOwners.delete(id)
+      }
+
+      if (type === 'ready') {
+        if (pairs.has(id)) {
+          const peer = pairs.get(id)
+          pairs.delete(id)
+          if (peer) {
+            pairs.delete(peer)
+            const pws = clients.get(peer)
+            if (pws && pws.readyState === WebSocket.OPEN) {
+              pws.send(JSON.stringify({ type: 'partner_left' }))
+            }
+          }
+        }
+
+        const queueIdx = waitingQueue.indexOf(id)
+        if (queueIdx !== -1) waitingQueue.splice(queueIdx, 1)
+
+        if (!pairs.has(id) && clients.has(id)) {
+          const dbUserId = dbUserIds.get(id) || null
+          if (dbUserId) {
+            try {
+              const user = await prisma.user.findUnique({
+                where: { id: dbUserId },
+                select: { reportedCount: true },
+              })
+              const reportedCount = user?.reportedCount ?? 0
+              if (reportedCount > 3) {
+                ws.send(JSON.stringify({ type: 'report_blocked', reported_count: reportedCount }))
+                return
+              }
+            } catch (e) {
+              log(`⚠️ Failed to check reported_count for user ${id.substring(0, 8)}...: ${e.message}`, 'warning')
+            }
+          }
+
+          waitingQueue.push(id)
+          broadcastQueueCount()
+          tryPair()
+        }
+      }
+
+      if (type === 'next') {
+        const peer = pairs.get(id)
+        if (pairs.has(id)) pairs.delete(id)
+        if (peer) {
+          pairs.delete(peer)
+          const pws = clients.get(peer)
+          if (pws && pws.readyState === WebSocket.OPEN) {
+            pws.send(JSON.stringify({ type: 'partner_left' }))
+            if (!waitingQueue.includes(peer)) waitingQueue.push(peer)
+          }
+        }
+
+        const queueIdx = waitingQueue.indexOf(id)
+        if (queueIdx !== -1) waitingQueue.splice(queueIdx, 1)
+        waitingQueue.push(id)
+        broadcastQueueCount()
+        tryPair()
+      }
+
+      if (type === 'notifyLobbyWaiting') {
+        const name = usernames.get(id) || 'Someone'
+        const message = `${name} is waiting in the lobby. Join the call to connect.`
+        const wsPayload = JSON.stringify({ type: 'lobbyWaitingNotification', userId: id, userName: name, message })
+
+        for (const [clientId, clientWs] of clients.entries()) {
+          if (clientId !== id && clientWs.readyState === WebSocket.OPEN) clientWs.send(wsPayload)
+        }
+
+        const pushPayload = JSON.stringify({ title: 'Oolo', body: message })
+        const senderDbId = dbUserIds.get(id) || null
+        for (const [clientId, subscription] of pushSubscriptions.entries()) {
+          if (clientId === id) continue
+          if (senderDbId && pushSubscriptionOwners.get(clientId) === senderDbId) continue
+          webpush.sendNotification(subscription, pushPayload).catch((err) => {
+            if (err.statusCode === 410 || err.statusCode === 404) {
+              pushSubscriptions.delete(clientId)
+              pushSubscriptionOwners.delete(clientId)
+            }
+          })
+        }
+      }
+
+      if (type === 'signal') {
+        const { to, data } = msg
+        const target = clients.get(to)
+        if (target && target.readyState === WebSocket.OPEN) {
+          target.send(JSON.stringify({ type: 'signal', from: id, data }))
+        }
+      }
+
+      if (type === 'leave') {
+        const peer = pairs.get(id)
+        if (peer) {
+          pairs.delete(id)
+          pairs.delete(peer)
+          const pws = clients.get(peer)
+          if (pws && pws.readyState === WebSocket.OPEN) {
+            pws.send(JSON.stringify({ type: 'partner_left' }))
+            if (!waitingQueue.includes(peer)) waitingQueue.push(peer)
+          }
+        }
+
+        const idx = waitingQueue.indexOf(id)
+        if (idx !== -1) waitingQueue.splice(idx, 1)
+        broadcastQueueCount()
+      }
+    })
+
+    ws.on('close', () => {
+      clients.delete(id)
+      usernames.delete(id)
+      userCountries.delete(id)
+      userGenders.delete(id)
+
+      const idx = waitingQueue.indexOf(id)
+      if (idx !== -1) waitingQueue.splice(idx, 1)
+
+      const peer = pairs.get(id)
+      if (peer) {
+        pairs.delete(id)
+        pairs.delete(peer)
+        const pws = clients.get(peer)
+        if (pws && pws.readyState === WebSocket.OPEN) {
+          pws.send(JSON.stringify({ type: 'partner_left' }))
+          if (!waitingQueue.includes(peer)) waitingQueue.push(peer)
+        }
+      }
+
+      broadcastOnlineCount()
+      broadcastQueueCount()
+    })
+  })
+
+  return { wss, notifyDbUserById }
+}
+
+module.exports = { attachWebSocketServer }
+

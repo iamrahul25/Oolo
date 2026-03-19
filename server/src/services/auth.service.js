@@ -1,0 +1,120 @@
+const { OAuth2Client } = require('google-auth-library')
+const jwt = require('jsonwebtoken')
+const { prisma } = require('../db/prisma')
+
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID
+const JWT_SECRET = process.env.JWT_SECRET
+
+function assertAuthConfig() {
+  if (!GOOGLE_CLIENT_ID) {
+    throw new Error('GOOGLE_CLIENT_ID is required for Google Sign-In')
+  }
+  if (!JWT_SECRET || JWT_SECRET.length < 16) {
+    throw new Error('JWT_SECRET is required (min 16 chars) for signing session tokens')
+  }
+}
+
+const googleClient = GOOGLE_CLIENT_ID ? new OAuth2Client(GOOGLE_CLIENT_ID) : null
+
+async function verifyGoogleIdToken(idToken) {
+  if (!googleClient) throw new Error('Google client not configured')
+  const ticket = await googleClient.verifyIdToken({
+    idToken,
+    audience: GOOGLE_CLIENT_ID,
+  })
+  const payload = ticket.getPayload()
+  if (!payload) throw new Error('Invalid Google token')
+  return payload
+}
+
+async function upsertUserFromGooglePayload(payload) {
+  const googleId = payload.sub
+  const email = payload.email
+  const name = payload.name || payload.given_name || null
+  const picture = payload.picture || null
+  const emailVerified = !!payload.email_verified
+
+  if (!googleId || !email) {
+    throw new Error('Google token missing required fields')
+  }
+
+  if (!process.env.DATABASE_URL) {
+    return {
+      id: null,
+      google_id: googleId,
+      email,
+      name,
+      picture,
+      email_verified: emailVerified,
+    }
+  }
+
+  const user = await prisma.user.upsert({
+    where: { googleId },
+    update: { email, name, picture, emailVerified },
+    create: { googleId, email, name, picture, emailVerified },
+  })
+
+  return {
+    id: user.id,
+    google_id: user.googleId,
+    email: user.email,
+    name: user.name,
+    picture: user.picture,
+    email_verified: user.emailVerified,
+  }
+}
+
+function signAppJwt(userRow) {
+  return jwt.sign(
+    {
+      sub: userRow.google_id,
+      userId: userRow.id,
+      email: userRow.email,
+      name: userRow.name,
+      picture: userRow.picture,
+    },
+    JWT_SECRET,
+    { expiresIn: '7d' }
+  )
+}
+
+async function ensureUserIdFromDb(req) {
+  if (req.user.userId || !req.user.sub || !process.env.DATABASE_URL) return
+
+  const existing = await prisma.user.findUnique({
+    where: { googleId: req.user.sub },
+    select: { id: true },
+  })
+  if (existing?.id) {
+    req.user.userId = existing.id
+    return
+  }
+
+  const user = await prisma.user.upsert({
+    where: { googleId: req.user.sub },
+    update: {
+      email: req.user.email || '',
+      name: req.user.name,
+      picture: req.user.picture,
+    },
+    create: {
+      googleId: req.user.sub,
+      email: req.user.email || '',
+      name: req.user.name,
+      picture: req.user.picture,
+      emailVerified: false,
+    },
+    select: { id: true },
+  })
+  if (user?.id) req.user.userId = user.id
+}
+
+module.exports = {
+  assertAuthConfig,
+  verifyGoogleIdToken,
+  upsertUserFromGooglePayload,
+  signAppJwt,
+  ensureUserIdFromDb,
+}
+
