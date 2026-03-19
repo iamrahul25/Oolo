@@ -264,7 +264,7 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ type: 'id', id, vapidPublicKey }));
   broadcastOnlineCount();
 
-  ws.on('message', (raw) => {
+  ws.on('message', async (raw) => {
     let msg = null;
     try { msg = JSON.parse(raw); } catch (e) { return; }
     const { type } = msg;
@@ -319,6 +319,24 @@ wss.on('connection', (ws) => {
       }
 
       if (!pairs.has(id) && clients.has(id)) {
+        // Before joining the waiting queue, enforce block based on user reports.
+        // If reported_count > 3, do not enqueue and notify the client.
+        const dbUserId = dbUserIds.get(id) || null;
+        if (dbUserId) {
+          try {
+            const result = await pool.query('SELECT reported_count FROM users WHERE id = $1', [dbUserId]);
+            const reportedCount = Number(result.rows?.[0]?.reported_count ?? 0);
+            if (reportedCount > 3) {
+              log(`⛔ REPORT BLOCK: User ${id.substring(0, 8)}... reported_count=${reportedCount}`, 'warning');
+              ws.send(JSON.stringify({ type: 'report_blocked', reported_count: reportedCount }));
+              return;
+            }
+          } catch (e) {
+            // Fail-open: if DB lookup fails, allow queueing rather than blocking users.
+            log(`⚠️ Failed to check reported_count for user ${id.substring(0, 8)}...: ${e.message}`, 'warning');
+          }
+        }
+
         waitingQueue.push(id);
         log(`📋 User ${id.substring(0, 8)}... (${id}) added to waiting queue`, 'info');
         log(`   Queue length: ${waitingQueue.length}`, 'info');

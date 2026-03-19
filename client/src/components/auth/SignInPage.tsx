@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Shield, LogOut } from 'lucide-react'
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google'
@@ -9,7 +9,6 @@ import {
   getStoredToken,
   getStoredUser,
   clearAuthSession,
-  fetchWithAuth,
 } from '../../lib/authApi'
 import { useTheme } from '../../context/ThemeContext'
 import { useApp } from '../../context/AppContext'
@@ -38,38 +37,29 @@ export default function SignInPage() {
   /** When true, user chose to sign in with a different account — show Google button again */
   const [forceGoogleChooser, setForceGoogleChooser] = useState(false)
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
-  const ooloEmail = (import.meta.env.VITE_OOLO_EMAIL as string) || 'email@oolo.com'
+  const REPORT_BLOCKED_MESSAGE_KEY = 'oolo_report_blocked_message'
 
   const storedUser = getStoredUser()
   const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
   const continueAsName = displayNameFromUser(storedUser)
 
-  const handleContinueAsSignedInUser = async () => {
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(REPORT_BLOCKED_MESSAGE_KEY)
+      if (raw) {
+        setReportBlockError(raw)
+        setContinueLoading(false)
+        localStorage.removeItem(REPORT_BLOCKED_MESSAGE_KEY)
+      }
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const handleContinueAsSignedInUser = () => {
     if (!storedUser || continueLoading) return
     setContinueLoading(true)
     setReportBlockError(null)
-
-    try {
-      // Only enforce the block if we have the DB UUID stored.
-      const dbUserId = storedUser.id
-      if (dbUserId) {
-        const res = await fetchWithAuth('/api/report-status')
-        if (res.ok) {
-          const data = (await res.json()) as { reported_count?: number }
-          const reportedCount = Number(data.reported_count ?? 0)
-          if (reportedCount > 3) {
-            setContinueLoading(false)
-            setReportBlockError(
-              `You are reported more than 3 times. Kindly mail the team at ${ooloEmail} to get unblocked.`
-            )
-            return
-          }
-        }
-      }
-    } catch {
-      // Fail-open: if the check fails, still allow the user to proceed.
-    }
-
     handleSignIn(storedUser)
   }
 

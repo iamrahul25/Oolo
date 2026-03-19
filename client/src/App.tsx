@@ -48,6 +48,7 @@ async function registerPushSubscription(socket: WebSocket, vapidPublicKey: strin
 }
 
 const GUEST_NAME = 'Guest'
+const REPORT_BLOCKED_MESSAGE_KEY = 'oolo_report_blocked_message'
 
 export default function App() {
   const navigate = useNavigate()
@@ -67,6 +68,7 @@ export default function App() {
   const [lobbyNotification, setLobbyNotification] = useState<{ userName: string; message: string; shownAt: number } | null>(null)
   const [isSignedIn, setIsSignedIn] = useState(false)
   const [isOnboarded, setIsOnboarded] = useState(false)
+  const ooloEmail = (import.meta.env.VITE_OOLO_EMAIL as string) || 'email@oolo.com'
 
   const NOTIFY_TOAST_MS = 5000
   useEffect(() => {
@@ -127,6 +129,25 @@ export default function App() {
             })
           }
         }
+      }
+
+      if (msg.type === 'report_blocked') {
+        const reportedCount = Number((msg as { reported_count?: number }).reported_count ?? 0)
+        const message =
+          `You are reported more than 3 times. Kindly mail the team at ${ooloEmail} to get unblocked.`
+
+        try {
+          localStorage.setItem(REPORT_BLOCKED_MESSAGE_KEY, message)
+        } catch {
+          // ignore storage failures
+        }
+
+        // Ensure the user does not remain in /call routes.
+        setIsInCall(false)
+        setIsOnboarded(false)
+        setIsSignedIn(false)
+        navigate(ROUTES.SIGN_IN)
+        void reportedCount
       }
     }
 
