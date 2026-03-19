@@ -1,5 +1,5 @@
 import React from 'react'
-import { User, Users, Venus, Mars, VenusAndMars, HelpCircle } from 'lucide-react'
+import { User, Users, Venus, Mars, VenusAndMars, HelpCircle, ShieldAlert } from 'lucide-react'
 
 // ISO 3166-1 alpha-2 code for flag image URL (flagcdn.com). Handles country name or 2-letter code.
 const COUNTRY_TO_CODE: Record<string, string> = {
@@ -53,6 +53,7 @@ export interface PeerTabProps {
   peerGender: string | null
   matched: boolean
   theme: 'light' | 'dark'
+  onReportPeer: () => void
 }
 
 export default function PeerTab({
@@ -61,8 +62,12 @@ export default function PeerTab({
   peerGender,
   matched,
   theme,
+  onReportPeer,
 }: PeerTabProps) {
   const isLight = theme === 'light'
+  const pillOn = isLight
+    ? 'bg-white/90 hover:bg-white shadow-md'
+    : 'bg-slate-700 hover:bg-slate-600 shadow-md border border-slate-600'
 
   return (
     <div
@@ -77,13 +82,25 @@ export default function PeerTab({
         </div>
       ) : (
         <div className={`rounded-xl p-4 space-y-4 ${isLight ? 'bg-gray-50 border border-gray-200' : 'bg-slate-800/50 border border-slate-700'}`}>
-          <div className="flex items-center gap-2 mb-4">
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isLight ? 'bg-gray-200' : 'bg-slate-700'}`}>
-              <User className={`w-5 h-5 ${isLight ? 'text-gray-600' : 'text-gray-300'}`} />
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isLight ? 'bg-gray-200' : 'bg-slate-700'}`}>
+                <User className={`w-5 h-5 ${isLight ? 'text-gray-600' : 'text-gray-300'}`} />
+              </div>
+              <span className={`text-lg font-semibold ${isLight ? 'text-gray-900' : 'text-white'}`}>
+                Connected peer
+              </span>
             </div>
-            <span className={`text-lg font-semibold ${isLight ? 'text-gray-900' : 'text-white'}`}>
-              Connected peer
-            </span>
+
+            <button
+              type="button"
+              onClick={onReportPeer}
+              aria-label="Report user"
+              className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${pillOn}`}
+              title="Report user"
+            >
+              <ShieldAlert className={`w-4 h-4 ${isLight ? 'text-red-600' : 'text-red-300'}`} />
+            </button>
           </div>
           <div className="space-y-3">
             <div>

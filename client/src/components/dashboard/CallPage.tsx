@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Video, VideoOff, Mic, MicOff, SkipForward, ShieldAlert, PhoneOff, Maximize2, Minimize2, FlipHorizontal2, PictureInPicture2, Settings2 } from 'lucide-react'
+import { Video, VideoOff, Mic, MicOff, SkipForward, PhoneOff, Maximize2, Minimize2, FlipHorizontal2, PictureInPicture2, Settings2 } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import { useTheme } from '../../context/ThemeContext'
 import DashboardNav from './DashboardNav'
@@ -2272,15 +2272,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                             const pillOn = isLight ? pillLight : pillDark
                             return (
                               <>
-                                {/* Report / Safety */}
-                                <button
-                                  onClick={() => setIsReportOpen(true)}
-                                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${pillOn}`}
-                                  title="Report & safety tips"
-                                >
-                                  <ShieldAlert className="w-4 h-4 text-red-500" />
-                                </button>
-
                                 {/* Mute toggle */}
                                 <button
                                   onClick={toggleAudio}
@@ -2528,6 +2519,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       hideUserInfo={hideUserInfo}
                       setHideUserInfo={setHideUserInfo}
                       onResetCallSettings={resetCallSettingsToDefault}
+                      onReportPeer={() => setIsReportOpen(true)}
                     />
                   </div>
                 </div>
@@ -2566,20 +2558,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       isLight ? 'bg-gray-100' : 'bg-[#0f172a] border-t border-slate-800'
                     }`}
                   >
-                    {/* Report / Safety (match desktop order) */}
-                    <button
-                      onClick={() => setIsReportOpen(true)}
-                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                        isLight
-                          ? 'bg-gray-200 hover:bg-gray-300'
-                          : 'bg-slate-700 hover:bg-slate-600'
-                      }`}
-                      title="Report & safety tips"
-                    >
-                      <ShieldAlert className="w-4 h-4 text-red-500" />
-                    </button>
-
-                {/* Mute toggle */}
+                    {/* Mute toggle */}
                     <button
                   onClick={toggleAudio}
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!audioEnabled
