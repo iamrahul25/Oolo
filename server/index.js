@@ -301,6 +301,14 @@ wss.on('connection', (ws) => {
       }
     }
 
+    if (type === 'pushSubscriptionUnsubscribe') {
+      // Client explicitly disabled notifications: remove the stored subscription
+      // so the server stops sending pushes even when the PWA is closed.
+      pushSubscriptions.delete(id);
+      pushSubscriptionOwners.delete(id);
+      log(`🔕 Push subscription removed for user ${id.substring(0, 8)}...`, 'info');
+    }
+
     if (type === 'ready') {
       // Ensure user is not in pairs - if they are, clean up first
       if (pairs.has(id)) {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import LandingPage from './components/LandingPage'
 import SignInPage from './components/auth/SignInPage'
@@ -28,10 +28,9 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 async function registerPushSubscription(socket: WebSocket, vapidPublicKey: string): Promise<void> {
   try {
     const reg = await navigator.serviceWorker.ready
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-      await Notification.requestPermission()
-    }
-    if (Notification.permission !== 'granted') return
+    // Only subscribe if permission is already granted.
+    // The UI toggle will request permission when the user explicitly enables notifications.
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
     let sub = await reg.pushManager.getSubscription()
     if (!sub) {
       sub = await reg.pushManager.subscribe({
@@ -57,6 +56,16 @@ export default function App() {
   const [queueCount, setQueueCount] = useState(0)
   const [isInCall, setIsInCall] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
+  const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null)
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | null>(() => {
+    if (typeof Notification === 'undefined') return null
+    return Notification.permission
+  })
+  const [pushEnabled, setPushEnabled] = useState(false)
+  const pushEnabledRef = useRef(pushEnabled)
+  useEffect(() => {
+    pushEnabledRef.current = pushEnabled
+  }, [pushEnabled])
   const [userName, setUserName] = useState<string>(() => {
     const stored = getStoredUser()
     if (stored?.name) {
@@ -69,6 +78,70 @@ export default function App() {
   const [isSignedIn, setIsSignedIn] = useState(false)
   const [isOnboarded, setIsOnboarded] = useState(false)
   const ooloEmail = (import.meta.env.VITE_OOLO_EMAIL as string) || 'email@oolo.com'
+
+  const refreshPushEnabled = useCallback(async () => {
+    try {
+      if (!('serviceWorker' in navigator)) {
+        setPushEnabled(false)
+        return
+      }
+      const reg = await navigator.serviceWorker.ready
+      const sub = await reg.pushManager.getSubscription()
+      setPushEnabled(!!sub)
+    } catch {
+      setPushEnabled(false)
+    }
+  }, [])
+
+  const requestNotificationPermission = useCallback(async (): Promise<NotificationPermission | null> => {
+    try {
+      if (typeof Notification === 'undefined') return null
+      const permission = await Notification.requestPermission()
+      setNotificationPermission(permission)
+      return permission
+    } catch (e) {
+      console.warn('Request notification permission failed:', e)
+      return null
+    }
+  }, [])
+
+  const enablePushNotifications = useCallback(async () => {
+    try {
+      if (typeof Notification === 'undefined') return
+      const permission = await Notification.requestPermission()
+      setNotificationPermission(permission)
+      if (permission !== 'granted') return
+
+      if (!vapidPublicKey) {
+        // VAPID public key is provided by the server over the websocket.
+        // If it's not available yet, we'll wait until `id` message arrives.
+        await refreshPushEnabled()
+        return
+      }
+
+      if (!ws || ws.readyState !== WebSocket.OPEN) return
+      await registerPushSubscription(ws, vapidPublicKey)
+      await refreshPushEnabled()
+    } catch (e) {
+      console.warn('Enable push failed:', e)
+    }
+  }, [refreshPushEnabled, vapidPublicKey, ws])
+
+  const disablePushNotifications = useCallback(async () => {
+    try {
+      if (!('serviceWorker' in navigator)) return
+      const reg = await navigator.serviceWorker.ready
+      const sub = await reg.pushManager.getSubscription()
+      if (sub) await sub.unsubscribe()
+
+      setPushEnabled(false)
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'pushSubscriptionUnsubscribe' }))
+      }
+    } catch (e) {
+      console.warn('Disable push failed:', e)
+    }
+  }, [ws])
 
   const NOTIFY_TOAST_MS = 5000
   useEffect(() => {
@@ -95,6 +168,7 @@ export default function App() {
       const msg = JSON.parse(ev.data) as { type: string; id?: string; vapidPublicKey?: string; count?: number; queueCount?: number; userName?: string; message?: string }
       if (msg.type === 'id') {
         setUserId(msg.id ?? null)
+        if (msg.vapidPublicKey) setVapidPublicKey(msg.vapidPublicKey)
         setUserName((prev) => {
           if (prev) {
             const stored = getStoredUser()
@@ -107,8 +181,12 @@ export default function App() {
           }
           return prev
         })
+        void refreshPushEnabled()
         if (msg.vapidPublicKey && 'PushManager' in window && 'serviceWorker' in navigator) {
-          registerPushSubscription(socket, msg.vapidPublicKey)
+          // Subscribe only if the permission is already granted.
+          void registerPushSubscription(socket, msg.vapidPublicKey).then(() => {
+            void refreshPushEnabled()
+          })
         }
       }
       if (msg.type === 'onlineCount') {
@@ -121,12 +199,17 @@ export default function App() {
       if (msg.type === 'lobbyWaitingNotification' && msg.userName != null && msg.message != null) {
         setLobbyNotification({ userName: msg.userName, message: msg.message, shownAt: Date.now() })
         if (typeof Notification !== 'undefined') {
-          if (Notification.permission === 'granted') {
-            new Notification('Oolo', { body: msg.message })
-          } else if (Notification.permission === 'default') {
-            Notification.requestPermission().then((p) => {
-              if (p === 'granted') new Notification('Oolo', { body: msg.message })
-            })
+          // Only show browser notifications if the user has enabled push notifications.
+          // (Notification.permission cannot be programmatically toggled; we respect the user's toggle by
+          // gating the actual Notification API calls.)
+          if (pushEnabledRef.current) {
+            if (Notification.permission === 'granted') {
+              new Notification('Oolo', { body: msg.message })
+            } else if (Notification.permission === 'default') {
+              Notification.requestPermission().then((p) => {
+                if (p === 'granted') new Notification('Oolo', { body: msg.message })
+              })
+            }
           }
         }
       }
@@ -282,6 +365,8 @@ export default function App() {
     queueCount,
     userId,
     userName,
+    notificationPermission,
+    pushEnabled,
     setUserName,
     isSignedIn,
     isOnboarded,
@@ -292,6 +377,9 @@ export default function App() {
     handleLogout,
     handleSignIn,
     handleOnboardingComplete,
+    enablePushNotifications,
+    disablePushNotifications,
+    requestNotificationPermission,
   }
 
   return (
