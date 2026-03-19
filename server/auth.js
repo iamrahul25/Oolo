@@ -200,7 +200,7 @@ function requireAuth(req, res, next) {
   }
 }
 
-function createAuthRouter(log) {
+function createAuthRouter(log, notifyDbUserById) {
   const router = express.Router();
 
   router.post('/auth/google', async (req, res) => {
@@ -271,6 +271,28 @@ function createAuthRouter(log) {
     }
   });
 
+  // Check how many times the current user has been reported.
+  // Used by SignInPage to block access when reported_count > 3.
+  router.get('/api/report-status', requireAuth, async (req, res) => {
+    await ensureUserIdFromDb(req);
+    if (!process.env.DATABASE_URL || !req.user.userId) {
+      return res.json({ reported_count: 0 });
+    }
+
+    let client;
+    try {
+      client = await pool.connect();
+      const result = await client.query('SELECT reported_count FROM users WHERE id = $1', [req.user.userId]);
+      const row = result.rows[0] || {};
+      return res.json({ reported_count: row.reported_count ?? 0 });
+    } catch (e) {
+      // If schema is out of date or the column doesn't exist yet, allow access (fail-open).
+      return res.json({ reported_count: 0 });
+    } finally {
+      if (client) client.release();
+    }
+  });
+
   router.post('/api/onboarding', requireAuth, async (req, res) => {
     await ensureUserIdFromDb(req);
     const { gender, country } = req.body || {};
@@ -323,6 +345,11 @@ function createAuthRouter(log) {
       status,
     } = req.body || {};
 
+    const safeUserReportedId =
+      typeof user_reported_id === 'string' && user_reported_id.trim() ? user_reported_id.trim() : null;
+    const safeUserReporterId =
+      typeof user_reporter_id === 'string' && user_reporter_id.trim() ? user_reporter_id.trim() : null;
+
     if (!issue_type || typeof issue_type !== 'string') {
       return res.status(400).json({ error: 'Bad Request', message: 'issue_type is required' });
     }
@@ -367,8 +394,8 @@ function createAuthRouter(log) {
             RETURNING id, created_at, status, severity
           `,
           [
-            typeof user_reported_id === 'string' && user_reported_id.trim() ? user_reported_id.trim() : null,
-            typeof user_reporter_id === 'string' && user_reporter_id.trim() ? user_reporter_id.trim() : null,
+            safeUserReportedId,
+            safeUserReporterId,
             issue_type,
             issue_detail || null,
             safeSeverity,
@@ -379,10 +406,49 @@ function createAuthRouter(log) {
       }
 
       let result;
+      await client.query('BEGIN');
       // Migrations must be run beforehand. If the schema is missing/outdated,
       // surface a clear error instead of attempting schema changes here.
       result = await insertReport();
 
+      // Update report counters for both involved users:
+      // - reporter: reports_count += 1
+      // - reported: reported_count += 1
+      if (safeUserReporterId) {
+        await client.query(
+          `
+            UPDATE users
+            SET reports_count = COALESCE(reports_count, 0) + 1,
+                updated_at = now()
+            WHERE id = $1
+          `,
+          [safeUserReporterId]
+        );
+      }
+
+      if (safeUserReportedId) {
+        await client.query(
+          `
+            UPDATE users
+            SET reported_count = COALESCE(reported_count, 0) + 1,
+                updated_at = now()
+            WHERE id = $1
+          `,
+          [safeUserReportedId]
+        );
+      }
+
+      await client.query('COMMIT');
+
+      // Notify the reported user to end the call.
+      // Best-effort only: if user isn't connected via websocket, we just skip.
+      try {
+        if (typeof notifyDbUserById === 'function' && safeUserReportedId) {
+          notifyDbUserById(safeUserReportedId, { type: 'force_end_call', reason: 'reported' });
+        }
+      } catch (_notifyErr) {
+        // never fail the HTTP request because websocket notification failed
+      }
       if (log) {
         log(
           `🛡️ New report created (id=${result.rows[0].id}, type=${issue_type}, severity=${safeSeverity})`,
@@ -392,6 +458,11 @@ function createAuthRouter(log) {
 
       return res.status(201).json({ ok: true, saved: true, report: result.rows[0] });
     } catch (e) {
+      try {
+        if (client) await client.query('ROLLBACK');
+      } catch (_rollbackErr) {
+        // ignore rollback errors; original error will be returned below
+      }
       const message = e && e.message ? e.message : String(e);
       const lower = message.toLowerCase();
       const reportsMissing =

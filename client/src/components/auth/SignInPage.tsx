@@ -4,7 +4,13 @@ import { Shield, LogOut } from 'lucide-react'
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google'
 import GlobalHeader from '../GlobalHeader'
 import type { AuthUser } from '../../lib/authApi'
-import { signInWithGoogleCredential, getStoredToken, getStoredUser, clearAuthSession } from '../../lib/authApi'
+import {
+  signInWithGoogleCredential,
+  getStoredToken,
+  getStoredUser,
+  clearAuthSession,
+  fetchWithAuth,
+} from '../../lib/authApi'
 import { useTheme } from '../../context/ThemeContext'
 import { useApp } from '../../context/AppContext'
 import { ROUTES } from '../../routes'
@@ -28,17 +34,42 @@ export default function SignInPage() {
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
   const [continueLoading, setContinueLoading] = useState(false)
+  const [reportBlockError, setReportBlockError] = useState<string | null>(null)
   /** When true, user chose to sign in with a different account — show Google button again */
   const [forceGoogleChooser, setForceGoogleChooser] = useState(false)
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
+  const ooloEmail = (import.meta.env.VITE_OOLO_EMAIL as string) || 'email@oolo.com'
 
   const storedUser = getStoredUser()
   const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
   const continueAsName = displayNameFromUser(storedUser)
 
-  const handleContinueAsSignedInUser = () => {
+  const handleContinueAsSignedInUser = async () => {
     if (!storedUser || continueLoading) return
     setContinueLoading(true)
+    setReportBlockError(null)
+
+    try {
+      // Only enforce the block if we have the DB UUID stored.
+      const dbUserId = storedUser.id
+      if (dbUserId) {
+        const res = await fetchWithAuth('/api/report-status')
+        if (res.ok) {
+          const data = (await res.json()) as { reported_count?: number }
+          const reportedCount = Number(data.reported_count ?? 0)
+          if (reportedCount > 3) {
+            setContinueLoading(false)
+            setReportBlockError(
+              `You are reported more than 3 times. Kindly mail the team at ${ooloEmail} to get unblocked.`
+            )
+            return
+          }
+        }
+      }
+    } catch {
+      // Fail-open: if the check fails, still allow the user to proceed.
+    }
+
     handleSignIn(storedUser)
   }
 
@@ -168,6 +199,11 @@ export default function SignInPage() {
                   <span className="font-bold ml-0.5">{continueAsName}</span>
                 </span>
               </button>
+              {reportBlockError && (
+                <p className={`mt-2 text-sm ${isDark ? 'text-red-300' : 'text-red-600'} text-center`}>
+                  {reportBlockError}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={handleUseDifferentAccount}

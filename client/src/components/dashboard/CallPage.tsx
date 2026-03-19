@@ -534,6 +534,12 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           }
         }, 500)
       }
+
+      if (msg.type === 'force_end_call') {
+        // Server tells us to end the call (e.g. user got reported).
+        appendSystem('Call ended because your account was reported.')
+        handleEndCall()
+      }
     }
 
     ws.addEventListener('message', handleMessage)

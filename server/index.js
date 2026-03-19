@@ -79,7 +79,6 @@ app.use(
   })
 );
 app.use(express.json({ limit: '256kb' }));
-app.use(createAuthRouter(log));
 
 const server = http.createServer(app);
 
@@ -103,6 +102,23 @@ const dbUserIds = new Map(); // id -> users.id (DB UUID), set by the frontend af
 const waitingQueue = []; // ids
 const pairs = new Map(); // id -> peerId
 const pushSubscriptions = new Map(); // id -> push subscription object (for Web Push when PWA is closed)
+
+/**
+ * Notify a connected websocket client by its DB UUID.
+ * Used for actions coming from HTTP routes (e.g. /api/reports).
+ */
+function notifyDbUserById(dbUserId, payload) {
+  if (!dbUserId) return
+  for (const [wsId, mappedDbId] of dbUserIds.entries()) {
+    if (mappedDbId !== dbUserId) continue
+    const ws = clients.get(wsId)
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(payload))
+    }
+  }
+}
+
+app.use(createAuthRouter(log, notifyDbUserById));
 
 function broadcastOnlineCount() {
   const count = clients.size;
