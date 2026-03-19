@@ -4,8 +4,6 @@ CREATE TABLE IF NOT EXISTS reports (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   reporter_email  VARCHAR(255),
   reported_email  VARCHAR(255),
-  user_reported_id UUID,
-  user_reporter_id UUID,
   issue_type      VARCHAR(100) NOT NULL,
   issue_detail    TEXT,
   severity        VARCHAR(20) NOT NULL DEFAULT 'low',
@@ -19,8 +17,6 @@ CREATE TABLE IF NOT EXISTS reports (
 -- Support existing installs (in case reports table was created before these columns existed)
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS user_reported_id UUID;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS user_reporter_id UUID;
-ALTER TABLE reports ADD COLUMN IF NOT EXISTS call_id VARCHAR(255);
-ALTER TABLE reports ADD COLUMN IF NOT EXISTS source VARCHAR(100);
 
 CREATE INDEX IF NOT EXISTS idx_reports_reporter_email ON reports (reporter_email);
 CREATE INDEX IF NOT EXISTS idx_reports_reported_email ON reports (reported_email);

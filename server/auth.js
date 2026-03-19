@@ -6,8 +6,6 @@
 const express = require('express');
 const { OAuth2Client } = require('google-auth-library');
 const jwt = require('jsonwebtoken');
-const fs = require('fs');
-const path = require('path');
 const { pool } = require('./db');
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
@@ -136,14 +134,12 @@ async function ensureUserIdFromDb(req) {
   }
 }
 
-let reportsMigrationSql = null;
 async function ensureReportsTable(client) {
   const db = client || (await pool.connect());
   const release = !client;
 
   try {
-    // `003_create_reports_table.sql` creates a trigger that depends on `set_updated_at()`,
-    // so ensure the function exists even if migrations were not run yet.
+    // Ensure the trigger function exists even if migrations were not run yet.
     await db.query(`
       CREATE OR REPLACE FUNCTION set_updated_at()
       RETURNS TRIGGER AS $$
@@ -154,12 +150,21 @@ async function ensureReportsTable(client) {
       $$ LANGUAGE plpgsql;
     `);
 
-    if (!reportsMigrationSql) {
-      const migrationPath = path.join(__dirname, 'migrations', '003_create_reports_table.sql');
-      reportsMigrationSql = fs.readFileSync(migrationPath, 'utf8');
-    }
-
-    await db.query(reportsMigrationSql);
+    // Only wire the trigger if the table already exists.
+    // Schema creation should happen via migrations (db:migrate), not on request.
+    await db.query(`
+      DO $$
+      BEGIN
+        IF to_regclass('reports') IS NOT NULL THEN
+          DROP TRIGGER IF EXISTS reports_updated_at ON reports;
+          CREATE TRIGGER reports_updated_at
+            BEFORE UPDATE ON reports
+            FOR EACH ROW
+            EXECUTE PROCEDURE set_updated_at();
+        END IF;
+      END;
+      $$;
+    `);
   } finally {
     if (release) {
       db.release();
@@ -310,16 +315,12 @@ function createAuthRouter(log) {
    */
   router.post('/api/reports', async (req, res) => {
     const {
-      reporter_email,
-      reported_email,
       user_reported_id,
       user_reporter_id,
       issue_type,
       issue_detail,
       severity,
       status,
-      call_id,
-      source,
     } = req.body || {};
 
     if (!issue_type || typeof issue_type !== 'string') {
@@ -334,7 +335,9 @@ function createAuthRouter(log) {
       return res.json({ ok: true, saved: false });
     }
 
-    const safeSeverity = ['low', 'medium', 'high'].includes((severity || '').toLowerCase())
+    const safeSeverity = ['very low', 'low', 'medium', 'high', 'very high'].includes(
+      (severity || '').toLowerCase()
+    )
       ? severity.toLowerCase()
       : 'low';
     const safeStatus = ['pending', 'under_review', 'resolved', 'dismissed'].includes(
@@ -346,65 +349,39 @@ function createAuthRouter(log) {
     let client;
     try {
       client = await pool.connect();
-      // Ensure the reports table schema exists (including user id columns).
+      // Ensure required DB function/trigger dependency exists.
       await ensureReportsTable(client);
 
       async function insertReport() {
         const result = await client.query(
           `
             INSERT INTO reports (
-              reporter_email,
-              reported_email,
               user_reported_id,
               user_reporter_id,
               issue_type,
               issue_detail,
               severity,
-              status,
-              call_id,
-              source
+              status
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING id, created_at, status, severity
           `,
           [
-            reporter_email || null,
-            reported_email || null,
             typeof user_reported_id === 'string' && user_reported_id.trim() ? user_reported_id.trim() : null,
             typeof user_reporter_id === 'string' && user_reporter_id.trim() ? user_reporter_id.trim() : null,
             issue_type,
             issue_detail || null,
             safeSeverity,
-            safeStatus,
-            call_id || null,
-            source || null,
+            safeStatus
           ]
         );
         return result;
       }
 
       let result;
-      try {
-        // First attempt: assume reports table exists
-        result = await insertReport();
-      } catch (e) {
-        const message = e && e.message ? e.message : String(e);
-        // If reports table is missing, create it on the fly (idempotent) then retry once.
-        // Match a bit more loosely to cover variants like public.reports, different quotes, etc.
-        const lower = message.toLowerCase();
-        const isReportsRelationMissing = /relation\s+"?reports"?\s+does\s+not\s+exist/i.test(message);
-        const missingReportsTable = !lower.includes('column') && isReportsRelationMissing;
-        if (missingReportsTable) {
-          if (log) {
-            log('⚠️ reports table missing; creating it on the fly before saving report.', 'warning');
-          }
-          await ensureReportsTable(client);
-          // Retry insert once after creating table
-          result = await insertReport();
-        } else {
-          throw e;
-        }
-      }
+      // Migrations must be run beforehand. If the schema is missing/outdated,
+      // surface a clear error instead of attempting schema changes here.
+      result = await insertReport();
 
       if (log) {
         log(
@@ -415,7 +392,24 @@ function createAuthRouter(log) {
 
       return res.status(201).json({ ok: true, saved: true, report: result.rows[0] });
     } catch (e) {
-      console.error('Failed to save report:', e.message || e);
+      const message = e && e.message ? e.message : String(e);
+      const lower = message.toLowerCase();
+      const reportsMissing =
+        /relation\s+"?reports"?\s+does\s+not\s+exist/i.test(message) ||
+        lower.includes('relation "reports"') && lower.includes('does not exist');
+      const reportsColumnMissing =
+        lower.includes('column') &&
+        lower.includes('of relation "reports"') &&
+        lower.includes('does not exist');
+
+      if (reportsMissing || reportsColumnMissing) {
+        const hint =
+          "Reports database schema is missing or out of date. Please run `npm run db:migrate` in the `server` folder and restart the backend.";
+        if (log) log(`⚠️ ${hint} (details: ${message})`, 'warning');
+        return res.status(500).json({ error: 'Failed to save report', message: hint });
+      }
+
+      console.error('Failed to save report:', message);
       return res.status(500).json({ error: 'Failed to save report' });
     } finally {
       if (client) client.release();

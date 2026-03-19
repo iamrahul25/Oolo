@@ -45,12 +45,11 @@ const DEFAULT_CALL_SETTINGS: {
   splitRatio: 50, // % for remote (first) pane in split layouts
 }
 
-/** Format video label: "{name} (id: ...)" and with " (You)" for self. */
-function formatUserVideoLabel(name: string, isYou: boolean, userDbId: string | null): string {
+/** Format video label with optional "(You)" for self. */
+function formatUserVideoLabel(name: string, isYou: boolean, _userDbId: string | null): string {
   const displayName = name || (isYou ? 'You' : 'Guest')
   const youSuffix = isYou ? ' (You)' : ''
-  const idSuffix = userDbId ? ` (id: ${userDbId})` : ''
-  return `${displayName}${idSuffix}${youSuffix}`
+  return `${displayName}${youSuffix}`
 }
 
 export interface CallPageProps {
@@ -1808,8 +1807,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         isOpen={isReportOpen}
         onClose={() => setIsReportOpen(false)}
         theme={theme}
-        reporterEmail={getStoredUser()?.email ?? null}
-        reportedEmail={peerUsername ?? null}
         userReportedId={peerDbId}
         userReporterId={localDbId}
       />

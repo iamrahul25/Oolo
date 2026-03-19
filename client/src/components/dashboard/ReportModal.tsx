@@ -7,22 +7,16 @@ type ReportModalProps = {
   isOpen: boolean
   onClose: () => void
   theme: 'light' | 'dark'
-  reporterEmail?: string | null
-  reportedEmail?: string | null
   userReportedId?: string | null
   userReporterId?: string | null
-  callId?: string | null
 }
 
 export default function ReportModal({
   isOpen,
   onClose,
   theme,
-  reporterEmail,
-  reportedEmail,
   userReportedId,
   userReporterId,
-  callId,
 }: ReportModalProps) {
   const isLight = theme === 'light'
 
@@ -30,7 +24,11 @@ export default function ReportModal({
     setToast((t) => ({ ...t, visible: false }))
   }, [])
 
+  const severityOptions = ['very low', 'low', 'medium', 'high', 'very high'] as const
+  type SeverityOption = (typeof severityOptions)[number]
+
   const [selectedReason, setSelectedReason] = useState<string | null>(null)
+  const [selectedSeverity, setSelectedSeverity] = useState<SeverityOption>('low')
   const [details, setDetails] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -57,16 +55,12 @@ export default function ReportModal({
     }
 
     const payload = {
-      reporter_email: reporterEmail ?? null,
-      reported_email: reportedEmail ?? null,
       user_reported_id: userReportedId ?? null,
       user_reporter_id: userReporterId ?? null,
       issue_type: selectedReason ?? 'Other',
       issue_detail: details.trim() || null,
-      severity: deriveSeverity(selectedReason),
+      severity: selectedSeverity,
       status: 'pending' as const,
-      call_id: callId ?? null,
-      source: 'call_page',
     }
 
     try {
@@ -94,6 +88,7 @@ export default function ReportModal({
       }
 
       setSelectedReason(null)
+      setSelectedSeverity('low')
       setDetails('')
       onClose()
       setToast({
@@ -110,13 +105,7 @@ export default function ReportModal({
     }
   }
 
-  function deriveSeverity(reason: string | null) {
-    if (!reason) return 'low'
-    if (reason === 'Harassment' || reason === 'Hate or threats') return 'high'
-    if (reason === 'Nudity or sexual content') return 'medium'
-    if (reason === 'Spam or scam') return 'medium'
-    return 'low'
-  }
+  // Reason selection is independent from severity selection.
 
   return (
     <>
@@ -186,6 +175,36 @@ export default function ReportModal({
                     }`}
                   >
                     {reason}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Severity */}
+          <div>
+            <p className={`text-xs font-semibold mb-2 ${isLight ? 'text-gray-700' : 'text-slate-200'}`}>
+              Severity
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {severityOptions.map((opt) => {
+                const isActive = selectedSeverity === opt
+                return (
+                  <button
+                    type="button"
+                    key={opt}
+                    onClick={() => setSelectedSeverity(opt)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
+                      isLight
+                        ? isActive
+                          ? 'bg-red-100 text-red-700 border border-red-200'
+                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        : isActive
+                          ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                          : 'bg-gray-800 text-gray-200 hover:bg-gray-700'
+                    }`}
+                  >
+                    {opt}
                   </button>
                 )
               })}
