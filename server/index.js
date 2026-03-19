@@ -6,7 +6,7 @@ const express = require('express');
 const cors = require('cors');
 const WebSocket = require('ws');
 const { createAuthRouter } = require('./auth');
-const { pool } = require('./db');
+const { prisma } = require('./prisma');
 const { v4: uuidv4 } = require('uuid');
 const webpush = require('web-push');
 
@@ -338,8 +338,11 @@ wss.on('connection', (ws) => {
         const dbUserId = dbUserIds.get(id) || null;
         if (dbUserId) {
           try {
-            const result = await pool.query('SELECT reported_count FROM users WHERE id = $1', [dbUserId]);
-            const reportedCount = Number(result.rows?.[0]?.reported_count ?? 0);
+            const user = await prisma.user.findUnique({
+              where: { id: dbUserId },
+              select: { reportedCount: true },
+            });
+            const reportedCount = user?.reportedCount ?? 0;
             if (reportedCount > 3) {
               log(`⛔ REPORT BLOCK: User ${id.substring(0, 8)}... reported_count=${reportedCount}`, 'warning');
               ws.send(JSON.stringify({ type: 'report_blocked', reported_count: reportedCount }));
@@ -540,20 +543,11 @@ async function ensureDatabaseConnection() {
     process.exit(1);
   }
   try {
-    await pool.query('SELECT 1');
-    log('Database connection successful.', 'success');
+    await prisma.$queryRaw`SELECT 1`;
+    log('Database connection successful (Prisma).', 'success');
   } catch (err) {
     log('Failed to connect to database.', 'error');
     console.error('Error:', err.message);
-    process.exit(1);
-  }
-  // Ensure required tables exist (run migrations if not)
-  const tableCheck = await pool.query(
-    `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users'`
-  );
-  if (tableCheck.rows.length === 0) {
-    log('The "users" table does not exist. Run migrations first.', 'error');
-    console.error('  From the server directory run:  npm run db:migrate');
     process.exit(1);
   }
 }

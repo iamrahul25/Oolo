@@ -4,15 +4,20 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "db:migrate": "node scripts/run-migrations.js"
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:studio": "prisma studio",
+    "db:generate": "prisma generate"
   },
   "dependencies": {
+    "@prisma/client": "^5.22.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.2",
     "google-auth-library": "^9.14.1",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.0",
+    "prisma": "^5.22.0",
     "uuid": "^9.0.1",
     "web-push": "^3.6.7",
     "ws": "^8.13.0"
