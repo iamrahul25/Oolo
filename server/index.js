@@ -102,6 +102,7 @@ const dbUserIds = new Map(); // id -> users.id (DB UUID), set by the frontend af
 const waitingQueue = []; // ids
 const pairs = new Map(); // id -> peerId
 const pushSubscriptions = new Map(); // id -> push subscription object (for Web Push when PWA is closed)
+const pushSubscriptionOwners = new Map(); // ws id -> dbUserId (if known) for "exclude sender" logic
 
 /**
  * Notify a connected websocket client by its DB UUID.
@@ -284,6 +285,10 @@ wss.on('connection', (ws) => {
       if (typeof dbUserId === 'string' && dbUserId.trim()) {
         dbUserIds.set(id, dbUserId.trim());
         log(`🗂️  User ${id.substring(0, 8)}... set DB user id to: ${dbUserId.trim().substring(0, 8)}...`, 'info');
+        // If a push subscription was already registered for this ws id, update ownership
+        if (pushSubscriptions.has(id)) {
+          pushSubscriptionOwners.set(id, dbUserIds.get(id) || null);
+        }
       }
     }
 
@@ -291,6 +296,7 @@ wss.on('connection', (ws) => {
       const { subscription } = msg;
       if (subscription && subscription.endpoint) {
         pushSubscriptions.set(id, subscription);
+        pushSubscriptionOwners.set(id, dbUserIds.get(id) || null);
         log(`📱 Push subscription registered for user ${id.substring(0, 8)}...`, 'info');
       }
     }
@@ -412,11 +418,15 @@ wss.on('connection', (ws) => {
       }
       // Web Push to all registered subscriptions (delivers even when PWA is closed)
       const pushPayload = JSON.stringify({ title: 'Oolo', body: message });
+      const senderDbId = dbUserIds.get(id) || null;
       for (const [clientId, subscription] of pushSubscriptions.entries()) {
         if (clientId === id) continue;
+        // Prevent sending the push back to the sender (even if their ws id has changed).
+        if (senderDbId && pushSubscriptionOwners.get(clientId) === senderDbId) continue;
         webpush.sendNotification(subscription, pushPayload).catch((err) => {
           if (err.statusCode === 410 || err.statusCode === 404) {
             pushSubscriptions.delete(clientId);
+            pushSubscriptionOwners.delete(clientId);
             log(`📱 Removed expired push subscription for ${clientId.substring(0, 8)}...`, 'info');
           } else {
             log(`📱 Push failed for ${clientId.substring(0, 8)}...: ${err.message}`, 'warning');
@@ -482,7 +492,10 @@ wss.on('connection', (ws) => {
     usernames.delete(id);
     userCountries.delete(id);
     userGenders.delete(id);
-    pushSubscriptions.delete(id);
+    // IMPORTANT:
+    // Do NOT delete `pushSubscriptions` here.
+    // Web Push is delivered by the browser's Service Worker and must work even when the PWA/tab is fully closed,
+    // which means this WebSocket is no longer connected.
     log(`   Total clients: ${clients.size}`, 'info');
     const idx = waitingQueue.indexOf(id);
     if (idx !== -1) {
