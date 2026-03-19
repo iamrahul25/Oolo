@@ -173,6 +173,7 @@ interface ChatPanelProps {
   hideUserInfo?: boolean
   setHideUserInfo?: React.Dispatch<React.SetStateAction<boolean>>
   onResetCallSettings?: () => void
+  onReportPeer: () => void
 }
 
 export default function ChatPanel({
@@ -217,6 +218,7 @@ export default function ChatPanel({
   hideUserInfo = false,
   setHideUserInfo,
   onResetCallSettings,
+  onReportPeer,
 }: ChatPanelProps) {
   const [value, setValue] = useState('')
   const messagesRef = useRef(null)
@@ -559,6 +561,7 @@ export default function ChatPanel({
           peerGender={peerGender}
           matched={matched}
           theme={theme}
+          onReportPeer={onReportPeer}
         />
       )}
 

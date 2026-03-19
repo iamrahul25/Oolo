@@ -1,10 +1,15 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Shield, LogOut } from 'lucide-react'
 import { GoogleLogin, type CredentialResponse } from '@react-oauth/google'
 import GlobalHeader from '../GlobalHeader'
 import type { AuthUser } from '../../lib/authApi'
-import { signInWithGoogleCredential, getStoredToken, getStoredUser, clearAuthSession } from '../../lib/authApi'
+import {
+  signInWithGoogleCredential,
+  getStoredToken,
+  getStoredUser,
+  clearAuthSession,
+} from '../../lib/authApi'
 import { useTheme } from '../../context/ThemeContext'
 import { useApp } from '../../context/AppContext'
 import { ROUTES } from '../../routes'
@@ -28,17 +33,33 @@ export default function SignInPage() {
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
   const [continueLoading, setContinueLoading] = useState(false)
+  const [reportBlockError, setReportBlockError] = useState<string | null>(null)
   /** When true, user chose to sign in with a different account — show Google button again */
   const [forceGoogleChooser, setForceGoogleChooser] = useState(false)
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
+  const REPORT_BLOCKED_MESSAGE_KEY = 'oolo_report_blocked_message'
 
   const storedUser = getStoredUser()
   const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
   const continueAsName = displayNameFromUser(storedUser)
 
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(REPORT_BLOCKED_MESSAGE_KEY)
+      if (raw) {
+        setReportBlockError(raw)
+        setContinueLoading(false)
+        localStorage.removeItem(REPORT_BLOCKED_MESSAGE_KEY)
+      }
+    } catch {
+      // ignore
+    }
+  }, [])
+
   const handleContinueAsSignedInUser = () => {
     if (!storedUser || continueLoading) return
     setContinueLoading(true)
+    setReportBlockError(null)
     handleSignIn(storedUser)
   }
 
@@ -168,6 +189,11 @@ export default function SignInPage() {
                   <span className="font-bold ml-0.5">{continueAsName}</span>
                 </span>
               </button>
+              {reportBlockError && (
+                <p className={`mt-2 text-sm ${isDark ? 'text-red-300' : 'text-red-600'} text-center`}>
+                  {reportBlockError}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={handleUseDifferentAccount}

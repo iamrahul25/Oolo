@@ -79,7 +79,6 @@ app.use(
   })
 );
 app.use(express.json({ limit: '256kb' }));
-app.use(createAuthRouter(log));
 
 const server = http.createServer(app);
 
@@ -99,9 +98,28 @@ const clients = new Map(); // id -> ws
 const usernames = new Map(); // id -> username
 const userCountries = new Map(); // id -> country name
 const userGenders = new Map(); // id -> gender
+const dbUserIds = new Map(); // id -> users.id (DB UUID), set by the frontend after auth
 const waitingQueue = []; // ids
 const pairs = new Map(); // id -> peerId
 const pushSubscriptions = new Map(); // id -> push subscription object (for Web Push when PWA is closed)
+const pushSubscriptionOwners = new Map(); // ws id -> dbUserId (if known) for "exclude sender" logic
+
+/**
+ * Notify a connected websocket client by its DB UUID.
+ * Used for actions coming from HTTP routes (e.g. /api/reports).
+ */
+function notifyDbUserById(dbUserId, payload) {
+  if (!dbUserId) return
+  for (const [wsId, mappedDbId] of dbUserIds.entries()) {
+    if (mappedDbId !== dbUserId) continue
+    const ws = clients.get(wsId)
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify(payload))
+    }
+  }
+}
+
+app.use(createAuthRouter(log, notifyDbUserById));
 
 function broadcastOnlineCount() {
   const count = clients.size;
@@ -189,6 +207,8 @@ function tryPair() {
     
     const usernameA = usernames.get(a) || 'Guest';
     const usernameB = usernames.get(b) || 'Guest';
+    const dbIdA = dbUserIds.get(a) || null;
+    const dbIdB = dbUserIds.get(b) || null;
     
     log(`🔗 PAIRED: ${usernameA} (${a.substring(0, 8)}...) ↔ ${usernameB} (${b.substring(0, 8)}...)`, 'success');
     log(`   → ${usernameA} (${a.substring(0, 8)}...) is INITIATOR`, 'info');
@@ -204,6 +224,7 @@ function tryPair() {
         type: 'matched', 
         peerId: b, 
         peerUsername: usernameB,
+        peerDbId: dbIdB,
         peerCountry: countryB,
         peerGender: genderB,
         initiator: true 
@@ -215,6 +236,7 @@ function tryPair() {
         type: 'matched', 
         peerId: a, 
         peerUsername: usernameA,
+        peerDbId: dbIdA,
         peerCountry: countryA,
         peerGender: genderA,
         initiator: false 
@@ -243,7 +265,7 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ type: 'id', id, vapidPublicKey }));
   broadcastOnlineCount();
 
-  ws.on('message', (raw) => {
+  ws.on('message', async (raw) => {
     let msg = null;
     try { msg = JSON.parse(raw); } catch (e) { return; }
     const { type } = msg;
@@ -258,12 +280,33 @@ wss.on('connection', (ws) => {
       if (gender != null) userGenders.set(id, gender);
     }
 
+    if (type === 'setDbUserId') {
+      const { dbUserId } = msg;
+      if (typeof dbUserId === 'string' && dbUserId.trim()) {
+        dbUserIds.set(id, dbUserId.trim());
+        log(`🗂️  User ${id.substring(0, 8)}... set DB user id to: ${dbUserId.trim().substring(0, 8)}...`, 'info');
+        // If a push subscription was already registered for this ws id, update ownership
+        if (pushSubscriptions.has(id)) {
+          pushSubscriptionOwners.set(id, dbUserIds.get(id) || null);
+        }
+      }
+    }
+
     if (type === 'pushSubscription') {
       const { subscription } = msg;
       if (subscription && subscription.endpoint) {
         pushSubscriptions.set(id, subscription);
+        pushSubscriptionOwners.set(id, dbUserIds.get(id) || null);
         log(`📱 Push subscription registered for user ${id.substring(0, 8)}...`, 'info');
       }
+    }
+
+    if (type === 'pushSubscriptionUnsubscribe') {
+      // Client explicitly disabled notifications: remove the stored subscription
+      // so the server stops sending pushes even when the PWA is closed.
+      pushSubscriptions.delete(id);
+      pushSubscriptionOwners.delete(id);
+      log(`🔕 Push subscription removed for user ${id.substring(0, 8)}...`, 'info');
     }
 
     if (type === 'ready') {
@@ -290,6 +333,24 @@ wss.on('connection', (ws) => {
       }
 
       if (!pairs.has(id) && clients.has(id)) {
+        // Before joining the waiting queue, enforce block based on user reports.
+        // If reported_count > 3, do not enqueue and notify the client.
+        const dbUserId = dbUserIds.get(id) || null;
+        if (dbUserId) {
+          try {
+            const result = await pool.query('SELECT reported_count FROM users WHERE id = $1', [dbUserId]);
+            const reportedCount = Number(result.rows?.[0]?.reported_count ?? 0);
+            if (reportedCount > 3) {
+              log(`⛔ REPORT BLOCK: User ${id.substring(0, 8)}... reported_count=${reportedCount}`, 'warning');
+              ws.send(JSON.stringify({ type: 'report_blocked', reported_count: reportedCount }));
+              return;
+            }
+          } catch (e) {
+            // Fail-open: if DB lookup fails, allow queueing rather than blocking users.
+            log(`⚠️ Failed to check reported_count for user ${id.substring(0, 8)}...: ${e.message}`, 'warning');
+          }
+        }
+
         waitingQueue.push(id);
         log(`📋 User ${id.substring(0, 8)}... (${id}) added to waiting queue`, 'info');
         log(`   Queue length: ${waitingQueue.length}`, 'info');
@@ -365,11 +426,15 @@ wss.on('connection', (ws) => {
       }
       // Web Push to all registered subscriptions (delivers even when PWA is closed)
       const pushPayload = JSON.stringify({ title: 'Oolo', body: message });
+      const senderDbId = dbUserIds.get(id) || null;
       for (const [clientId, subscription] of pushSubscriptions.entries()) {
         if (clientId === id) continue;
+        // Prevent sending the push back to the sender (even if their ws id has changed).
+        if (senderDbId && pushSubscriptionOwners.get(clientId) === senderDbId) continue;
         webpush.sendNotification(subscription, pushPayload).catch((err) => {
           if (err.statusCode === 410 || err.statusCode === 404) {
             pushSubscriptions.delete(clientId);
+            pushSubscriptionOwners.delete(clientId);
             log(`📱 Removed expired push subscription for ${clientId.substring(0, 8)}...`, 'info');
           } else {
             log(`📱 Push failed for ${clientId.substring(0, 8)}...: ${err.message}`, 'warning');
@@ -435,7 +500,10 @@ wss.on('connection', (ws) => {
     usernames.delete(id);
     userCountries.delete(id);
     userGenders.delete(id);
-    pushSubscriptions.delete(id);
+    // IMPORTANT:
+    // Do NOT delete `pushSubscriptions` here.
+    // Web Push is delivered by the browser's Service Worker and must work even when the PWA/tab is fully closed,
+    // which means this WebSocket is no longer connected.
     log(`   Total clients: ${clients.size}`, 'info');
     const idx = waitingQueue.indexOf(id);
     if (idx !== -1) {

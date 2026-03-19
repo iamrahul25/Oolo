@@ -13,6 +13,8 @@ export interface AppContextValue {
   queueCount: number
   userId: string | null
   userName: string
+  notificationPermission: NotificationPermission | null
+  pushEnabled: boolean
   setUserName: (name: string) => void
   isSignedIn: boolean
   isOnboarded: boolean
@@ -23,6 +25,9 @@ export interface AppContextValue {
   handleLogout: () => void
   handleSignIn: (user?: AuthUser) => void
   handleOnboardingComplete: (data?: unknown) => void
+  enablePushNotifications: () => Promise<void>
+  disablePushNotifications: () => Promise<void>
+  requestNotificationPermission: () => Promise<NotificationPermission | null>
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
