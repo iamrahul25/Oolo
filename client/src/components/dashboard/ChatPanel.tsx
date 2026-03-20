@@ -384,7 +384,11 @@ export default function ChatPanel({
         {onClose && (
           <button
             type="button"
-            onClick={onClose}
+            onClick={(e) => {
+              e.stopPropagation()
+              e.preventDefault()
+              onClose()
+            }}
             className={`ml-1 h-8 w-8 flex items-center justify-center rounded-md transition-colors ${
               isLight
                 ? 'bg-red-50 text-red-500 hover:bg-red-100 hover:text-red-600'

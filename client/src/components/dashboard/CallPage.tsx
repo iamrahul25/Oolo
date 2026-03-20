@@ -27,6 +27,66 @@ type VideoQuality = keyof typeof VIDEO_QUALITY_PRESETS
 type VideoLayout = 'overlap' | 'side-by-side' | 'top-bottom'
 
 const CALL_SETTINGS_STORAGE_KEY = 'anyconnect-call-settings-v1'
+/** Legacy: tab only; migrated into CALL_PANEL_UI_STORAGE_KEY on load */
+const CALL_SIDE_PANEL_TAB_STORAGE_KEY = 'anyconnect-call-side-panel-tab-v1'
+const CALL_PANEL_UI_STORAGE_KEY = 'anyconnect-call-panel-ui-v1'
+
+const SIDE_PANEL_TABS = ['chat', 'game', 'peer', 'settings'] as const
+type SidePanelTab = (typeof SIDE_PANEL_TABS)[number]
+
+type StoredPanelUi = {
+  sidePanelTab: SidePanelTab
+  /** Mobile: chat/game/peer/settings sheet open */
+  mobilePanelOpen: boolean
+  /** Mobile: bottom Mute/Video/End/Next row expanded */
+  isMobileControlsCollapsed: boolean
+  /** Desktop: right column collapsed */
+  isPanelCollapsed: boolean
+}
+
+const DEFAULT_PANEL_UI: StoredPanelUi = {
+  sidePanelTab: 'chat',
+  mobilePanelOpen: false,
+  isMobileControlsCollapsed: false,
+  isPanelCollapsed: false,
+}
+
+let _storedPanelUiHydration: StoredPanelUi | null = null
+
+function readStoredPanelUi(): StoredPanelUi {
+  if (typeof window === 'undefined') return { ...DEFAULT_PANEL_UI }
+  if (_storedPanelUiHydration) return _storedPanelUiHydration
+  try {
+    const raw = window.localStorage.getItem(CALL_PANEL_UI_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StoredPanelUi>
+      const out: StoredPanelUi = { ...DEFAULT_PANEL_UI }
+      if (parsed.sidePanelTab && (SIDE_PANEL_TABS as readonly string[]).includes(parsed.sidePanelTab)) {
+        out.sidePanelTab = parsed.sidePanelTab as SidePanelTab
+      }
+      if (typeof parsed.mobilePanelOpen === 'boolean') out.mobilePanelOpen = parsed.mobilePanelOpen
+      if (typeof parsed.isMobileControlsCollapsed === 'boolean') {
+        out.isMobileControlsCollapsed = parsed.isMobileControlsCollapsed
+      }
+      if (typeof parsed.isPanelCollapsed === 'boolean') out.isPanelCollapsed = parsed.isPanelCollapsed
+      _storedPanelUiHydration = out
+      return out
+    }
+  } catch {
+    /* ignore corrupt storage */
+  }
+  try {
+    const legacy = window.localStorage.getItem(CALL_SIDE_PANEL_TAB_STORAGE_KEY)
+    if (legacy && (SIDE_PANEL_TABS as readonly string[]).includes(legacy)) {
+      _storedPanelUiHydration = { ...DEFAULT_PANEL_UI, sidePanelTab: legacy as SidePanelTab }
+      return _storedPanelUiHydration
+    }
+  } catch {
+    /* ignore */
+  }
+  _storedPanelUiHydration = { ...DEFAULT_PANEL_UI }
+  return _storedPanelUiHydration
+}
 
 const DEFAULT_CALL_SETTINGS: {
   videoLayout: VideoLayout
@@ -92,8 +152,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [mobileVideoFullscreen, setMobileVideoFullscreen] = useState(false)
   const [hideNavBar, setHideNavBar] = useState(DEFAULT_CALL_SETTINGS.hideNavBar)
   const [hideUserInfo, setHideUserInfo] = useState(DEFAULT_CALL_SETTINGS.hideUserInfo)
-  const [isPanelCollapsed, setIsPanelCollapsed] = useState(false)
-  const [isMobileControlsCollapsed, setIsMobileControlsCollapsed] = useState(false)
+  const [isPanelCollapsed, setIsPanelCollapsed] = useState(() => readStoredPanelUi().isPanelCollapsed)
+  const [isMobileControlsCollapsed, setIsMobileControlsCollapsed] = useState(
+    () => readStoredPanelUi().isMobileControlsCollapsed,
+  )
   const [viewportHeight, setViewportHeight] = useState('100vh')
   const [localVideoPosition, setLocalVideoPosition] = useState({ x: null, y: null }) // null means use default (top-left)
   const [localVideoSize, setLocalVideoSize] = useState({ width: null, height: null }) // null means use default size
@@ -134,7 +196,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const gameMessageHandlerRef = useRef<((msg: unknown) => void) | null>(null)
 
   const [gameInvitePending, setGameInvitePending] = useState<GameInvitePending | null>(null)
-  const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game' | 'peer'
+  const [sidePanelTab, setSidePanelTab] = useState<SidePanelTab>(() => readStoredPanelUi().sidePanelTab)
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
   const gameTabHandlersRef = useRef<GameTabContentRef | null>(null)
   const { theme, setTheme, toggleTheme } = useTheme()
@@ -173,8 +235,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [mobileVideoHeightPercent, setMobileVideoHeightPercent] = useState(50) // % of body for video area on mobile
   const [isDraggingMobileDivider, setIsDraggingMobileDivider] = useState(false)
   const [isDesktopLayout, setIsDesktopLayout] = useState(typeof window !== 'undefined' && window.innerWidth >= 768)
-  // On mobile: panel (chat/game) hidden by default; open when user taps Chat or Game; close maximizes video
-  const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  // On mobile: chat/game sheet; default from localStorage (preserved across visits)
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(() => readStoredPanelUi().mobilePanelOpen)
   const [isRemoteFlipped, setIsRemoteFlipped] = useState(false)
   const [isLocalFlipped, setIsLocalFlipped] = useState(false)
   const [videoLayout, setVideoLayout] = useState<VideoLayout>(DEFAULT_CALL_SETTINGS.videoLayout)
@@ -241,6 +303,26 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       // ignore quota / privacy errors
     }
   }, [videoLayout, maintainAspectRatio, videoQuality, hideNavBar, hideUserInfo, panelWidth, splitRatio])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const payload: StoredPanelUi = {
+      sidePanelTab,
+      mobilePanelOpen,
+      isMobileControlsCollapsed,
+      isPanelCollapsed,
+    }
+    try {
+      window.localStorage.setItem(CALL_PANEL_UI_STORAGE_KEY, JSON.stringify(payload))
+      try {
+        window.localStorage.removeItem(CALL_SIDE_PANEL_TAB_STORAGE_KEY)
+      } catch {
+        /* ignore */
+      }
+    } catch {
+      // ignore quota / privacy errors
+    }
+  }, [sidePanelTab, mobilePanelOpen, isMobileControlsCollapsed, isPanelCollapsed])
 
   const resetCallSettingsToDefault = useCallback(() => {
     setVideoLayout(DEFAULT_CALL_SETTINGS.videoLayout)
@@ -2644,7 +2726,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 <button
                   type="button"
                   onClick={() => {
-                    setSidePanelTab('settings')
+                    // Only open the sheet; keep last tab (from state / localStorage) — do not force Settings
                     setMobilePanelOpen(true)
                   }}
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
@@ -2654,7 +2736,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                         : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
                   }`}
-                  title="Settings"
+                  title="Open panel (Chat, Game, Peer, Settings)"
                 >
                   <Settings2 className="w-4 h-4" />
                 </button>
