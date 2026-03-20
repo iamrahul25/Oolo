@@ -22,6 +22,8 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicK
   const usernames = new Map() // wsId -> username
   const userCountries = new Map() // wsId -> country
   const userGenders = new Map() // wsId -> gender
+  const userMatchCountries = new Map() // wsId -> preferred match country (unset means Any)
+  const userMatchGenders = new Map() // wsId -> preferred match gender (unset means Any)
   const dbUserIds = new Map() // wsId -> users.id (DB UUID)
   const waitingQueue = [] // wsIds
   const pairs = new Map() // wsId -> peerWsId
@@ -42,7 +44,18 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicK
   function broadcastOnlineCount() {
     const count = clients.size
     const queueCount = waitingQueue.length
-    const msg = JSON.stringify({ type: 'onlineCount', count, queueCount })
+
+    // Distinct countries among connected users who have provided a country.
+    const distinctCountries = new Set()
+    for (const country of userCountries.values()) {
+      if (typeof country !== 'string') continue
+      const trimmed = country.trim()
+      if (!trimmed) continue
+      distinctCountries.add(trimmed)
+    }
+    const countryCount = distinctCountries.size
+
+    const msg = JSON.stringify({ type: 'onlineCount', count, queueCount, countryCount })
     log(`Broadcasting online count: ${count}, queue: ${queueCount}`, 'info')
     for (const ws of clients.values()) {
       if (ws.readyState === WebSocket.OPEN) ws.send(msg)
@@ -67,67 +80,90 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicK
     waitingQueue.length = 0
     waitingQueue.push(...validQueue)
 
+    function matchesPrefs(requesterWsId, peerGender, peerCountry) {
+      const prefGender = userMatchGenders.get(requesterWsId) || null
+      if (prefGender && peerGender !== prefGender) return false
+
+      const prefCountry = userMatchCountries.get(requesterWsId) || null
+      if (prefCountry && peerCountry !== prefCountry) return false
+
+      return true
+    }
+
     while (waitingQueue.length >= 2) {
-      const a = waitingQueue.shift()
-      const b = waitingQueue.shift()
+      let paired = false
 
-      if (!clients.has(a) || !clients.has(b)) {
-        if (clients.has(a) && !pairs.has(a)) waitingQueue.unshift(a)
-        if (clients.has(b) && !pairs.has(b)) waitingQueue.unshift(b)
-        continue
+      // Find the first compatible pair within the queue.
+      outer: for (let i = 0; i < waitingQueue.length - 1; i++) {
+        for (let j = i + 1; j < waitingQueue.length; j++) {
+          const a = waitingQueue[i]
+          const b = waitingQueue[j]
+
+          if (!clients.has(a) || !clients.has(b)) continue
+          if (pairs.has(a) || pairs.has(b)) continue
+
+          const countryA = userCountries.get(a) || null
+          const genderA = userGenders.get(a) || null
+          const countryB = userCountries.get(b) || null
+          const genderB = userGenders.get(b) || null
+
+          // Mutual filtering: both sides' selections must match the other side.
+          const aAcceptsB = matchesPrefs(a, genderB, countryB)
+          if (!aAcceptsB) continue
+          const bAcceptsA = matchesPrefs(b, genderA, countryA)
+          if (!bAcceptsA) continue
+
+          pairs.set(a, b)
+          pairs.set(b, a)
+
+          const wa = clients.get(a)
+          const wb = clients.get(b)
+
+          const usernameA = usernames.get(a) || 'Guest'
+          const usernameB = usernames.get(b) || 'Guest'
+
+          const dbIdA = dbUserIds.get(a) || null
+          const dbIdB = dbUserIds.get(b) || null
+
+          if (wa && wa.readyState === WebSocket.OPEN) {
+            wa.send(
+              JSON.stringify({
+                type: 'matched',
+                peerId: b,
+                peerUsername: usernameB,
+                peerUserId: dbIdB,
+                peerCountry: countryB,
+                peerGender: genderB,
+                initiator: true,
+              })
+            )
+          }
+
+          if (wb && wb.readyState === WebSocket.OPEN) {
+            wb.send(
+              JSON.stringify({
+                type: 'matched',
+                peerId: a,
+                peerUsername: usernameA,
+                peerUserId: dbIdA,
+                peerCountry: countryA,
+                peerGender: genderA,
+                initiator: false,
+              })
+            )
+          }
+
+          // Remove both from the queue (remove higher index first).
+          waitingQueue.splice(j, 1)
+          waitingQueue.splice(i, 1)
+
+          paired = true
+          broadcastQueueCount()
+          break outer
+        }
       }
-      if (pairs.has(a) || pairs.has(b)) {
-        if (!pairs.has(a)) waitingQueue.unshift(a)
-        if (!pairs.has(b)) waitingQueue.unshift(b)
-        continue
-      }
 
-      pairs.set(a, b)
-      pairs.set(b, a)
-
-      const wa = clients.get(a)
-      const wb = clients.get(b)
-
-      const usernameA = usernames.get(a) || 'Guest'
-      const usernameB = usernames.get(b) || 'Guest'
-
-      const dbIdA = dbUserIds.get(a) || null
-      const dbIdB = dbUserIds.get(b) || null
-
-      const countryB = userCountries.get(b) || null
-      const genderB = userGenders.get(b) || null
-      const countryA = userCountries.get(a) || null
-      const genderA = userGenders.get(a) || null
-
-      if (wa && wa.readyState === WebSocket.OPEN) {
-        wa.send(
-          JSON.stringify({
-            type: 'matched',
-            peerId: b,
-            peerUsername: usernameB,
-            peerUserId: dbIdB,
-            peerCountry: countryB,
-            peerGender: genderB,
-            initiator: true,
-          })
-        )
-      }
-
-      if (wb && wb.readyState === WebSocket.OPEN) {
-        wb.send(
-          JSON.stringify({
-            type: 'matched',
-            peerId: a,
-            peerUsername: usernameA,
-            peerUserId: dbIdA,
-            peerCountry: countryA,
-            peerGender: genderA,
-            initiator: false,
-          })
-        )
-      }
-
-      broadcastQueueCount()
+      if (!paired) break
     }
   }
 
@@ -153,8 +189,14 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicK
       if (type === 'setUsername') {
         const { username, country, gender } = msg
         if (username && username.trim()) usernames.set(id, username.trim())
-        if (country != null) userCountries.set(id, country)
-        if (gender != null) userGenders.set(id, gender)
+        if (typeof country === 'string' && country.trim()) userCountries.set(id, country.trim())
+        else userCountries.delete(id)
+
+        if (typeof gender === 'string' && gender.trim()) userGenders.set(id, gender.trim())
+        else userGenders.delete(id)
+
+        // Keep the distinct-countries stat accurate as users update their profiles.
+        broadcastOnlineCount()
       }
 
       if (type === 'setDbUserId') {
@@ -181,6 +223,13 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicK
       }
 
       if (type === 'ready') {
+        const { matchGender, matchCountry } = msg
+        if (typeof matchGender === 'string' && matchGender.trim()) userMatchGenders.set(id, matchGender.trim())
+        else userMatchGenders.delete(id)
+
+        if (typeof matchCountry === 'string' && matchCountry.trim()) userMatchCountries.set(id, matchCountry.trim())
+        else userMatchCountries.delete(id)
+
         if (pairs.has(id)) {
           const peer = pairs.get(id)
           pairs.delete(id)
@@ -293,6 +342,8 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicK
       usernames.delete(id)
       userCountries.delete(id)
       userGenders.delete(id)
+      userMatchCountries.delete(id)
+      userMatchGenders.delete(id)
 
       const idx = waitingQueue.indexOf(id)
       if (idx !== -1) waitingQueue.splice(idx, 1)

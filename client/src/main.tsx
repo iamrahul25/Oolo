@@ -8,7 +8,7 @@ import './styles.css'
 
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
 
-// Register PWA service worker (online-only, no cache)
+// Register PWA service worker (caches landing page images for faster repeat loads)
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})

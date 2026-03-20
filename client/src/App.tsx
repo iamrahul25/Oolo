@@ -54,6 +54,7 @@ export default function App() {
   const [ws, setWs] = useState<WebSocket | null>(null)
   const [onlineCount, setOnlineCount] = useState(0)
   const [queueCount, setQueueCount] = useState(0)
+  const [countryCount, setCountryCount] = useState(0)
   const [isInCall, setIsInCall] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null)
@@ -165,7 +166,16 @@ export default function App() {
     }
 
     socket.onmessage = (ev: MessageEvent) => {
-      const msg = JSON.parse(ev.data) as { type: string; id?: string; vapidPublicKey?: string; count?: number; queueCount?: number; userName?: string; message?: string }
+      const msg = JSON.parse(ev.data) as {
+        type: string
+        id?: string
+        vapidPublicKey?: string
+        count?: number
+        queueCount?: number
+        countryCount?: number
+        userName?: string
+        message?: string
+      }
       if (msg.type === 'id') {
         setUserId(msg.id ?? null)
         if (msg.vapidPublicKey) setVapidPublicKey(msg.vapidPublicKey)
@@ -192,6 +202,7 @@ export default function App() {
       if (msg.type === 'onlineCount') {
         setOnlineCount(msg.count ?? 0)
         if (msg.queueCount !== undefined) setQueueCount(msg.queueCount)
+        setCountryCount(msg.countryCount ?? 0)
       }
       if (msg.type === 'queueCount') {
         setQueueCount(msg.count ?? 0)
@@ -363,6 +374,7 @@ export default function App() {
     ws,
     onlineCount,
     queueCount,
+    countryCount,
     userId,
     userName,
     notificationPermission,
@@ -414,7 +426,6 @@ export default function App() {
                   queueCount={queueCount}
                   onlineCount={onlineCount}
                   onEndCall={handleEndCall}
-                  onLogout={handleLogout}
                 />
               </div>
             ) : (

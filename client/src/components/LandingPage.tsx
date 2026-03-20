@@ -314,7 +314,16 @@ export default function LandingPage() {
                     {/* Logo */}
                     <Link to={ROUTES.HOME} className="flex items-center gap-3 cursor-pointer">
                         <div className="p-0.5 bg-white rounded-xl">
-                            <img src="/images/image3.png" alt="Oolo" className="w-10 h-10 rounded-xl" />
+                            <picture>
+                                <source srcSet="/images/image3.webp" type="image/webp" />
+                                <img
+                                    src="/images/image3.png"
+                                    alt="Oolo"
+                                    className="w-10 h-10 rounded-xl"
+                                    loading="eager"
+                                    decoding="async"
+                                />
+                            </picture>
                         </div>
                         <span className="text-xl font-extrabold tracking-tight">Oolo</span>
                     </Link>
@@ -464,16 +473,22 @@ export default function LandingPage() {
 
                         {/* Main hero image / gif */}
                         <div className="relative z-10 w-[280px] h-[280px] md:w-[360px] md:h-[360px] rounded-3xl overflow-hidden shadow-2xl shadow-indigo-900/40 anim-float">
-                            <img
-                                src="/images/animated.gif"
-                                alt="Oolo in action"
-                                className="w-full h-full object-cover"
-                            />
+                            <picture>
+                                <source srcSet="/images/animated.min.gif" type="image/gif" />
+                                <img
+                                    src="/images/animated.min.gif"
+                                    alt="Oolo in action"
+                                    className="w-full h-full object-cover"
+                                    loading="eager"
+                                    decoding="async"
+                                    fetchPriority="high"
+                                />
+                            </picture>
                             <div className={`absolute inset-0 bg-gradient-to-t ${th.overlayGrad} via-transparent to-transparent`} />
                         </div>
 
                         {/* Floating cards */}
-                        <div className={`absolute -top-4 -right-4 md:top-0 md:-right-8 rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-1 shadow-lg ${th.glass}`}>
+                        <div className={`absolute -top-8 -right-4 md:-top-9 md:-right-8 z-20 rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-1 shadow-lg ${th.glass}`}>
                             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-green-500 flex items-center justify-center">
                                 <Shield size={18} className="text-white" />
                             </div>
@@ -483,7 +498,7 @@ export default function LandingPage() {
                             </div>
                         </div>
 
-                        <div className={`absolute -bottom-4 -left-4 md:-bottom-6 md:-left-8 rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-3 shadow-lg ${th.glass}`}>
+                        <div className={`absolute -bottom-4 -left-4 md:-bottom-6 md:-left-8 z-20 rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-3 shadow-lg ${th.glass}`}>
                             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center">
                                 <Gamepad2 size={18} className="text-white" />
                             </div>
@@ -533,7 +548,16 @@ export default function LandingPage() {
 
                     <div className={`mb-16 flex justify-center transition-all duration-700 ${featRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`} style={{ animationDelay: '0.1s' }}>
                         <div className={`w-full max-w-4xl rounded-2xl overflow-hidden shadow-2xl shadow-indigo-900/20 border ${th.border}`}>
-                            <img src="/images/website-demo-image.png" alt="Oolo — video call and in-call games" className="w-full h-auto object-contain" />
+                            <picture>
+                                <source srcSet="/images/website-demo-image.webp" type="image/webp" />
+                                <img
+                                    src="/images/website-demo-image.png"
+                                    alt="Oolo — video call and in-call games"
+                                    className="w-full h-auto object-contain"
+                                    loading="lazy"
+                                    decoding="async"
+                                />
+                            </picture>
                         </div>
                     </div>
 
@@ -557,6 +581,8 @@ export default function LandingPage() {
 
             {/* ============== GAMES SHOWCASE ============== */}
             <section id="games" className="py-24 md:py-32 relative overflow-hidden" ref={gamesRef.ref}>
+                {/* subtle divider line between Features and Games */}
+                <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/40 to-transparent -z-10" />
                 {/* bg accent */}
                 <div className="absolute inset-0 -z-10">
                     <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/30 to-transparent" />
@@ -570,7 +596,16 @@ export default function LandingPage() {
                         <div className={`flex-1 flex justify-center transition-all duration-700 ${gamesRef.visible ? 'anim-slide-left' : 'opacity-0 -translate-x-16'}`}>
                             <div className="relative">
                                 <div className={`w-[300px] h-[300px] md:w-[400px] md:h-[400px] rounded-3xl overflow-hidden shadow-2xl shadow-indigo-900/30 border ${th.border}`}>
-                                    <img src="/images/chess-game.png" alt="Oolo Games" className="w-full h-full object-contain" />
+                                    <picture>
+                                        <source srcSet="/images/chess-game.webp" type="image/webp" />
+                                        <img
+                                            src="/images/chess-game.png"
+                                            alt="Oolo Games"
+                                            className="w-full h-full object-contain"
+                                            loading="lazy"
+                                            decoding="async"
+                                        />
+                                    </picture>
                                 </div>
                                 {/* Floating badge */}
                                 <div className="absolute -bottom-5 -right-5 bg-gradient-to-br from-orange-500 to-amber-500 rounded-2xl px-5 py-3 shadow-xl shadow-orange-500/20 flex items-center gap-2 text-white">
@@ -609,7 +644,13 @@ export default function LandingPage() {
             </section>
 
             {/* ============== HOW IT WORKS ============== */}
-            <section id="how" className="py-24 md:py-36" ref={stepsRef.ref}>
+            <section id="how" className="py-24 md:py-36 relative overflow-hidden" ref={stepsRef.ref}>
+                {/* subtle divider lines between sections */}
+                <div className="absolute inset-0 -z-10">
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-cyan-500/30 to-transparent" />
+                    <div className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-cyan-600/5 blur-[120px]" />
+                </div>
                 <div className="max-w-5xl mx-auto px-6">
                     <div className={`text-center mb-16 transition-all duration-700 ${stepsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
                         <span className="inline-block px-4 py-1 rounded-full bg-cyan-500/10 text-cyan-400 text-xs font-semibold uppercase tracking-wider mb-4">How It Works</span>
@@ -643,13 +684,19 @@ export default function LandingPage() {
 
             {/* ============== APP PREVIEW / CTA ============== */}
             <section className="py-24 md:py-32 relative overflow-hidden">
-                <div className="absolute inset-0 -z-10">
-                    <div className="absolute inset-0 bg-gradient-to-b from-indigo-950/30 via-transparent to-transparent" />
-                </div>
                 <div className="max-w-6xl mx-auto px-6 flex flex-col items-center text-center gap-10">
                     <div className="relative">
                         <div className={`w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-indigo-800/30 border ${th.border} anim-float`}>
-                            <img src="/images/image.png" alt="Oolo Preview" className="w-full h-full object-cover" />
+                            <picture>
+                                <source srcSet="/images/image.webp" type="image/webp" />
+                                <img
+                                    src="/images/image.png"
+                                    alt="Oolo Preview"
+                                    className="w-full h-full object-cover"
+                                    loading="lazy"
+                                    decoding="async"
+                                />
+                            </picture>
                         </div>
                         <div className="absolute -inset-8 rounded-[3rem] bg-gradient-to-br from-indigo-600/20 to-violet-600/20 blur-2xl -z-10" />
                     </div>
@@ -672,7 +719,11 @@ export default function LandingPage() {
             </section>
 
             {/* ============== UPCOMING ============== */}
-            <section id="upcoming" className="py-24 md:py-32" ref={upcomingRef.ref}>
+            <section id="upcoming" className="py-24 md:py-32 relative overflow-hidden" ref={upcomingRef.ref}>
+                {/* subtle divider line between CTA and Upcoming */}
+                <div className="absolute inset-0 -z-10">
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
+                </div>
                 <div className="max-w-5xl mx-auto px-6">
                     <div className={`text-center mb-16 transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
                         <span className="inline-block px-4 py-1 rounded-full bg-violet-500/10 text-violet-400 text-xs font-semibold uppercase tracking-wider mb-4">Coming Soon</span>
@@ -699,7 +750,11 @@ export default function LandingPage() {
             </section>
 
             {/* ============== SAFETY ============== */}
-            <section className="py-24 md:py-32" ref={safetyRef.ref}>
+            <section className="py-24 md:py-32 relative overflow-hidden" ref={safetyRef.ref}>
+                {/* subtle divider line between the previous section and Safety */}
+                <div className="absolute inset-0 -z-10">
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-emerald-500/30 to-transparent" />
+                </div>
                 <div className="max-w-4xl mx-auto px-6">
                     <div className={`${th.glass} rounded-3xl p-10 md:p-14 transition-all duration-700 ${safetyRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
                         <div className="flex items-center gap-3 mb-6">
@@ -728,29 +783,33 @@ export default function LandingPage() {
             </section>
 
             {/* ============== FOOTER ============== */}
-            <footer className={`border-t pt-12 pb-8 ${th.footerBorder}`}>
+            <footer className={`border-t pt-8 pb-6 ${th.footerBorder}`}>
                 <div className="max-w-7xl mx-auto px-6">
-                    <div className="flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
+                    <div className="flex flex-col md:flex-row items-center justify-between gap-6">
                         <div className="flex items-center gap-3">
-                            <img src="/images/image3.png" alt="Oolo" className="w-8 h-8 rounded-lg" />
+                            <picture>
+                                <source srcSet="/images/image3.webp" type="image/webp" />
+                                <img
+                                    src="/images/image3.png"
+                                    alt="Oolo"
+                                    className="w-8 h-8 rounded-lg"
+                                    loading="eager"
+                                    decoding="async"
+                                />
+                            </picture>
                             <span className="text-lg font-bold">Oolo</span>
                             <span className={`text-sm ${th.textDim}`}>— Chat · Video · Play</span>
                         </div>
-                        <div className={`flex flex-wrap items-center justify-center gap-6 text-sm ${th.textMut}`}>
-                            <a href="#features" className={`transition-colors ${isDark ? 'hover:text-white' : 'hover:text-gray-900'}`}>Features</a>
-                            <a href="#games"    className={`transition-colors ${isDark ? 'hover:text-white' : 'hover:text-gray-900'}`}>Games</a>
-                            <a href="#how"      className={`transition-colors ${isDark ? 'hover:text-white' : 'hover:text-gray-900'}`}>How It Works</a>
-                            <a href="#upcoming" className={`transition-colors ${isDark ? 'hover:text-white' : 'hover:text-gray-900'}`}>Upcoming</a>
+
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 w-full md:w-auto">
+                            <div className={`flex flex-wrap items-center justify-center gap-5 text-xs ${th.textDim}`}>
+                                <Link to={ROUTES.TERMS} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Terms of Service</Link>
+                                <Link to={ROUTES.PRIVACY} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Privacy Policy</Link>
+                                <Link to={ROUTES.SAFETY} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Safety & Guidelines</Link>
+                                <Link to={ROUTES.HELP} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Help Center</Link>
+                            </div>
+                            <p className={`text-xs ${th.textDim} flex-shrink-0`}>© {new Date().getFullYear()} Oolo. All rights reserved.</p>
                         </div>
-                    </div>
-                    <div className={`border-t pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 ${th.footerBorder}`}>
-                        <div className={`flex flex-wrap items-center justify-center gap-5 text-xs ${th.textDim}`}>
-                            <Link to={ROUTES.TERMS} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Terms of Service</Link>
-                            <Link to={ROUTES.PRIVACY} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Privacy Policy</Link>
-                            <Link to={ROUTES.SAFETY} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Safety & Guidelines</Link>
-                            <Link to={ROUTES.HELP} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Help Center</Link>
-                        </div>
-                        <p className={`text-xs ${th.textDim} flex-shrink-0`}>© {new Date().getFullYear()} Oolo. All rights reserved.</p>
                     </div>
                 </div>
             </footer>

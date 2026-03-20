@@ -10,9 +10,11 @@ import {
   getStoredUser,
   clearAuthSession,
 } from '../../lib/authApi'
+import { getMatchFilters, setMatchFilters } from '../../lib/matchFilters'
 import { useTheme } from '../../context/ThemeContext'
 import { useApp } from '../../context/AppContext'
 import { ROUTES } from '../../routes'
+import SettingsModal from '../settings/SettingsModal'
 
 /**
  * Sign-in layout uses same palette as LandingPage.
@@ -27,9 +29,86 @@ function displayNameFromUser(user: AuthUser | null): string {
   return 'User'
 }
 
+const MATCH_GENDERS = [
+  { value: '', label: 'Any' },
+  { value: 'male', label: 'Male', emoji: '👨' },
+  { value: 'female', label: 'Female', emoji: '👩' },
+  { value: 'nonbinary', label: 'Non-binary', emoji: '🧑' },
+  { value: 'prefer_not', label: 'Prefer not to say', emoji: '🤐' },
+] as const
+
+const MATCH_COUNTRIES = [
+  'Afghanistan',
+  'Albania',
+  'Algeria',
+  'Argentina',
+  'Australia',
+  'Austria',
+  'Bangladesh',
+  'Belgium',
+  'Brazil',
+  'Canada',
+  'Chile',
+  'China',
+  'Colombia',
+  'Croatia',
+  'Czech Republic',
+  'Denmark',
+  'Egypt',
+  'Ethiopia',
+  'Finland',
+  'France',
+  'Germany',
+  'Ghana',
+  'Greece',
+  'Hungary',
+  'India',
+  'Indonesia',
+  'Iran',
+  'Iraq',
+  'Ireland',
+  'Israel',
+  'Italy',
+  'Japan',
+  'Jordan',
+  'Kenya',
+  'Malaysia',
+  'Mexico',
+  'Morocco',
+  'Netherlands',
+  'New Zealand',
+  'Nigeria',
+  'Norway',
+  'Pakistan',
+  'Peru',
+  'Philippines',
+  'Poland',
+  'Portugal',
+  'Romania',
+  'Russia',
+  'Saudi Arabia',
+  'South Africa',
+  'South Korea',
+  'Spain',
+  'Sri Lanka',
+  'Sweden',
+  'Switzerland',
+  'Tanzania',
+  'Thailand',
+  'Turkey',
+  'Uganda',
+  'Ukraine',
+  'United Arab Emirates',
+  'United Kingdom',
+  'United States',
+  'Venezuela',
+  'Vietnam',
+  'Zimbabwe',
+] as const
+
 export default function SignInPage() {
-  const { isDark } = useTheme()
-  const { handleSignIn, onlineCount, queueCount } = useApp()
+  const { theme, isDark, setTheme } = useTheme()
+  const { handleSignIn, handleLogout, onlineCount, queueCount, countryCount } = useApp()
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
   const [continueLoading, setContinueLoading] = useState(false)
@@ -39,9 +118,16 @@ export default function SignInPage() {
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
   const REPORT_BLOCKED_MESSAGE_KEY = 'oolo_report_blocked_message'
 
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [initialSettingsTab, setInitialSettingsTab] = useState('account')
+
   const storedUser = getStoredUser()
   const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
   const continueAsName = displayNameFromUser(storedUser)
+
+  const initialMatchFilters = getMatchFilters()
+  const [matchGender, setMatchGender] = useState<string>(initialMatchFilters.matchGender ?? '')
+  const [matchCountry, setMatchCountry] = useState<string>(initialMatchFilters.matchCountry ?? '')
 
   useEffect(() => {
     try {
@@ -61,6 +147,21 @@ export default function SignInPage() {
     setContinueLoading(true)
     setReportBlockError(null)
     handleSignIn(storedUser)
+  }
+
+  const handleOpenSettingsFromHeader = (tab?: string) => {
+    if (!storedUser) return
+
+    const validTabs = new Set(['account', 'billing', 'privacy', 'preferences'])
+    const nextTab = tab && validTabs.has(tab) ? tab : 'account'
+
+    setInitialSettingsTab(nextTab)
+    setIsSettingsOpen(true)
+  }
+
+  const handleLogoutFromHeader = () => {
+    clearAuthSession()
+    handleLogout()
   }
 
   const handleUseDifferentAccount = () => {
@@ -112,9 +213,20 @@ export default function SignInPage() {
   const footerTextClass = 'flex items-center justify-center gap-2 text-sm text-gray-500'
   const statsClass = 'mt-8 flex justify-center gap-6 text-sm text-gray-500'
 
+  const selectBaseClass =
+    'w-full px-4 py-3 pr-10 rounded-2xl border-2 text-sm font-medium appearance-none transition-all focus:outline-none cursor-pointer'
+
   return (
     <div className={rootClass}>
-      <GlobalHeader />
+      <GlobalHeader onOpenSettings={handleOpenSettingsFromHeader} onLogout={handleLogoutFromHeader} />
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        theme={theme}
+        onThemeChange={(newTheme: 'light' | 'dark') => setTheme(newTheme)}
+        userName={storedUser?.name || continueAsName}
+        initialTab={initialSettingsTab}
+      />
       {/* flex-1 min-h-0 gives a bounded height so overflow-y-auto can scroll.
           justify-center is intentionally absent — it clips top overflow in flex columns. */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-smooth">
@@ -172,6 +284,81 @@ export default function SignInPage() {
                 </div>
               </div>
 
+              <div className="w-full flex flex-col gap-3 mt-1">
+                <div className="w-full text-left">
+                  <div className={`text-xs font-semibold mb-2 ${isDark ? 'text-white/80' : 'text-gray-600'}`}>Match filters</div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="relative">
+                      <select
+                        value={matchGender}
+                        onChange={(e) => {
+                          const value = e.target.value
+                          setMatchGender(value)
+                          setMatchFilters({ matchGender: value || null })
+                        }}
+                        className={`${selectBaseClass} ${
+                          isDark
+                            ? matchGender
+                              ? 'bg-white/[0.04] border-indigo-500/60 text-white'
+                              : 'bg-white/[0.04] border-white/[0.12] text-white/60'
+                            : matchGender
+                              ? 'bg-gray-50 border-[#1337ec] text-gray-900'
+                              : 'bg-gray-50 border-gray-200 text-gray-400'
+                        }`}
+                        aria-label="Match gender filter"
+                      >
+                        {MATCH_GENDERS.map((g) => {
+                          const label = g.value === '' ? 'Any' : `${'emoji' in g ? (g.emoji as string) + ' ' : ''}${g.label}`
+                          return (
+                            <option key={g.value} value={g.value}>
+                              {label}
+                            </option>
+                          )
+                        })}
+                      </select>
+                      <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center">
+                        <svg className={`w-5 h-5 ${isDark ? 'text-white/40' : 'text-gray-400'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </div>
+                    </div>
+
+                    <div className="relative">
+                      <select
+                        value={matchCountry}
+                        onChange={(e) => {
+                          const value = e.target.value
+                          setMatchCountry(value)
+                          setMatchFilters({ matchCountry: value || null })
+                        }}
+                        className={`${selectBaseClass} ${
+                          isDark
+                            ? matchCountry
+                              ? 'bg-white/[0.04] border-indigo-500/60 text-white'
+                              : 'bg-white/[0.04] border-white/[0.12] text-white/60'
+                            : matchCountry
+                              ? 'bg-gray-50 border-[#1337ec] text-gray-900'
+                              : 'bg-gray-50 border-gray-200 text-gray-400'
+                        }`}
+                        aria-label="Match country filter"
+                      >
+                        <option value="">Any</option>
+                        {MATCH_COUNTRIES.map((country) => (
+                          <option key={country} value={country}>
+                            {country}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center">
+                        <svg className={`w-5 h-5 ${isDark ? 'text-white/40' : 'text-gray-400'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={handleContinueAsSignedInUser}
@@ -203,9 +390,6 @@ export default function SignInPage() {
                 <LogOut className="w-4 h-4" />
                 Logout
               </button>
-              <p className={`text-xs mb-1 ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
-                Logout clears this device&apos;s saved session. You can sign in again with any Google account.
-              </p>
             </div>
           ) : (
             <div className="w-full mb-3 flex flex-col items-center gap-2">
@@ -265,7 +449,7 @@ export default function SignInPage() {
             <div className="opacity-80">Waiting in Lobby</div>
           </div>
           <div className="text-center">
-            <div className="font-bold text-lg">--</div>
+              <div className="font-bold text-lg">{(countryCount || 0).toLocaleString()}</div>
             <div className="opacity-80">Countries</div>
           </div>
         </div>

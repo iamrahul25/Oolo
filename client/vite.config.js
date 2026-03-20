@@ -3,12 +3,45 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { writeFileSync } from 'fs'
 import { join } from 'path'
 
-// Online-only service worker (no cache) - inlined to avoid separate file.
+// Service worker: cache landing page images for faster repeat loads.
 // Includes Push API handlers so notifications show even when the PWA/tab is closed.
 const SW_CODE = `self.addEventListener("install",(event)=>{self.skipWaiting()});
 self.addEventListener("activate",(event)=>{event.waitUntil(self.clients.claim())});
 
-self.addEventListener("fetch",(e)=>{e.respondWith(fetch(e.request))});
+self.addEventListener("fetch",(e)=>{
+  if(e.request.method!=="GET") return;
+  const url=new URL(e.request.url);
+  const pathname=url.pathname||"";
+  const isImage=
+    pathname.startsWith("/images/") ||
+    pathname.endsWith(".png") ||
+    pathname.endsWith(".gif") ||
+    pathname.endsWith(".jpg") ||
+    pathname.endsWith(".jpeg") ||
+    pathname.endsWith(".webp");
+
+  if(!isImage) return; // default browser fetch for everything else
+
+  const cacheName="images-cache-v1";
+  e.respondWith((async()=>{
+    const cache=await caches.open(cacheName);
+    const cached=await cache.match(e.request);
+
+    if(cached){
+      // Stale-while-revalidate: respond immediately, update in background.
+      e.waitUntil(
+        fetch(e.request).then((res)=>{
+          if(res && res.ok) cache.put(e.request, res.clone());
+        }).catch(()=>{})
+      );
+      return cached;
+    }
+
+    const res=await fetch(e.request);
+    if(res && res.ok) cache.put(e.request, res.clone());
+    return res;
+  })());
+});
 
 self.addEventListener("push",(event)=>{
   event.waitUntil((async()=>{

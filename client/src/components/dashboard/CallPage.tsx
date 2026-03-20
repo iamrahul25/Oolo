@@ -8,6 +8,7 @@ import SettingsModal from '../settings/SettingsModal'
 import ReportModal from './ReportModal'
 import MainGameContainer from './MainGameContainer'
 import { getStoredUser } from '../../lib/authApi'
+import { getMatchFilters } from '../../lib/matchFilters'
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -59,10 +60,9 @@ export interface CallPageProps {
   queueCount: number
   onlineCount: number
   onEndCall: () => void
-  onLogout: () => void
 }
 
-export default function CallPage({ ws, userName, queueCount: _queueCount, onlineCount, onEndCall, onLogout }: CallPageProps) {
+export default function CallPage({ ws, userName, queueCount: _queueCount, onlineCount, onEndCall }: CallPageProps) {
   const [matched, setMatched] = useState(false)
   const [peerId, setPeerId] = useState<string | null>(null)
   const [peerDbId, setPeerDbId] = useState<string | null>(null)
@@ -140,6 +140,17 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const { theme, setTheme, toggleTheme } = useTheme()
   const _storedUser = getStoredUser()
   const localDbId = _storedUser?.id ?? null
+
+  function getReadyPayload() {
+    const { matchGender, matchCountry } = getMatchFilters()
+    return { type: 'ready', matchGender, matchCountry }
+  }
+
+  function sendReadyRequest() {
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify(getReadyPayload()))
+    }
+  }
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
@@ -148,6 +159,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [uploadSpeed, setUploadSpeed] = useState<number | null>(null)
   const [downloadSpeed, setDownloadSpeed] = useState<number | null>(null)
   const prevStatsRef = useRef<{ bytesSent: number; bytesReceived: number; timestamp: number } | null>(null)
+
 
   const messageIdCounterRef = useRef(0)
   const acknowledgedPartnerMessageIdsRef = useRef<Set<string>>(new Set())
@@ -460,7 +472,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       if (localDbId) {
         ws.send(JSON.stringify({ type: 'setDbUserId', dbUserId: localDbId }))
       }
-      ws.send(JSON.stringify({ type: 'ready' }))
+      sendReadyRequest()
       setIsConnecting(true)
     }
   }, [ws])
@@ -477,7 +489,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           // If we're processing next, ignore this match and requeue ourselves
           setTimeout(() => {
             if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
-              wsRef.current.send(JSON.stringify({ type: 'ready' }))
+              sendReadyRequest()
             }
           }, 100)
           return
@@ -530,7 +542,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         // Requeue ourselves by sending 'ready' (not 'next' since we didn't initiate the disconnect)
         setTimeout(() => {
           if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
-            wsRef.current.send(JSON.stringify({ type: 'ready' }))
+            sendReadyRequest()
           }
         }, 500)
       }
@@ -1124,7 +1136,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       isProcessingNextRef.current = false
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
         console.log('handleNext: Sending ready request')
-        wsRef.current.send(JSON.stringify({ type: 'ready' }))
+        sendReadyRequest()
       }
     }, 500)
   }
@@ -1248,12 +1260,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     sendWs({ type: 'leave' })
     cleanupPeer()
     onEndCall()
-  }
-
-  function handleLogoutFromCall() {
-    sendWs({ type: 'leave' })
-    cleanupPeer()
-    if (onLogout) onLogout()
   }
 
   // Applied locally when the PEER requests a quality change (they want to receive us at this quality)
@@ -1851,12 +1857,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
               theme={theme}
               onThemeChange={toggleTheme}
               onEndCall={handleEndCall}
-              userName={userName}
               onOpenSettings={(tab) => {
                 setInitialSettingsTab(tab || 'account')
                 setIsSettingsOpen(true)
               }}
-              onLogout={handleLogoutFromCall}
               notifyCooldownRemaining={notifyCooldownRemaining}
               onNotify={() => {
                 if (notifyCooldownRemaining > 0) return

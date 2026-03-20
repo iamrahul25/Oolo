@@ -1,7 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React from 'react'
 import { Link } from 'react-router-dom'
-import { Moon, Sun, Settings, User, CreditCard, Shield, LogOut, Bell } from 'lucide-react'
-import { getStoredUser } from '../../lib/authApi'
+import { Moon, Sun, Bell } from 'lucide-react'
 import { ROUTES } from '../../routes'
 
 export default function DashboardNav({
@@ -9,32 +8,11 @@ export default function DashboardNav({
   theme,
   onThemeChange,
   onEndCall: _onEndCall,
-  userName,
   onOpenSettings,
-  onLogout,
   notifyCooldownRemaining,
   onNotify,
 }) {
   const isLight = theme === 'light'
-  const [showProfileMenu, setShowProfileMenu] = useState(false)
-  const menuRef = useRef(null)
-
-  const storedUser = getStoredUser()
-  const displayName = storedUser?.name || userName || 'You'
-  const displayEmail = storedUser?.email || null
-  const displayPicture = storedUser?.picture || null
-  const avatarInitial = displayName.charAt(0).toUpperCase()
-
-  // Close menu when clicking outside
-  useEffect(() => {
-    function handleClickOutside(event) {
-      if (menuRef.current && !menuRef.current.contains(event.target)) {
-        setShowProfileMenu(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
 
   return (
     <nav
@@ -124,131 +102,6 @@ export default function DashboardNav({
             <Bell className="w-4 h-4" />
           </button>
         )}
-
-        {/* User avatar with dropdown menu */}
-        <div className="relative" ref={menuRef}>
-          <button
-            onClick={() => setShowProfileMenu((prev) => !prev)}
-            className={`w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center transition-colors flex-shrink-0 ${
-              displayPicture ? '' : isLight ? 'bg-orange-400 hover:bg-orange-500 text-white' : 'bg-orange-500 hover:bg-orange-600 text-white'
-            }`}
-            title={displayName}
-          >
-            {displayPicture ? (
-              <img src={displayPicture} alt={displayName} className="w-full h-full object-cover" />
-            ) : (
-              <span className="text-sm font-bold select-none">{avatarInitial}</span>
-            )}
-          </button>
-
-          {/* Dropdown Menu */}
-          {showProfileMenu && (
-            <div
-              className={`absolute right-0 mt-2 w-56 rounded-xl shadow-xl border overflow-hidden z-50 ${
-                isLight ? 'bg-white border-gray-200' : 'bg-[#020617] border-slate-800'
-              }`}
-            >
-              {/* User Info Header */}
-              <div className={`px-4 py-3 border-b flex items-center gap-3 ${isLight ? 'border-gray-100' : 'border-slate-800'}`}>
-                {displayPicture ? (
-                  <img src={displayPicture} alt={displayName} className="w-9 h-9 rounded-full object-cover flex-shrink-0" />
-                ) : (
-                  <div className={`w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center text-sm font-bold ${
-                    isLight ? 'bg-orange-400 text-white' : 'bg-orange-500 text-white'
-                  }`}>
-                    {avatarInitial}
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className={`text-sm font-semibold truncate ${isLight ? 'text-gray-900' : 'text-white'}`}>
-                    {displayName}
-                  </p>
-                  {displayEmail ? (
-                    <p className={`text-xs truncate ${isLight ? 'text-gray-500' : 'text-slate-500'}`}>
-                      {displayEmail}
-                    </p>
-                  ) : (
-                    <p className={`text-xs truncate ${isLight ? 'text-gray-500' : 'text-slate-500'}`}>
-                      @{displayName.toLowerCase().replace(/\s+/g, '')}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Menu Items */}
-              <div className="py-1">
-                <button
-                  onClick={() => {
-                    setShowProfileMenu(false)
-                    onOpenSettings?.('account')
-                  }}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
-                    isLight ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-800 text-slate-300'
-                  }`}
-                >
-                  <User className="w-4 h-4" />
-                  My Account
-                </button>
-
-                <button
-                  onClick={() => {
-                    setShowProfileMenu(false)
-                    onOpenSettings?.('billing')
-                  }}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
-                    isLight ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-800 text-slate-300'
-                  }`}
-                >
-                  <CreditCard className="w-4 h-4" />
-                  Subscription & Billing
-                </button>
-
-                <button
-                  onClick={() => {
-                    setShowProfileMenu(false)
-                    onOpenSettings?.('privacy')
-                  }}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
-                    isLight ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-800 text-slate-300'
-                  }`}
-                >
-                  <Shield className="w-4 h-4" />
-                  Privacy & Safety
-                </button>
-
-                <button
-                  onClick={() => {
-                    setShowProfileMenu(false)
-                    onOpenSettings?.('preferences')
-                  }}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
-                    isLight ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-800 text-slate-300'
-                  }`}
-                >
-                  <Settings className="w-4 h-4" />
-                  Preferences
-                </button>
-              </div>
-
-              {/* Logout */}
-              <div className={`border-t ${isLight ? 'border-gray-100' : 'border-slate-800'}`}>
-                <button
-                  onClick={() => {
-                    setShowProfileMenu(false)
-                    onLogout?.()
-                  }}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
-                    isLight ? 'hover:bg-red-50 text-red-600' : 'hover:bg-red-950 text-red-400'
-                  }`}
-                >
-                  <LogOut className="w-4 h-4" />
-                  Log out
-                </button>
-              </div>
-
-            </div>
-          )}
-        </div>
       </div>
     </nav>
   )
