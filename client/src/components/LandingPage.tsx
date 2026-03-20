@@ -488,7 +488,7 @@ export default function LandingPage() {
                         </div>
 
                         {/* Floating cards */}
-                        <div className={`absolute -top-4 -right-4 md:top-0 md:-right-8 z-20 rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-1 shadow-lg ${th.glass}`}>
+                        <div className={`absolute -top-8 -right-4 md:-top-9 md:-right-8 z-20 rounded-2xl px-4 py-3 flex items-center gap-3 anim-float delay-1 shadow-lg ${th.glass}`}>
                             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-green-500 flex items-center justify-center">
                                 <Shield size={18} className="text-white" />
                             </div>

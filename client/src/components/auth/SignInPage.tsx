@@ -13,6 +13,7 @@ import {
 import { useTheme } from '../../context/ThemeContext'
 import { useApp } from '../../context/AppContext'
 import { ROUTES } from '../../routes'
+import SettingsModal from '../settings/SettingsModal'
 
 /**
  * Sign-in layout uses same palette as LandingPage.
@@ -28,8 +29,8 @@ function displayNameFromUser(user: AuthUser | null): string {
 }
 
 export default function SignInPage() {
-  const { isDark } = useTheme()
-  const { handleSignIn, onlineCount, queueCount, countryCount } = useApp()
+  const { theme, isDark, setTheme } = useTheme()
+  const { handleSignIn, handleLogout, onlineCount, queueCount, countryCount } = useApp()
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
   const [continueLoading, setContinueLoading] = useState(false)
@@ -38,6 +39,9 @@ export default function SignInPage() {
   const [forceGoogleChooser, setForceGoogleChooser] = useState(false)
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
   const REPORT_BLOCKED_MESSAGE_KEY = 'oolo_report_blocked_message'
+
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [initialSettingsTab, setInitialSettingsTab] = useState('account')
 
   const storedUser = getStoredUser()
   const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
@@ -61,6 +65,21 @@ export default function SignInPage() {
     setContinueLoading(true)
     setReportBlockError(null)
     handleSignIn(storedUser)
+  }
+
+  const handleOpenSettingsFromHeader = (tab?: string) => {
+    if (!storedUser) return
+
+    const validTabs = new Set(['account', 'billing', 'privacy', 'preferences'])
+    const nextTab = tab && validTabs.has(tab) ? tab : 'account'
+
+    setInitialSettingsTab(nextTab)
+    setIsSettingsOpen(true)
+  }
+
+  const handleLogoutFromHeader = () => {
+    clearAuthSession()
+    handleLogout()
   }
 
   const handleUseDifferentAccount = () => {
@@ -114,7 +133,15 @@ export default function SignInPage() {
 
   return (
     <div className={rootClass}>
-      <GlobalHeader />
+      <GlobalHeader onOpenSettings={handleOpenSettingsFromHeader} onLogout={handleLogoutFromHeader} />
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        theme={theme}
+        onThemeChange={(newTheme: 'light' | 'dark') => setTheme(newTheme)}
+        userName={storedUser?.name || continueAsName}
+        initialTab={initialSettingsTab}
+      />
       {/* flex-1 min-h-0 gives a bounded height so overflow-y-auto can scroll.
           justify-center is intentionally absent — it clips top overflow in flex columns. */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain scroll-smooth">

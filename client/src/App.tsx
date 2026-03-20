@@ -426,7 +426,6 @@ export default function App() {
                   queueCount={queueCount}
                   onlineCount={onlineCount}
                   onEndCall={handleEndCall}
-                  onLogout={handleLogout}
                 />
               </div>
             ) : (

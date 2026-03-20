@@ -1,21 +1,24 @@
 import React, { useState } from 'react'
-import { X, User, CreditCard, Shield, Palette } from 'lucide-react'
+import { X, User } from 'lucide-react'
 import AccountSettings from './AccountSettings'
-import BillingSettings from './BillingSettings'
-import PrivacySettings from './PrivacySettings'
-import PreferencesSettings from './PreferencesSettings'
+// Disabled for now (not required yet):
+// import BillingSettings from './BillingSettings'
+// import PrivacySettings from './PrivacySettings'
+// import PreferencesSettings from './PreferencesSettings'
 
-export default function SettingsModal({ isOpen, onClose, theme, onThemeChange, userName, initialTab = 'account' }) {
-  const [activeTab, setActiveTab] = useState(initialTab)
+export default function SettingsModal({ isOpen, onClose, theme, onThemeChange: _onThemeChange, userName, initialTab = 'account' }) {
+  // Only "Account" is supported right now; clamp any other tab requests to avoid blank modals.
+  const [activeTab, setActiveTab] = useState(() => (initialTab === 'account' ? 'account' : 'account'))
   const isLight = theme === 'light'
 
   if (!isOpen) return null
 
   const tabs = [
     { id: 'account', label: 'Account', icon: User },
-    { id: 'billing', label: 'Subscription', icon: CreditCard },
-    { id: 'privacy', label: 'Privacy & Safety', icon: Shield },
-    { id: 'preferences', label: 'Preferences', icon: Palette },
+    // Disabled for now:
+    // { id: 'billing', label: 'Subscription', icon: CreditCard },
+    // { id: 'privacy', label: 'Privacy & Safety', icon: Shield },
+    // { id: 'preferences', label: 'Preferences', icon: Palette },
   ]
 
   return (
@@ -88,11 +91,13 @@ export default function SettingsModal({ isOpen, onClose, theme, onThemeChange, u
           {/* Content Area */}
           <div className="flex-1 overflow-y-auto">
             {activeTab === 'account' && <AccountSettings theme={theme} userName={userName} />}
+            {/* Disabled for now:
             {activeTab === 'billing' && <BillingSettings theme={theme} />}
             {activeTab === 'privacy' && <PrivacySettings theme={theme} />}
             {activeTab === 'preferences' && (
               <PreferencesSettings theme={theme} onThemeChange={onThemeChange} />
             )}
+            */}
           </div>
         </div>
       </div>

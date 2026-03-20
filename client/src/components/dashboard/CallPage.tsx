@@ -59,10 +59,9 @@ export interface CallPageProps {
   queueCount: number
   onlineCount: number
   onEndCall: () => void
-  onLogout: () => void
 }
 
-export default function CallPage({ ws, userName, queueCount: _queueCount, onlineCount, onEndCall, onLogout }: CallPageProps) {
+export default function CallPage({ ws, userName, queueCount: _queueCount, onlineCount, onEndCall }: CallPageProps) {
   const [matched, setMatched] = useState(false)
   const [peerId, setPeerId] = useState<string | null>(null)
   const [peerDbId, setPeerDbId] = useState<string | null>(null)
@@ -148,6 +147,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [uploadSpeed, setUploadSpeed] = useState<number | null>(null)
   const [downloadSpeed, setDownloadSpeed] = useState<number | null>(null)
   const prevStatsRef = useRef<{ bytesSent: number; bytesReceived: number; timestamp: number } | null>(null)
+
 
   const messageIdCounterRef = useRef(0)
   const acknowledgedPartnerMessageIdsRef = useRef<Set<string>>(new Set())
@@ -1250,12 +1250,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     onEndCall()
   }
 
-  function handleLogoutFromCall() {
-    sendWs({ type: 'leave' })
-    cleanupPeer()
-    if (onLogout) onLogout()
-  }
-
   // Applied locally when the PEER requests a quality change (they want to receive us at this quality)
   async function applyLocalVideoQuality(quality: VideoQuality) {
     if (!pcRef.current) return
@@ -1851,12 +1845,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
               theme={theme}
               onThemeChange={toggleTheme}
               onEndCall={handleEndCall}
-              userName={userName}
               onOpenSettings={(tab) => {
                 setInitialSettingsTab(tab || 'account')
                 setIsSettingsOpen(true)
               }}
-              onLogout={handleLogoutFromCall}
               notifyCooldownRemaining={notifyCooldownRemaining}
               onNotify={() => {
                 if (notifyCooldownRemaining > 0) return

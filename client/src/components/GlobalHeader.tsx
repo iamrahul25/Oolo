@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { Moon, Sun, Settings, User, CreditCard, Shield, LogOut } from 'lucide-react'
+import { Moon, Sun, User, LogOut } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
 import { ROUTES } from '../routes'
 import { getStoredUser } from '../lib/authApi'
@@ -125,6 +125,7 @@ export default function GlobalHeader({ onOpenSettings, onLogout }: GlobalHeaderP
                     My Account
                   </button>
 
+                  {/* Disabled for now (not required yet):
                   <button
                     onClick={() => { setShowProfileMenu(false); onOpenSettings?.('billing') }}
                     className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
@@ -154,6 +155,7 @@ export default function GlobalHeader({ onOpenSettings, onLogout }: GlobalHeaderP
                     <Settings className="w-4 h-4" />
                     Preferences
                   </button>
+                  */}
                 </div>
 
                 {/* Logout */}
