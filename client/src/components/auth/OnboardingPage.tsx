@@ -28,7 +28,7 @@ const COUNTRIES = [
 ] as const
 
 export default function OnboardingPage() {
-  const { handleOnboardingComplete, onlineCount } = useApp()
+  const { handleOnboardingComplete, onlineCount, queueCount, countryCount } = useApp()
   const [step, setStep] = useState(1)
   const [selectedGender, setSelectedGender] = useState<string>('')
   const [selectedCountry, setSelectedCountry] = useState<string>('')
@@ -327,11 +327,11 @@ export default function OnboardingPage() {
             <div className="opacity-80">Online Now</div>
           </div>
           <div className="text-center">
-            <div className="font-bold text-lg">--</div>
+            <div className="font-bold text-lg">{(queueCount || 0).toLocaleString()}</div>
             <div className="opacity-80">Waiting in Lobby</div>
           </div>
           <div className="text-center">
-            <div className="font-bold text-lg">--</div>
+            <div className="font-bold text-lg">{(countryCount || 0).toLocaleString()}</div>
             <div className="opacity-80">Countries</div>
           </div>
         </div>

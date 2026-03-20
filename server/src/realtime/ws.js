@@ -42,7 +42,18 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicK
   function broadcastOnlineCount() {
     const count = clients.size
     const queueCount = waitingQueue.length
-    const msg = JSON.stringify({ type: 'onlineCount', count, queueCount })
+
+    // Distinct countries among connected users who have provided a country.
+    const distinctCountries = new Set()
+    for (const country of userCountries.values()) {
+      if (typeof country !== 'string') continue
+      const trimmed = country.trim()
+      if (!trimmed) continue
+      distinctCountries.add(trimmed)
+    }
+    const countryCount = distinctCountries.size
+
+    const msg = JSON.stringify({ type: 'onlineCount', count, queueCount, countryCount })
     log(`Broadcasting online count: ${count}, queue: ${queueCount}`, 'info')
     for (const ws of clients.values()) {
       if (ws.readyState === WebSocket.OPEN) ws.send(msg)
@@ -153,8 +164,14 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicK
       if (type === 'setUsername') {
         const { username, country, gender } = msg
         if (username && username.trim()) usernames.set(id, username.trim())
-        if (country != null) userCountries.set(id, country)
-        if (gender != null) userGenders.set(id, gender)
+        if (typeof country === 'string' && country.trim()) userCountries.set(id, country.trim())
+        else userCountries.delete(id)
+
+        if (typeof gender === 'string' && gender.trim()) userGenders.set(id, gender.trim())
+        else userGenders.delete(id)
+
+        // Keep the distinct-countries stat accurate as users update their profiles.
+        broadcastOnlineCount()
       }
 
       if (type === 'setDbUserId') {

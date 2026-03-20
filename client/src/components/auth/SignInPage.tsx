@@ -29,7 +29,7 @@ function displayNameFromUser(user: AuthUser | null): string {
 
 export default function SignInPage() {
   const { isDark } = useTheme()
-  const { handleSignIn, onlineCount, queueCount } = useApp()
+  const { handleSignIn, onlineCount, queueCount, countryCount } = useApp()
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
   const [continueLoading, setContinueLoading] = useState(false)
@@ -265,7 +265,7 @@ export default function SignInPage() {
             <div className="opacity-80">Waiting in Lobby</div>
           </div>
           <div className="text-center">
-            <div className="font-bold text-lg">--</div>
+              <div className="font-bold text-lg">{(countryCount || 0).toLocaleString()}</div>
             <div className="opacity-80">Countries</div>
           </div>
         </div>

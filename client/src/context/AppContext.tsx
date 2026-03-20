@@ -11,6 +11,7 @@ export interface AppContextValue {
   ws: WebSocket | null
   onlineCount: number
   queueCount: number
+  countryCount: number
   userId: string | null
   userName: string
   notificationPermission: NotificationPermission | null
