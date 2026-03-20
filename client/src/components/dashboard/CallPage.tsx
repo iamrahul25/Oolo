@@ -163,6 +163,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
   const messageIdCounterRef = useRef(0)
   const acknowledgedPartnerMessageIdsRef = useRef<Set<string>>(new Set())
+  /** Dedupe incoming partner chat by id (guards duplicate DC handlers or double delivery) */
+  const receivedPartnerChatIdsRef = useRef(new Set<string>())
+  const setupDataChannelsRef = useRef(new WeakSet<RTCDataChannel>())
 
   // Resizable layout: panel width (px, desktop); video height % (mobile)
   const [panelWidth, setPanelWidth] = useState(DEFAULT_CALL_SETTINGS.panelWidth)
@@ -621,6 +624,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     // Clear pending signals and candidates
     pendingSignalsRef.current = []
     pendingCandidatesRef.current = []
+    receivedPartnerChatIdsRef.current.clear()
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -739,8 +743,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }
 
-  function setupDataChannel(dc) {
+  function setupDataChannel(dc: RTCDataChannel) {
     if (!dc) return
+    if (setupDataChannelsRef.current.has(dc)) return
+    setupDataChannelsRef.current.add(dc)
 
     dc.onopen = () => {
       console.log('Data channel opened, readyState:', dc.readyState)
@@ -851,10 +857,16 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         }
         if (msg.type === 'chat') {
           setPeerIsTyping(false)
+          const chatId = msg.id != null && msg.id !== '' ? String(msg.id) : null
+          if (chatId && receivedPartnerChatIdsRef.current.has(chatId)) {
+            return
+          }
+          if (chatId) {
+            receivedPartnerChatIdsRef.current.add(chatId)
+          }
           const senderName = peerUsernameRef.current || 'Partner'
           const isViewing = viewingChatRef.current
           appendMessage('partner', msg.text, senderName, { id: msg.id })
-          if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
           if (!isViewing) {
             setUnreadChatCountRef.current((c) => c + 1)
           } else if (msg.id) {
@@ -884,9 +896,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           }
           return
         }
-        const senderName = peerUsernameRef.current || 'Partner'
-        appendMessage('partner', e.data, senderName)
-        if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
+        // Parsed JSON but unknown type — do not append as chat (avoids duplicates / noise)
+        return
       } catch {
         const senderName = peerUsernameRef.current || 'Partner'
         appendMessage('partner', e.data, senderName)
@@ -1035,6 +1046,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     // Clear pending candidates and signals
     pendingCandidatesRef.current = []
     pendingSignalsRef.current = []
+    receivedPartnerChatIdsRef.current.clear()
 
     // Note: State reset is handled by the caller (handleNext or partner_left handler)
     // to ensure proper UI updates
@@ -2399,11 +2411,44 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </div>
               </div>
 
-              {/* ── Right column: on mobile hidden by default; show when Chat/Game opened; close maximizes video ── */}
-              {((isDesktopLayout && !isPanelCollapsed) || (!isDesktopLayout && mobilePanelOpen)) && (
+              {/* ── Right column: chat/game (+ game-on-main PiP videos). Always mounted on mobile & desktop when closed/collapsed
+                  (zero-size clip) so games, ChatPanel, and video refs are not torn down. ── */}
+              <div
+                className={`flex w-full flex-col min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden ${
+                  !isDesktopLayout && !mobilePanelOpen
+                    ? 'flex-none h-0 max-h-0 overflow-hidden opacity-0 pointer-events-none gap-0 p-0'
+                    : 'flex-1 md:flex-none gap-3'
+                } ${
+                  isDesktopLayout && isPanelCollapsed
+                    ? 'w-0 min-w-0 max-w-0 overflow-hidden opacity-0 pointer-events-none'
+                    : ''
+                }`}
+                style={{
+                  minWidth: 0,
+                  ...(isDesktopLayout
+                    ? isPanelCollapsed
+                      ? { width: 0, minWidth: 0, maxWidth: 0 }
+                      : { width: panelWidth, minWidth: panelWidth }
+                    : !mobilePanelOpen
+                      ? { height: 0, minHeight: 0, maxHeight: 0, flex: '0 0 0' }
+                      : {}),
+                }}
+                aria-hidden={
+                  (isDesktopLayout && isPanelCollapsed) || (!isDesktopLayout && !mobilePanelOpen)
+                    ? true
+                    : undefined
+                }
+              >
+                {/* Preserve size inside the clip so layout/canvas/video refs stay stable while hidden */}
                 <div
-                  className="flex flex-1 md:flex-none w-full flex-col gap-3 min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden"
-                  style={{ minWidth: 0, ...(isDesktopLayout ? { width: panelWidth, minWidth: panelWidth } : {}) }}
+                  className="flex flex-col flex-1 min-h-0 gap-3 w-full"
+                  style={
+                    isDesktopLayout
+                      ? { width: panelWidth, minWidth: panelWidth }
+                      : !mobilePanelOpen
+                        ? { minHeight: `${Math.max(0, 100 - mobileVideoHeightPercent)}vh` }
+                        : undefined
+                  }
                 >
                   {/* When game on main: videos side-by-side on mobile, stacked on desktop; fill available space */}
                   {gameOnMainScreen ? (
@@ -2532,8 +2577,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       onReportPeer={() => setIsReportOpen(true)}
                     />
                   </div>
+                  </div>
                 </div>
-              )}
 
             </div>
             {/* ── Mobile: control bar at bottom (hidden when mobile video fullscreen) ── */}
