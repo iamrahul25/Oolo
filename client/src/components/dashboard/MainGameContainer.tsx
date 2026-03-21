@@ -1,14 +1,17 @@
 import React from 'react'
-import TicTacToeInCall from '../games/TicTacToeInCall'
-import ScribbleInCall from '../games/ScribbleInCall'
-import TypingRaceInCall from '../games/TypingRaceInCall'
-import IdentifyPictureInCall from '../games/IdentifyPictureInCall'
-import WhackAMoleInCall from '../games/WhackAMoleInCall'
-import GuessAnimalSoundInCall from '../games/GuessAnimalSoundInCall'
-import TapRaceInCall from '../games/TapRaceInCall'
-import RockPaperScissorsInCall from '../games/RockPaperScissorsInCall'
-import GuessCountryFlagInCall from '../games/GuessCountryFlagInCall'
 import type { ActiveGameDescriptor, GameTabContentRef } from '../../types'
+import {
+  GuessAnimalSoundInCall,
+  GuessCountryFlagInCall,
+  IdentifyPictureInCall,
+  LazyGamePanel,
+  RockPaperScissorsInCall,
+  ScribbleInCall,
+  TapRaceInCall,
+  TicTacToeInCall,
+  TypingRaceInCall,
+  WhackAMoleInCall,
+} from '../games/lazyInCallGames'
 
 interface MainGameContainerProps {
   activeGame: ActiveGameDescriptor | null
@@ -45,6 +48,7 @@ export default function MainGameContainer({
         isLight ? 'bg-gray-100' : 'bg-[#050816]'
       }`}
     >
+      <LazyGamePanel>
       {activeGame.type === 'tictactoe' && (
         <TicTacToeInCall
           sendGameMessage={sendGameMessage}
@@ -173,6 +177,7 @@ export default function MainGameContainer({
           embedded
         />
       )}
+      </LazyGamePanel>
     </div>
   )
 }

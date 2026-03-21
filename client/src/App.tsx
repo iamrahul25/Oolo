@@ -1,13 +1,22 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
-import LandingPage from './components/LandingPage'
-import SignInPage from './components/auth/SignInPage'
-import OnboardingPage from './components/auth/OnboardingPage'
-import CallPage from './components/dashboard/CallPage'
-import TermsPage from './components/legal/TermsPage'
-import PrivacyPolicyPage from './components/legal/PrivacyPolicyPage'
-import SafetyPage from './components/legal/SafetyPage'
-import HelpCenterPage from './components/legal/HelpCenterPage'
+
+const LandingPage = lazy(() => import('./components/LandingPage'))
+const SignInPage = lazy(() => import('./components/auth/SignInPage'))
+const OnboardingPage = lazy(() => import('./components/auth/OnboardingPage'))
+const CallPage = lazy(() => import('./components/dashboard/CallPage'))
+const TermsPage = lazy(() => import('./components/legal/TermsPage'))
+const PrivacyPolicyPage = lazy(() => import('./components/legal/PrivacyPolicyPage'))
+const SafetyPage = lazy(() => import('./components/legal/SafetyPage'))
+const HelpCenterPage = lazy(() => import('./components/legal/HelpCenterPage'))
+
+function RouteFallback() {
+  return (
+    <div className="w-full h-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 text-sm">
+      Loading…
+    </div>
+  )
+}
 import { AppContext, type AppContextValue, type LiveCountryBreakdownEntry } from './context/AppContext'
 import type { AuthUser } from './lib/authApi'
 import { fetchMe, getStoredUser, updateStoredUser } from './lib/authApi'
@@ -415,49 +424,51 @@ export default function App() {
 
   return (
     <AppContext.Provider value={contextValue}>
-      <Routes>
-        <Route path={ROUTES.HOME} element={<LandingPage />} />
-        <Route path={ROUTES.SIGN_IN} element={<SignInPage />} />
-        <Route
-          path={ROUTES.ONBOARDING}
-          element={
-            isSignedIn ? (
-              <OnboardingPage />
-            ) : (
-              <Navigate to={ROUTES.SIGN_IN} replace />
-            )
-          }
-        />
-        <Route
-          path={ROUTES.CALL}
-          element={
-            isInCall && isSignedIn && isOnboarded ? (
-              <div className="app">
-                {lobbyNotification && (
-                  <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-3 bg-amber-600 text-white rounded-lg shadow-lg max-w-[90vw]">
-                    <span>{lobbyNotification.message}</span>
-                  </div>
-                )}
-                <CallPage
-                  ws={ws}
-                  userId={userId}
-                  userName={userName}
-                  queueCount={queueCount}
-                  onlineCount={onlineCount}
-                  onEndCall={handleEndCall}
-                />
-              </div>
-            ) : (
-              <Navigate to={isSignedIn ? ROUTES.ONBOARDING : ROUTES.SIGN_IN} replace />
-            )
-          }
-        />
-        <Route path={ROUTES.TERMS} element={<TermsPage />} />
-        <Route path={ROUTES.PRIVACY} element={<PrivacyPolicyPage />} />
-        <Route path={ROUTES.SAFETY} element={<SafetyPage />} />
-        <Route path={ROUTES.HELP} element={<HelpCenterPage />} />
-        <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
-      </Routes>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          <Route path={ROUTES.HOME} element={<LandingPage />} />
+          <Route path={ROUTES.SIGN_IN} element={<SignInPage />} />
+          <Route
+            path={ROUTES.ONBOARDING}
+            element={
+              isSignedIn ? (
+                <OnboardingPage />
+              ) : (
+                <Navigate to={ROUTES.SIGN_IN} replace />
+              )
+            }
+          />
+          <Route
+            path={ROUTES.CALL}
+            element={
+              isInCall && isSignedIn && isOnboarded ? (
+                <div className="app">
+                  {lobbyNotification && (
+                    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-3 bg-amber-600 text-white rounded-lg shadow-lg max-w-[90vw]">
+                      <span>{lobbyNotification.message}</span>
+                    </div>
+                  )}
+                  <CallPage
+                    ws={ws}
+                    userId={userId}
+                    userName={userName}
+                    queueCount={queueCount}
+                    onlineCount={onlineCount}
+                    onEndCall={handleEndCall}
+                  />
+                </div>
+              ) : (
+                <Navigate to={isSignedIn ? ROUTES.ONBOARDING : ROUTES.SIGN_IN} replace />
+              )
+            }
+          />
+          <Route path={ROUTES.TERMS} element={<TermsPage />} />
+          <Route path={ROUTES.PRIVACY} element={<PrivacyPolicyPage />} />
+          <Route path={ROUTES.SAFETY} element={<SafetyPage />} />
+          <Route path={ROUTES.HELP} element={<HelpCenterPage />} />
+          <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
+        </Routes>
+      </Suspense>
     </AppContext.Provider>
   )
 }
