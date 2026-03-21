@@ -1,0 +1,3 @@
+# Oolo — crawlers may index public pages served from this origin.
+User-agent: *
+Allow: /

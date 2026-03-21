@@ -1,6 +1,8 @@
-import React, { useRef, useEffect, useState } from 'react'
+import React, { useRef, useEffect, useState, lazy, Suspense } from 'react'
 import { Send, Smile, X, Gamepad2, MessageSquare, User, Settings2 } from 'lucide-react'
-import EmojiPicker, { EmojiClickData, Theme as EmojiTheme } from 'emoji-picker-react'
+import type { EmojiClickData } from 'emoji-picker-react'
+
+const LazyEmojiPicker = lazy(() => import('./LazyEmojiPicker'))
 import GameTabContent from '../games/GameTabContent'
 import PeerTab from './PeerTab'
 import CallSettingsTab from './CallSettingsTab'
@@ -498,10 +500,19 @@ export default function ChatPanel({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <EmojiPicker
-                    onEmojiClick={(emojiObject) => handleEmojiClick(emojiObject)}
-                    theme={isLight ? EmojiTheme.LIGHT : EmojiTheme.DARK}
-                  />
+                  <Suspense
+                    fallback={
+                      <div
+                        className={`flex h-[352px] w-[320px] items-center justify-center text-xs ${
+                          isLight ? 'text-gray-500' : 'text-gray-400'
+                        }`}
+                      >
+                        Loading emoji picker…
+                      </div>
+                    }
+                  >
+                    <LazyEmojiPicker isLight={isLight} onEmojiClick={handleEmojiClick} />
+                  </Suspense>
                 </div>
               )}
               <input

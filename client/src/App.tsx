@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 
 const LandingPage = lazy(() => import('./components/LandingPage'))
 const SignInPage = lazy(() => import('./components/auth/SignInPage'))
@@ -58,8 +58,13 @@ async function registerPushSubscription(socket: WebSocket, vapidPublicKey: strin
 const GUEST_NAME = 'Guest'
 const REPORT_BLOCKED_MESSAGE_KEY = 'oolo_report_blocked_message'
 
+/** Only these routes need the signaling socket. Keeping `/` and legal pages off the socket avoids blocking bfcache (open WebSocket disqualifies the page in Chromium). */
+const PATHS_NEED_SIGNALING = new Set<string>([ROUTES.SIGN_IN, ROUTES.ONBOARDING, ROUTES.CALL])
+
 export default function App() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const needsSignaling = PATHS_NEED_SIGNALING.has(location.pathname)
   const [ws, setWs] = useState<WebSocket | null>(null)
   const [onlineCount, setOnlineCount] = useState(0)
   const [queueCount, setQueueCount] = useState(0)
@@ -168,14 +173,21 @@ export default function App() {
   }, [lobbyNotification?.shownAt])
 
   useEffect(() => {
+    if (!needsSignaling) {
+      return
+    }
+
+    let active = true
     const socket = new WebSocket(SIGNALING_SERVER)
 
     socket.onopen = () => {
+      if (!active) return
       console.log('Connected to signaling server')
       setWs(socket)
     }
 
     socket.onmessage = (ev: MessageEvent) => {
+      if (!active) return
       const msg = JSON.parse(ev.data) as {
         type: string
         id?: string
@@ -273,6 +285,7 @@ export default function App() {
     }
 
     socket.onclose = () => {
+      if (!active) return
       console.log('Disconnected from signaling server')
       setWs(null)
     }
@@ -282,9 +295,20 @@ export default function App() {
     }
 
     return () => {
-      if (socket.readyState === WebSocket.OPEN) socket.close()
+      active = false
+      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+        socket.close()
+      }
+      setWs(null)
+      setUserId(null)
+      setVapidPublicKey(null)
+      setOnlineCount(0)
+      setQueueCount(0)
+      setCountryCount(0)
+      setLiveCountryBreakdown([])
+      setLobbyNotification(null)
     }
-  }, [])
+  }, [needsSignaling])
 
   // Let the signaling server know the DB UUID for this authenticated user,
   // so it can include the peer's DB id in the `matched` payload.

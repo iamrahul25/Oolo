@@ -375,10 +375,13 @@ export default function LandingPage() {
                             {isDark ? <Sun size={18} /> : <Moon size={18} />}
                         </button>
                         <button
+                            type="button"
                             className={`cursor-pointer ${isDark ? 'text-gray-300' : 'text-gray-700'}`}
                             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                            aria-expanded={mobileMenuOpen}
+                            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
                         >
-                            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+                            {mobileMenuOpen ? <X size={24} aria-hidden /> : <Menu size={24} aria-hidden />}
                         </button>
                     </div>
                 </div>
