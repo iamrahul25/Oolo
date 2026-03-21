@@ -191,6 +191,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const wsRef = useRef(ws)
   const pendingCandidatesRef = useRef<unknown[]>([])
   const isProcessingNextRef = useRef(false)
+  /** When true, data channel `onclose` must not auto–Next (intentional cleanup / new call). */
+  const intentionalPeerCleanupRef = useRef(false)
+  const handleNextRef = useRef<() => void>(() => {})
   const peerUsernameRef = useRef<string | null>(null)
   const isMatchedRef = useRef(false)
   const pendingSignalsRef = useRef<{ from: string; data: unknown }[]>([])
@@ -714,24 +717,37 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       return
     }
 
-    // Clean up any existing connection first
-    if (pcRef.current) {
-      try {
-        pcRef.current.close()
-      } catch (_e) { /* ignore */ }
-      pcRef.current = null
-    }
+    // Clean up any existing connection first (suppress data-channel onclose → auto-next)
+    intentionalPeerCleanupRef.current = true
+    try {
+      if (dataChannelRef.current) {
+        try {
+          dataChannelRef.current.close()
+        } catch (_e) { /* ignore */ }
+        dataChannelRef.current = null
+      }
+      if (pcRef.current) {
+        try {
+          pcRef.current.close()
+        } catch (_e) { /* ignore */ }
+        pcRef.current = null
+      }
 
-    // Stop any existing stream
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop())
-      localStreamRef.current = null
-    }
+      // Stop any existing stream
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        localStreamRef.current = null
+      }
 
-    // Clear pending signals and candidates
-    pendingSignalsRef.current = []
-    pendingCandidatesRef.current = []
-    receivedPartnerChatIdsRef.current.clear()
+      // Clear pending signals and candidates
+      pendingSignalsRef.current = []
+      pendingCandidatesRef.current = []
+      receivedPartnerChatIdsRef.current.clear()
+    } finally {
+      queueMicrotask(() => {
+        intentionalPeerCleanupRef.current = false
+      })
+    }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -1019,7 +1035,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     dc.onclose = () => {
       console.log('Data channel closed')
-      appendSystem('Chat disconnected')
       setPeerAudioMuted(false) // Reset mute status when channel closes
       setPeerVideoEnabled(true) // Reset video status when channel closes
       setPeerIsTyping(false)
@@ -1027,6 +1042,22 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         clearTimeout(peerTypingTimeoutRef.current)
         peerTypingTimeoutRef.current = null
       }
+
+      if (intentionalPeerCleanupRef.current) {
+        return
+      }
+
+      if (!isMatchedRef.current || isProcessingNextRef.current) {
+        return
+      }
+
+      appendSystem('Partner disconnected — finding someone new.')
+      queueMicrotask(() => {
+        if (intentionalPeerCleanupRef.current || !isMatchedRef.current || isProcessingNextRef.current) {
+          return
+        }
+        handleNextRef.current()
+      })
     }
   }
 
@@ -1117,52 +1148,60 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   }
 
   function cleanupPeer() {
-    if (dataChannelRef.current) {
-      try {
-        dataChannelRef.current.close()
-      } catch (_e) { /* ignore */ }
-      dataChannelRef.current = null
-    }
+    intentionalPeerCleanupRef.current = true
+    try {
+      if (dataChannelRef.current) {
+        try {
+          dataChannelRef.current.close()
+        } catch (_e) { /* ignore */ }
+        dataChannelRef.current = null
+      }
 
-    if (pcRef.current) {
-      try {
-        // Remove all tracks before closing
-        pcRef.current.getSenders().forEach(sender => {
-          if (sender.track) {
-            sender.track.stop()
-          }
-        })
-        pcRef.current.close()
-      } catch (_e) { /* ignore */ }
-      pcRef.current = null
-    }
+      if (pcRef.current) {
+        try {
+          // Remove all tracks before closing
+          pcRef.current.getSenders().forEach(sender => {
+            if (sender.track) {
+              sender.track.stop()
+            }
+          })
+          pcRef.current.close()
+        } catch (_e) { /* ignore */ }
+        pcRef.current = null
+      }
 
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop())
-      localStreamRef.current = null
-    }
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        localStreamRef.current = null
+      }
 
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = null
-    }
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = null
-    }
-    remoteStreamRef.current = null
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = null
+      }
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = null
+      }
+      remoteStreamRef.current = null
 
-    // Clear pending candidates and signals
-    pendingCandidatesRef.current = []
-    pendingSignalsRef.current = []
-    receivedPartnerChatIdsRef.current.clear()
+      // Clear pending candidates and signals
+      pendingCandidatesRef.current = []
+      pendingSignalsRef.current = []
+      receivedPartnerChatIdsRef.current.clear()
 
-    // Note: State reset is handled by the caller (handleNext or partner_left handler)
-    // to ensure proper UI updates
+      // Note: State reset is handled by the caller (handleNext or partner_left handler)
+      // to ensure proper UI updates
+    } finally {
+      queueMicrotask(() => {
+        intentionalPeerCleanupRef.current = false
+      })
+    }
   }
 
   // Stop camera/mic and close peer connection when navigating away from /call
   // (e.g. clicking Home or the Oolo logo in the nav)
   useEffect(() => {
     return () => {
+      intentionalPeerCleanupRef.current = true
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({ type: 'leave' }))
       }
@@ -1259,6 +1298,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
     }, 500)
   }
+
+  handleNextRef.current = handleNext
 
   function sendChat(text) {
     if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
