@@ -173,6 +173,8 @@ interface ChatPanelProps {
   setHideNavBar?: React.Dispatch<React.SetStateAction<boolean>>
   hideUserInfo?: boolean
   setHideUserInfo?: React.Dispatch<React.SetStateAction<boolean>>
+  isFullscreen?: boolean
+  onToggleBrowserFullscreen?: () => void
   onResetCallSettings?: () => void
   onReportPeer: () => void
 }
@@ -218,6 +220,8 @@ export default function ChatPanel({
   setHideNavBar,
   hideUserInfo = false,
   setHideUserInfo,
+  isFullscreen = false,
+  onToggleBrowserFullscreen,
   onResetCallSettings,
   onReportPeer,
 }: ChatPanelProps) {
@@ -576,7 +580,8 @@ export default function ChatPanel({
         setMaintainAspectRatio &&
         changeVideoQuality &&
         setHideNavBar &&
-        setHideUserInfo && (
+        setHideUserInfo &&
+        onToggleBrowserFullscreen && (
         <CallSettingsTab
           theme={theme}
           videoLayout={videoLayout}
@@ -591,6 +596,8 @@ export default function ChatPanel({
           setHideNavBar={setHideNavBar}
           hideUserInfo={hideUserInfo}
           setHideUserInfo={setHideUserInfo}
+          isFullscreen={isFullscreen}
+          onToggleBrowserFullscreen={onToggleBrowserFullscreen}
           onResetCallSettings={onResetCallSettings}
         />
       )}

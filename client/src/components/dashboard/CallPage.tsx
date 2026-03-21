@@ -1971,7 +1971,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             ref={containerRef}
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
-            <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 pt-2 px-2 pb-0 md:p-3 min-h-0 overflow-hidden relative">
+            <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 pt-2 px-2 pb-0 md:pt-3 md:px-3 md:pb-2 min-h-0 overflow-hidden relative">
               {/* ── Left: main area (remote video when no game on main; game rendered here when game on main) ── */}
               {(() => {
                 const activeGameForMain = gameOnMainScreen ? activeGameDescriptor : null
@@ -2655,6 +2655,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       setHideNavBar={setHideNavBar}
                       hideUserInfo={hideUserInfo}
                       setHideUserInfo={setHideUserInfo}
+                      isFullscreen={isFullscreen}
+                      onToggleBrowserFullscreen={toggleBrowserFullscreen}
                       onResetCallSettings={resetCallSettingsToDefault}
                       onReportPeer={() => setIsReportOpen(true)}
                     />
