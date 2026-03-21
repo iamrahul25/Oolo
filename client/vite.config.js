@@ -1,7 +1,11 @@
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { writeFileSync } from 'fs'
-import { join } from 'path'
+import { join, dirname, resolve } from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const reactRouterProd = join(__dirname, 'node_modules/react-router/dist/production')
 
 // Service worker: cache landing page images for faster repeat loads.
 // Includes Push API handlers so notifications show even when the PWA/tab is closed.
@@ -12,6 +16,7 @@ self.addEventListener("fetch",(e)=>{
   if(e.request.method!=="GET") return;
   const url=new URL(e.request.url);
   const pathname=url.pathname||"";
+  if(pathname.endsWith(".mp4")||pathname.endsWith(".webm")||pathname.endsWith(".m4v")) return;
   const isImage=
     pathname.startsWith("/images/") ||
     pathname.endsWith(".png") ||
@@ -31,14 +36,14 @@ self.addEventListener("fetch",(e)=>{
       // Stale-while-revalidate: respond immediately, update in background.
       e.waitUntil(
         fetch(e.request).then((res)=>{
-          if(res && res.ok) cache.put(e.request, res.clone());
+          if(res && res.ok && res.status===200) cache.put(e.request, res.clone());
         }).catch(()=>{})
       );
       return cached;
     }
 
     const res=await fetch(e.request);
-    if(res && res.ok) cache.put(e.request, res.clone());
+    if(res && res.ok && res.status===200) cache.put(e.request, res.clone());
     return res;
   })());
 });
@@ -82,6 +87,14 @@ self.addEventListener("notificationclick",(event)=>{
 });`
 
 export default defineConfig({
+  // react-router's package exports default to dist/development; alias to production for smaller client bundles.
+  resolve: {
+    // Longer match first — otherwise `react-router` captures `react-router/dom` as a path suffix.
+    alias: [
+      { find: 'react-router/dom', replacement: resolve(reactRouterProd, 'dom-export.mjs') },
+      { find: 'react-router', replacement: resolve(reactRouterProd, 'index.mjs') },
+    ],
+  },
   plugins: [
     {
       name: 'write-sw',

@@ -1,14 +1,23 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
-import LandingPage from './components/LandingPage'
-import SignInPage from './components/auth/SignInPage'
-import OnboardingPage from './components/auth/OnboardingPage'
-import CallPage from './components/dashboard/CallPage'
-import TermsPage from './components/legal/TermsPage'
-import PrivacyPolicyPage from './components/legal/PrivacyPolicyPage'
-import SafetyPage from './components/legal/SafetyPage'
-import HelpCenterPage from './components/legal/HelpCenterPage'
-import { AppContext, type AppContextValue } from './context/AppContext'
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
+
+const LandingPage = lazy(() => import('./components/LandingPage'))
+const SignInPage = lazy(() => import('./components/auth/SignInPage'))
+const OnboardingPage = lazy(() => import('./components/auth/OnboardingPage'))
+const CallPage = lazy(() => import('./components/dashboard/CallPage'))
+const TermsPage = lazy(() => import('./components/legal/TermsPage'))
+const PrivacyPolicyPage = lazy(() => import('./components/legal/PrivacyPolicyPage'))
+const SafetyPage = lazy(() => import('./components/legal/SafetyPage'))
+const HelpCenterPage = lazy(() => import('./components/legal/HelpCenterPage'))
+
+function RouteFallback() {
+  return (
+    <div className="w-full h-full flex items-center justify-center text-neutral-500 dark:text-neutral-400 text-sm">
+      Loading…
+    </div>
+  )
+}
+import { AppContext, type AppContextValue, type LiveCountryBreakdownEntry } from './context/AppContext'
 import type { AuthUser } from './lib/authApi'
 import { fetchMe, getStoredUser, updateStoredUser } from './lib/authApi'
 import { ROUTES } from './routes'
@@ -49,12 +58,18 @@ async function registerPushSubscription(socket: WebSocket, vapidPublicKey: strin
 const GUEST_NAME = 'Guest'
 const REPORT_BLOCKED_MESSAGE_KEY = 'oolo_report_blocked_message'
 
+/** Only these routes need the signaling socket. Keeping `/` and legal pages off the socket avoids blocking bfcache (open WebSocket disqualifies the page in Chromium). */
+const PATHS_NEED_SIGNALING = new Set<string>([ROUTES.SIGN_IN, ROUTES.ONBOARDING, ROUTES.CALL])
+
 export default function App() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const needsSignaling = PATHS_NEED_SIGNALING.has(location.pathname)
   const [ws, setWs] = useState<WebSocket | null>(null)
   const [onlineCount, setOnlineCount] = useState(0)
   const [queueCount, setQueueCount] = useState(0)
   const [countryCount, setCountryCount] = useState(0)
+  const [liveCountryBreakdown, setLiveCountryBreakdown] = useState<LiveCountryBreakdownEntry[]>([])
   const [isInCall, setIsInCall] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null)
@@ -158,14 +173,21 @@ export default function App() {
   }, [lobbyNotification?.shownAt])
 
   useEffect(() => {
+    if (!needsSignaling) {
+      return
+    }
+
+    let active = true
     const socket = new WebSocket(SIGNALING_SERVER)
 
     socket.onopen = () => {
+      if (!active) return
       console.log('Connected to signaling server')
       setWs(socket)
     }
 
     socket.onmessage = (ev: MessageEvent) => {
+      if (!active) return
       const msg = JSON.parse(ev.data) as {
         type: string
         id?: string
@@ -173,6 +195,7 @@ export default function App() {
         count?: number
         queueCount?: number
         countryCount?: number
+        countryBreakdown?: unknown
         userName?: string
         message?: string
       }
@@ -203,6 +226,22 @@ export default function App() {
         setOnlineCount(msg.count ?? 0)
         if (msg.queueCount !== undefined) setQueueCount(msg.queueCount)
         setCountryCount(msg.countryCount ?? 0)
+        const raw = msg.countryBreakdown
+        const next: LiveCountryBreakdownEntry[] = []
+        if (Array.isArray(raw)) {
+          for (const row of raw) {
+            if (!row || typeof row !== 'object') continue
+            const o = row as { country?: unknown; count?: unknown }
+            if (typeof o.country !== 'string') continue
+            const c = o.country.trim()
+            if (!c) continue
+            const n =
+              typeof o.count === 'number' && Number.isFinite(o.count) ? Math.max(0, Math.floor(o.count)) : 0
+            if (n > 0) next.push({ country: c, count: n })
+          }
+        }
+        next.sort((a, b) => b.count - a.count || a.country.localeCompare(b.country))
+        setLiveCountryBreakdown(next)
       }
       if (msg.type === 'queueCount') {
         setQueueCount(msg.count ?? 0)
@@ -246,6 +285,7 @@ export default function App() {
     }
 
     socket.onclose = () => {
+      if (!active) return
       console.log('Disconnected from signaling server')
       setWs(null)
     }
@@ -255,9 +295,20 @@ export default function App() {
     }
 
     return () => {
-      if (socket.readyState === WebSocket.OPEN) socket.close()
+      active = false
+      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+        socket.close()
+      }
+      setWs(null)
+      setUserId(null)
+      setVapidPublicKey(null)
+      setOnlineCount(0)
+      setQueueCount(0)
+      setCountryCount(0)
+      setLiveCountryBreakdown([])
+      setLobbyNotification(null)
     }
-  }, [])
+  }, [needsSignaling])
 
   // Let the signaling server know the DB UUID for this authenticated user,
   // so it can include the peer's DB id in the `matched` payload.
@@ -375,6 +426,7 @@ export default function App() {
     onlineCount,
     queueCount,
     countryCount,
+    liveCountryBreakdown,
     userId,
     userName,
     notificationPermission,
@@ -396,49 +448,51 @@ export default function App() {
 
   return (
     <AppContext.Provider value={contextValue}>
-      <Routes>
-        <Route path={ROUTES.HOME} element={<LandingPage />} />
-        <Route path={ROUTES.SIGN_IN} element={<SignInPage />} />
-        <Route
-          path={ROUTES.ONBOARDING}
-          element={
-            isSignedIn ? (
-              <OnboardingPage />
-            ) : (
-              <Navigate to={ROUTES.SIGN_IN} replace />
-            )
-          }
-        />
-        <Route
-          path={ROUTES.CALL}
-          element={
-            isInCall && isSignedIn && isOnboarded ? (
-              <div className="app">
-                {lobbyNotification && (
-                  <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-3 bg-amber-600 text-white rounded-lg shadow-lg max-w-[90vw]">
-                    <span>{lobbyNotification.message}</span>
-                  </div>
-                )}
-                <CallPage
-                  ws={ws}
-                  userId={userId}
-                  userName={userName}
-                  queueCount={queueCount}
-                  onlineCount={onlineCount}
-                  onEndCall={handleEndCall}
-                />
-              </div>
-            ) : (
-              <Navigate to={isSignedIn ? ROUTES.ONBOARDING : ROUTES.SIGN_IN} replace />
-            )
-          }
-        />
-        <Route path={ROUTES.TERMS} element={<TermsPage />} />
-        <Route path={ROUTES.PRIVACY} element={<PrivacyPolicyPage />} />
-        <Route path={ROUTES.SAFETY} element={<SafetyPage />} />
-        <Route path={ROUTES.HELP} element={<HelpCenterPage />} />
-        <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
-      </Routes>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          <Route path={ROUTES.HOME} element={<LandingPage />} />
+          <Route path={ROUTES.SIGN_IN} element={<SignInPage />} />
+          <Route
+            path={ROUTES.ONBOARDING}
+            element={
+              isSignedIn ? (
+                <OnboardingPage />
+              ) : (
+                <Navigate to={ROUTES.SIGN_IN} replace />
+              )
+            }
+          />
+          <Route
+            path={ROUTES.CALL}
+            element={
+              isInCall && isSignedIn && isOnboarded ? (
+                <div className="app">
+                  {lobbyNotification && (
+                    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-3 bg-amber-600 text-white rounded-lg shadow-lg max-w-[90vw]">
+                      <span>{lobbyNotification.message}</span>
+                    </div>
+                  )}
+                  <CallPage
+                    ws={ws}
+                    userId={userId}
+                    userName={userName}
+                    queueCount={queueCount}
+                    onlineCount={onlineCount}
+                    onEndCall={handleEndCall}
+                  />
+                </div>
+              ) : (
+                <Navigate to={isSignedIn ? ROUTES.ONBOARDING : ROUTES.SIGN_IN} replace />
+              )
+            }
+          />
+          <Route path={ROUTES.TERMS} element={<TermsPage />} />
+          <Route path={ROUTES.PRIVACY} element={<PrivacyPolicyPage />} />
+          <Route path={ROUTES.SAFETY} element={<SafetyPage />} />
+          <Route path={ROUTES.HELP} element={<HelpCenterPage />} />
+          <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
+        </Routes>
+      </Suspense>
     </AppContext.Provider>
   )
 }

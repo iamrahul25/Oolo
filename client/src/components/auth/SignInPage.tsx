@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Shield, LogOut } from 'lucide-react'
-import { GoogleLogin, type CredentialResponse } from '@react-oauth/google'
+import { GoogleOAuthProvider, GoogleLogin, type CredentialResponse } from '@react-oauth/google'
 import GlobalHeader from '../GlobalHeader'
 import type { AuthUser } from '../../lib/authApi'
 import {
@@ -15,6 +15,7 @@ import { useTheme } from '../../context/ThemeContext'
 import { useApp } from '../../context/AppContext'
 import { ROUTES } from '../../routes'
 import SettingsModal from '../settings/SettingsModal'
+import LiveCountryStatsColumn from './LiveCountryStatsColumn'
 
 /**
  * Sign-in layout uses same palette as LandingPage.
@@ -106,9 +107,9 @@ const MATCH_COUNTRIES = [
   'Zimbabwe',
 ] as const
 
-export default function SignInPage() {
+function SignInPageContent() {
   const { theme, isDark, setTheme } = useTheme()
-  const { handleSignIn, handleLogout, onlineCount, queueCount, countryCount } = useApp()
+  const { handleSignIn, handleLogout, onlineCount, queueCount, countryCount, liveCountryBreakdown } = useApp()
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
   const [continueLoading, setContinueLoading] = useState(false)
@@ -448,14 +449,28 @@ export default function SignInPage() {
             <div className="font-bold text-lg">{(queueCount || 0).toLocaleString()}</div>
             <div className="opacity-80">Waiting in Lobby</div>
           </div>
-          <div className="text-center">
-              <div className="font-bold text-lg">{(countryCount || 0).toLocaleString()}</div>
-            <div className="opacity-80">Countries</div>
-          </div>
+          <LiveCountryStatsColumn
+            countryCount={countryCount || 0}
+            breakdown={liveCountryBreakdown}
+            isDark={isDark}
+          />
         </div>
         </div>
         </div>
       </div>
     </div>
+  )
+}
+
+export default function SignInPage() {
+  const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
+  if (!clientId) {
+    console.warn('VITE_GOOGLE_CLIENT_ID is not set; Google Sign-In will not work until configured.')
+    return <SignInPageContent />
+  }
+  return (
+    <GoogleOAuthProvider clientId={clientId}>
+      <SignInPageContent />
+    </GoogleOAuthProvider>
   )
 }

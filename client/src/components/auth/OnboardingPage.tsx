@@ -4,6 +4,7 @@ import { Video, Mic, Rocket, Users, Globe, CheckCircle, XCircle, Loader2 } from 
 import { useApp } from '../../context/AppContext'
 import { saveOnboardingData, updateStoredUser } from '../../lib/authApi'
 import { ROUTES } from '../../routes'
+import LiveCountryStatsColumn from './LiveCountryStatsColumn'
 
 
 const GENDERS = [
@@ -28,7 +29,7 @@ const COUNTRIES = [
 ] as const
 
 export default function OnboardingPage() {
-  const { handleOnboardingComplete, onlineCount, queueCount, countryCount } = useApp()
+  const { handleOnboardingComplete, onlineCount, queueCount, countryCount, liveCountryBreakdown } = useApp()
   const [step, setStep] = useState(1)
   const [selectedGender, setSelectedGender] = useState<string>('')
   const [selectedCountry, setSelectedCountry] = useState<string>('')
@@ -330,10 +331,7 @@ export default function OnboardingPage() {
             <div className="font-bold text-lg">{(queueCount || 0).toLocaleString()}</div>
             <div className="opacity-80">Waiting in Lobby</div>
           </div>
-          <div className="text-center">
-            <div className="font-bold text-lg">{(countryCount || 0).toLocaleString()}</div>
-            <div className="opacity-80">Countries</div>
-          </div>
+          <LiveCountryStatsColumn countryCount={countryCount || 0} breakdown={liveCountryBreakdown} isDark={false} />
         </div>
       </div>
     </div>

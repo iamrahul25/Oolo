@@ -14,18 +14,21 @@ import {
 } from 'lucide-react'
 import type { GameType, GameInvitePending as GameInvitePendingType, ActiveGameDescriptor, GameTabContentRef } from '../../types'
 import { useTheme } from '../../context/ThemeContext'
-import TicTacToeInCall from './TicTacToeInCall'
-import ScribbleInCall from './ScribbleInCall'
-import TypingRaceInCall from './TypingRaceInCall'
-import IdentifyPictureInCall from './IdentifyPictureInCall'
-import WhackAMoleInCall from './WhackAMoleInCall'
-import GuessAnimalSoundInCall from './GuessAnimalSoundInCall'
-import ChessInCall from './ChessInCall'
-import TapRaceInCall from './TapRaceInCall'
-import RockPaperScissorsInCall from './RockPaperScissorsInCall'
-import GuessCountryFlagInCall from './GuessCountryFlagInCall'
-import BattleshipInCall from './BattleshipInCall'
-import CarromBoardInCall from './CarromBoardInCall'
+import {
+  BattleshipInCall,
+  CarromBoardInCall,
+  ChessInCall,
+  GuessAnimalSoundInCall,
+  GuessCountryFlagInCall,
+  IdentifyPictureInCall,
+  LazyGamePanel,
+  RockPaperScissorsInCall,
+  ScribbleInCall,
+  TapRaceInCall,
+  TicTacToeInCall,
+  TypingRaceInCall,
+  WhackAMoleInCall,
+} from './lazyInCallGames'
 
 const ROUND_OPTIONS = [1, 3, 5, 7]
 const RPS_ROUND_OPTIONS = [5, 10, 15, 20, 30]
@@ -857,20 +860,22 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <TicTacToeInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          roundsTotal={gameRounds}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowTicTacToe(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <TicTacToeInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            roundsTotal={gameRounds}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowTicTacToe(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -885,20 +890,22 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <TypingRaceInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          timeLimit={gameTimeLimit}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowTypingRace(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <TypingRaceInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            timeLimit={gameTimeLimit}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowTypingRace(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -913,20 +920,22 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <IdentifyPictureInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          roundsTotal={gamePictureCount}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowIdentifyPicture(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <IdentifyPictureInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            roundsTotal={gamePictureCount}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowIdentifyPicture(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -941,20 +950,22 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <GuessAnimalSoundInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          roundsTotal={gameAnimalSoundRounds}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowGuessAnimalSound(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <GuessAnimalSoundInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            roundsTotal={gameAnimalSoundRounds}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowGuessAnimalSound(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -969,22 +980,24 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <WhackAMoleInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          durationSec={[30, 60, 120].includes(gameTimeLimit) ? gameTimeLimit : 60}
-          gridSize={[3, 5, 7].includes(gameWhackGrid) ? gameWhackGrid : 5}
-          difficultyLevel={gameWhackDifficultyLevel >= 1 && gameWhackDifficultyLevel <= 10 ? gameWhackDifficultyLevel : 6}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowWhackAMole(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <WhackAMoleInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            durationSec={[30, 60, 120].includes(gameTimeLimit) ? gameTimeLimit : 60}
+            gridSize={[3, 5, 7].includes(gameWhackGrid) ? gameWhackGrid : 5}
+            difficultyLevel={gameWhackDifficultyLevel >= 1 && gameWhackDifficultyLevel <= 10 ? gameWhackDifficultyLevel : 6}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowWhackAMole(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -999,20 +1012,22 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <ChessInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          timeControl={chessTimeControl}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowChess(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <ChessInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            timeControl={chessTimeControl}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowChess(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -1027,20 +1042,22 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <TapRaceInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          durationSec={[15, 30, 60, 120].includes(gameTapRaceDuration) ? gameTapRaceDuration : 30}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowTapRace(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <TapRaceInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            durationSec={[15, 30, 60, 120].includes(gameTapRaceDuration) ? gameTapRaceDuration : 30}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowTapRace(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -1055,20 +1072,22 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <RockPaperScissorsInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          roundsTotal={[5, 10, 15, 20, 30].includes(gameRpsRounds) ? gameRpsRounds : 10}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowRockPaperScissors(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <RockPaperScissorsInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            roundsTotal={[5, 10, 15, 20, 30].includes(gameRpsRounds) ? gameRpsRounds : 10}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowRockPaperScissors(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -1083,20 +1102,22 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <GuessCountryFlagInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          roundsTotal={gameCountryFlagRounds}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowGuessCountryFlag(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <GuessCountryFlagInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            roundsTotal={gameCountryFlagRounds}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowGuessCountryFlag(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -1111,19 +1132,21 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <BattleshipInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowBattleship(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <BattleshipInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowBattleship(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -1138,19 +1161,21 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <CarromBoardInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowCarromBoard(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <CarromBoardInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowCarromBoard(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
@@ -1165,20 +1190,22 @@ function GameTabContentInner(
     }
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <ScribbleInCall
-          sendGameMessage={sendGameMessage}
-          registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
-          initiator={gameInitiator}
-          roundsTotal={gameRounds}
-          myName={userName}
-          peerName={peerUsername}
-          onClose={() => {
-            sendGameMessage({ type: 'gameEnd' })
-            setShowScribble(false)
-            onGameEndByUser?.()
-          }}
-          embedded
-        />
+        <LazyGamePanel>
+          <ScribbleInCall
+            sendGameMessage={sendGameMessage}
+            registerMessageHandler={(cb) => { gameMessageHandlerRef.current = cb }}
+            initiator={gameInitiator}
+            roundsTotal={gameRounds}
+            myName={userName}
+            peerName={peerUsername}
+            onClose={() => {
+              sendGameMessage({ type: 'gameEnd' })
+              setShowScribble(false)
+              onGameEndByUser?.()
+            }}
+            embedded
+          />
+        </LazyGamePanel>
       </div>
     )
   }
