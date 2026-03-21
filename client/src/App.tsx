@@ -8,7 +8,7 @@ import TermsPage from './components/legal/TermsPage'
 import PrivacyPolicyPage from './components/legal/PrivacyPolicyPage'
 import SafetyPage from './components/legal/SafetyPage'
 import HelpCenterPage from './components/legal/HelpCenterPage'
-import { AppContext, type AppContextValue } from './context/AppContext'
+import { AppContext, type AppContextValue, type LiveCountryBreakdownEntry } from './context/AppContext'
 import type { AuthUser } from './lib/authApi'
 import { fetchMe, getStoredUser, updateStoredUser } from './lib/authApi'
 import { ROUTES } from './routes'
@@ -55,6 +55,7 @@ export default function App() {
   const [onlineCount, setOnlineCount] = useState(0)
   const [queueCount, setQueueCount] = useState(0)
   const [countryCount, setCountryCount] = useState(0)
+  const [liveCountryBreakdown, setLiveCountryBreakdown] = useState<LiveCountryBreakdownEntry[]>([])
   const [isInCall, setIsInCall] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null)
@@ -173,6 +174,7 @@ export default function App() {
         count?: number
         queueCount?: number
         countryCount?: number
+        countryBreakdown?: unknown
         userName?: string
         message?: string
       }
@@ -203,6 +205,22 @@ export default function App() {
         setOnlineCount(msg.count ?? 0)
         if (msg.queueCount !== undefined) setQueueCount(msg.queueCount)
         setCountryCount(msg.countryCount ?? 0)
+        const raw = msg.countryBreakdown
+        const next: LiveCountryBreakdownEntry[] = []
+        if (Array.isArray(raw)) {
+          for (const row of raw) {
+            if (!row || typeof row !== 'object') continue
+            const o = row as { country?: unknown; count?: unknown }
+            if (typeof o.country !== 'string') continue
+            const c = o.country.trim()
+            if (!c) continue
+            const n =
+              typeof o.count === 'number' && Number.isFinite(o.count) ? Math.max(0, Math.floor(o.count)) : 0
+            if (n > 0) next.push({ country: c, count: n })
+          }
+        }
+        next.sort((a, b) => b.count - a.count || a.country.localeCompare(b.country))
+        setLiveCountryBreakdown(next)
       }
       if (msg.type === 'queueCount') {
         setQueueCount(msg.count ?? 0)
@@ -375,6 +393,7 @@ export default function App() {
     onlineCount,
     queueCount,
     countryCount,
+    liveCountryBreakdown,
     userId,
     userName,
     notificationPermission,

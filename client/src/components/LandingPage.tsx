@@ -474,14 +474,16 @@ export default function LandingPage() {
                         {/* Main hero image / gif */}
                         <div className="relative z-10 w-[280px] h-[280px] md:w-[360px] md:h-[360px] rounded-3xl overflow-hidden shadow-2xl shadow-indigo-900/40 anim-float">
                             <picture>
-                                <source srcSet="/images/animated.min.gif" type="image/gif" />
+                                <source srcSet="/images/animated.gif" type="image/gif" />
                                 <img
-                                    src="/images/animated.min.gif"
+                                    ref={(el) => {
+                                        el?.setAttribute('fetchpriority', 'high')
+                                    }}
+                                    src="/images/animated.gif"
                                     alt="Oolo in action"
                                     className="w-full h-full object-cover"
                                     loading="eager"
                                     decoding="async"
-                                    fetchPriority="high"
                                 />
                             </picture>
                             <div className={`absolute inset-0 bg-gradient-to-t ${th.overlayGrad} via-transparent to-transparent`} />

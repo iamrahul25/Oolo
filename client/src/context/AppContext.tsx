@@ -7,11 +7,18 @@ export interface LobbyNotification {
   shownAt: number
 }
 
+/** Live connected users per country (from signaling server). */
+export interface LiveCountryBreakdownEntry {
+  country: string
+  count: number
+}
+
 export interface AppContextValue {
   ws: WebSocket | null
   onlineCount: number
   queueCount: number
   countryCount: number
+  liveCountryBreakdown: LiveCountryBreakdownEntry[]
   userId: string | null
   userName: string
   notificationPermission: NotificationPermission | null

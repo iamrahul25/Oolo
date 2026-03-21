@@ -15,6 +15,7 @@ import { useTheme } from '../../context/ThemeContext'
 import { useApp } from '../../context/AppContext'
 import { ROUTES } from '../../routes'
 import SettingsModal from '../settings/SettingsModal'
+import LiveCountryStatsColumn from './LiveCountryStatsColumn'
 
 /**
  * Sign-in layout uses same palette as LandingPage.
@@ -108,7 +109,7 @@ const MATCH_COUNTRIES = [
 
 export default function SignInPage() {
   const { theme, isDark, setTheme } = useTheme()
-  const { handleSignIn, handleLogout, onlineCount, queueCount, countryCount } = useApp()
+  const { handleSignIn, handleLogout, onlineCount, queueCount, countryCount, liveCountryBreakdown } = useApp()
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
   const [continueLoading, setContinueLoading] = useState(false)
@@ -448,10 +449,11 @@ export default function SignInPage() {
             <div className="font-bold text-lg">{(queueCount || 0).toLocaleString()}</div>
             <div className="opacity-80">Waiting in Lobby</div>
           </div>
-          <div className="text-center">
-              <div className="font-bold text-lg">{(countryCount || 0).toLocaleString()}</div>
-            <div className="opacity-80">Countries</div>
-          </div>
+          <LiveCountryStatsColumn
+            countryCount={countryCount || 0}
+            breakdown={liveCountryBreakdown}
+            isDark={isDark}
+          />
         </div>
         </div>
         </div>

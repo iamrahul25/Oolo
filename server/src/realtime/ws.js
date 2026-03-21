@@ -45,17 +45,20 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicK
     const count = clients.size
     const queueCount = waitingQueue.length
 
-    // Distinct countries among connected users who have provided a country.
-    const distinctCountries = new Set()
+    // Distinct countries + per-country tallies among connected users who provided a country.
+    const countryTally = new Map()
     for (const country of userCountries.values()) {
       if (typeof country !== 'string') continue
       const trimmed = country.trim()
       if (!trimmed) continue
-      distinctCountries.add(trimmed)
+      countryTally.set(trimmed, (countryTally.get(trimmed) || 0) + 1)
     }
-    const countryCount = distinctCountries.size
+    const countryCount = countryTally.size
+    const countryBreakdown = Array.from(countryTally.entries())
+      .map(([c, n]) => ({ country: c, count: n }))
+      .sort((a, b) => b.count - a.count || a.country.localeCompare(b.country))
 
-    const msg = JSON.stringify({ type: 'onlineCount', count, queueCount, countryCount })
+    const msg = JSON.stringify({ type: 'onlineCount', count, queueCount, countryCount, countryBreakdown })
     log(`Broadcasting online count: ${count}, queue: ${queueCount}`, 'info')
     for (const ws of clients.values()) {
       if (ws.readyState === WebSocket.OPEN) ws.send(msg)
