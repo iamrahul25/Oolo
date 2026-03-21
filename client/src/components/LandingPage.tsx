@@ -30,11 +30,20 @@ import {
     Hand,
     ChevronDown,
     X,
-    Menu
+    Menu,
+    ShieldAlert,
+    Users,
+    Globe2,
+    BarChart3,
+    Crown
 } from 'lucide-react'
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
+type BeforeInstallPromptLike = Event & {
+    prompt: () => Promise<void>
+    userChoice: Promise<{ outcome: string }>
+}
 
 /* ------------------------------------------------------------------ */
 /*  Intersection‑Observer hook for scroll‑triggered animations         */
@@ -140,11 +149,36 @@ const STEPS = [
 ]
 
 const UPCOMING = [
-    { emoji: '🚫', title: 'AI Nudity Detection', desc: 'Automatic content moderation powered by AI.' },
-    { emoji: '👥', title: 'Gender Filter', desc: 'Choose who you want to be matched with.' },
-    { emoji: '🌍', title: 'Country Selection', desc: 'Connect with people from specific regions.' },
-    { emoji: '📊', title: 'User Reputation', desc: 'Community-driven trust and safety scores.' },
-    { emoji: '🎁', title: 'Premium Features', desc: 'Ad-free experience with advanced filters.' },
+    {
+        icon: ShieldAlert,
+        title: 'AI Nudity Detection',
+        desc: 'Automatic content moderation powered by AI.',
+        gradient: 'from-rose-500 to-orange-500',
+    },
+    {
+        icon: Users,
+        title: 'Gender Filter',
+        desc: 'Choose who you want to be matched with.',
+        gradient: 'from-sky-500 to-blue-500',
+    },
+    {
+        icon: Globe2,
+        title: 'Country Selection',
+        desc: 'Connect with people from specific regions.',
+        gradient: 'from-teal-500 to-emerald-500',
+    },
+    {
+        icon: BarChart3,
+        title: 'User Reputation',
+        desc: 'Community-driven trust and safety scores.',
+        gradient: 'from-violet-500 to-fuchsia-500',
+    },
+    {
+        icon: Crown,
+        title: 'Premium Features',
+        desc: 'Ad-free experience with advanced filters.',
+        gradient: 'from-amber-500 to-yellow-400',
+    },
 ]
 
 /* ------------------------------------------------------------------ */
@@ -155,6 +189,9 @@ export default function LandingPage() {
     const { onlineCount = 0 } = useApp()
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
     const [scrolled, setScrolled] = useState(false)
+    const [pwaDeferredPrompt, setPwaDeferredPrompt] = useState<BeforeInstallPromptLike | null>(null)
+    const [pwaInstallable, setPwaInstallable] = useState(false)
+    const [pwaAlreadyInstalled, setPwaAlreadyInstalled] = useState(false)
     const { isDark, toggleTheme } = useTheme()
 
     useEffect(() => {
@@ -162,6 +199,50 @@ export default function LandingPage() {
         window.addEventListener('scroll', onScroll, { passive: true })
         return () => window.removeEventListener('scroll', onScroll)
     }, [])
+
+    useEffect(() => {
+        const standalone =
+            window.matchMedia('(display-mode: standalone)').matches ||
+            (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
+            document.referrer.includes('android-app://')
+        setPwaAlreadyInstalled(standalone)
+        if (standalone) return
+        const handler = (e: Event) => {
+            e.preventDefault()
+            setPwaDeferredPrompt(e as BeforeInstallPromptLike)
+            setPwaInstallable(true)
+        }
+        window.addEventListener('beforeinstallprompt', handler)
+        return () => window.removeEventListener('beforeinstallprompt', handler)
+    }, [])
+
+    const handlePwaInstall = async () => {
+        if (!pwaDeferredPrompt) return
+        await pwaDeferredPrompt.prompt()
+        const { outcome } = await pwaDeferredPrompt.userChoice
+        if (outcome === 'accepted') {
+            setPwaInstallable(false)
+            setPwaDeferredPrompt(null)
+        }
+    }
+
+    const shareInstallUrl = async () => {
+        if (typeof navigator.share !== 'function') return
+        try {
+            await navigator.share({ title: 'Oolo', url: window.location.href })
+        } catch {
+            /* user dismissed or share failed */
+        }
+    }
+
+    /** Chromium-style install when available; otherwise open the system share sheet (e.g. Android). */
+    const handleInstallOrShare = async () => {
+        if (pwaDeferredPrompt) {
+            await handlePwaInstall()
+            return
+        }
+        await shareInstallUrl()
+    }
 
     /* ---------- theme helpers ---------- */
     const th = {
@@ -193,6 +274,7 @@ export default function LandingPage() {
     const featRef     = useOnScreen()
     const gamesRef    = useOnScreen()
     const stepsRef    = useOnScreen()
+    const pwaRef      = useOnScreen()
     const upcomingRef = useOnScreen()
     const safetyRef   = useOnScreen()
     const statsRef    = useOnScreen()
@@ -333,6 +415,7 @@ export default function LandingPage() {
                         <a href="#features" className={th.navLink}>Features</a>
                         <a href="#games"    className={th.navLink}>Games</a>
                         <a href="#how"      className={th.navLink}>How It Works</a>
+                        <a href="#install"  className={th.navLink}>Install</a>
                         <a href="#upcoming" className={th.navLink}>Upcoming</a>
                     </div>
 
@@ -392,6 +475,7 @@ export default function LandingPage() {
                         <a href="#features" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Features</a>
                         <a href="#games"    className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Games</a>
                         <a href="#how"      className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>How It Works</a>
+                        <a href="#install"  className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Install</a>
                         <a href="#upcoming" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Upcoming</a>
                         <button
                             onClick={() => { setMobileMenuOpen(false); navigate(ROUTES.SIGN_IN) }}
@@ -689,8 +773,147 @@ export default function LandingPage() {
                 </div>
             </section>
 
+            {/* ============== INSTALL PWA ============== */}
+            <section id="install" className="py-24 md:py-36 relative overflow-hidden" ref={pwaRef.ref}>
+                <div className="absolute inset-0 -z-10">
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/30 to-transparent" />
+                    <div className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-indigo-600/5 blur-[120px]" />
+                </div>
+                <div className="max-w-7xl mx-auto px-6">
+                    <div className={`flex flex-col lg:flex-row items-center gap-14 lg:gap-20 ${pwaRef.visible ? '' : 'opacity-0'}`}>
+                        <div className={`flex-1 w-full max-w-xl transition-all duration-700 ${pwaRef.visible ? 'anim-slide-left' : 'opacity-0 -translate-x-16'}`}>
+                            <span className="inline-block px-4 py-1 rounded-full bg-indigo-500/10 text-indigo-400 text-xs font-semibold uppercase tracking-wider mb-4">
+                                Progressive Web App
+                            </span>
+                            <h2 className="text-4xl md:text-5xl font-black mb-4">
+                                Install Oolo{' '}
+                                <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">
+                                    as an App
+                                </span>
+                            </h2>
+                            <p className={`mb-8 text-lg leading-relaxed ${th.textSec}`}>
+                                Enjoy a seamless, fullscreen experience across all your devices. Install it on <strong>iOS</strong> and <strong>Android</strong>, or pin it to your desktop (Mac/Windows) for one-click access.
+                            </p>
+                            {pwaAlreadyInstalled ? (
+                                <p
+                                    className={`mb-8 rounded-2xl border px-5 py-4 text-base font-semibold leading-relaxed ${isDark ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}
+                                    role="status"
+                                >
+                                    You have already installed Oolo as an App
+                                </p>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => void handleInstallOrShare()}
+                                    className={`mb-8 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-8 py-3.5 text-base font-bold text-white shadow-lg shadow-indigo-500/25 transition-all hover:from-indigo-500 hover:to-violet-500 hover:shadow-indigo-500/35 ${pwaInstallable ? `ring-2 ring-indigo-400/60 ring-offset-2 ${isDark ? 'ring-offset-[#09090f]' : 'ring-offset-[#f4f6ff]'}` : ''}`}
+                                    aria-label="Install Oolo as an app"
+                                >
+                                    <Smartphone size={20} aria-hidden />
+                                    Install
+                                </button>
+                            )}
+                        </div>
+                        <div className={`flex-1 flex w-full justify-center transition-all duration-700 ${pwaRef.visible ? 'anim-slide-right' : 'opacity-0 translate-x-16'}`}>
+                            <div className="relative w-full max-w-[340px] md:max-w-[400px]">
+                                <div className={`overflow-hidden rounded-3xl border ${th.border}`}>
+                                    <img
+                                        src="/images/pwa-phone-demo-img.webp"
+                                        alt="Installing Oolo as a PWA on a phone — add to home screen"
+                                        className="h-auto w-full object-cover"
+                                        loading="lazy"
+                                        decoding="async"
+                                    />
+                                </div>
+                                <div className="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-indigo-600/15 to-violet-600/15 blur-2xl" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {/* ============== UPCOMING ============== */}
+            <section id="upcoming" className="py-24 md:py-32 relative overflow-hidden" ref={upcomingRef.ref}>
+                {/* subtle divider line above Upcoming */}
+                <div className="absolute inset-0 -z-10 pointer-events-none">
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
+                    <div
+                        className={`absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent to-transparent ${isDark ? 'via-white/20' : 'via-gray-400/45'}`}
+                    />
+                </div>
+                <div className="max-w-5xl mx-auto px-6">
+                    <div className={`text-center mb-16 transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                        <span className="inline-block px-4 py-1 rounded-full bg-violet-500/10 text-violet-400 text-xs font-semibold uppercase tracking-wider mb-4">Coming Soon</span>
+                        <h2 className="text-4xl md:text-5xl font-black">
+                            What&apos;s{' '}
+                            <span className="bg-gradient-to-r from-violet-400 to-pink-400 bg-clip-text text-transparent">next</span>
+                        </h2>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {UPCOMING.map((u, i) => (
+                            <div
+                                key={i}
+                                className={`${th.glass} rounded-2xl p-7 card-hover group transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
+                                style={{ animationDelay: `${i * 0.1}s` }}
+                            >
+                                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${u.gradient} flex items-center justify-center mb-5 shadow-lg group-hover:scale-110 transition-transform`}>
+                                    <u.icon size={22} className="text-white" strokeWidth={2} />
+                                </div>
+                                <h3 className="text-lg font-bold mb-2">{u.title}</h3>
+                                <p className={`text-sm leading-relaxed ${th.textSec}`}>{u.desc}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </section>
+
+            {/* ============== SAFETY ============== */}
+            <section className="py-24 md:py-32 relative overflow-hidden" ref={safetyRef.ref}>
+                <div className="max-w-4xl mx-auto px-6">
+                    <div className={`text-center mb-12 transition-all duration-700 ${safetyRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                        <span className="inline-block px-4 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-4">
+                            Trust & safety
+                        </span>
+                        <h2 className="text-4xl md:text-5xl font-black">
+                            Safety{' '}
+                            <span className="bg-gradient-to-r from-emerald-400 to-green-400 bg-clip-text text-transparent">first</span>
+                        </h2>
+                    </div>
+                    <div
+                        className={`${th.glass} rounded-3xl p-10 md:p-14 transition-all duration-700 ${safetyRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
+                        style={{ animationDelay: '0.1s' }}
+                    >
+                        <div className="flex items-center gap-3 mb-6">
+                            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-green-500 flex items-center justify-center">
+                                <Shield size={22} className="text-white" />
+                            </div>
+                            <h3 className="text-xl md:text-2xl font-bold">Before you connect</h3>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-6">
+                            {[
+                                'Never share passwords, financial info, or private addresses.',
+                                'End the call immediately if someone makes you uncomfortable.',
+                                'Use the report button whenever something feels unsafe.',
+                                'You must be 18+ to use this platform.',
+                            ].map((tip, i) => (
+                                <div key={i} className="flex items-start gap-3">
+                                    <div className="mt-1 w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center flex-shrink-0">
+                                        <div className="w-2 h-2 rounded-full bg-emerald-400" />
+                                    </div>
+                                    <p className={`text-sm leading-relaxed ${th.safetyDot}`}>{tip}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             {/* ============== APP PREVIEW / CTA ============== */}
             <section className="py-24 md:py-32 relative overflow-hidden">
+                <div className="absolute inset-0 -z-10 pointer-events-none">
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/30 to-transparent" />
+                </div>
                 <div className="max-w-6xl mx-auto px-6 flex flex-col items-center text-center gap-10">
                     <div className="relative">
                         <div className={`w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-indigo-800/30 border ${th.border} anim-float`}>
@@ -722,70 +945,6 @@ export default function LandingPage() {
                         Start Now — It&apos;s Free
                         <ArrowRight size={20} className="transition-transform group-hover:translate-x-1" />
                     </button>
-                </div>
-            </section>
-
-            {/* ============== UPCOMING ============== */}
-            <section id="upcoming" className="py-24 md:py-32 relative overflow-hidden" ref={upcomingRef.ref}>
-                {/* subtle divider line between CTA and Upcoming */}
-                <div className="absolute inset-0 -z-10">
-                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
-                </div>
-                <div className="max-w-5xl mx-auto px-6">
-                    <div className={`text-center mb-16 transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
-                        <span className="inline-block px-4 py-1 rounded-full bg-violet-500/10 text-violet-400 text-xs font-semibold uppercase tracking-wider mb-4">Coming Soon</span>
-                        <h2 className="text-4xl md:text-5xl font-black">
-                            What&apos;s{' '}
-                            <span className="bg-gradient-to-r from-violet-400 to-pink-400 bg-clip-text text-transparent">next</span>
-                        </h2>
-                    </div>
-
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {UPCOMING.map((u, i) => (
-                            <div
-                                key={i}
-                                className={`${th.glass} rounded-2xl p-7 card-hover transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
-                                style={{ animationDelay: `${i * 0.1}s` }}
-                            >
-                                <span className="text-3xl mb-4 block">{u.emoji}</span>
-                                <h3 className="text-lg font-bold mb-2">{u.title}</h3>
-                                <p className={`text-sm leading-relaxed ${th.textSec}`}>{u.desc}</p>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
-            {/* ============== SAFETY ============== */}
-            <section className="py-24 md:py-32 relative overflow-hidden" ref={safetyRef.ref}>
-                {/* subtle divider line between the previous section and Safety */}
-                <div className="absolute inset-0 -z-10">
-                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-emerald-500/30 to-transparent" />
-                </div>
-                <div className="max-w-4xl mx-auto px-6">
-                    <div className={`${th.glass} rounded-3xl p-10 md:p-14 transition-all duration-700 ${safetyRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
-                        <div className="flex items-center gap-3 mb-6">
-                            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-green-500 flex items-center justify-center">
-                                <Shield size={22} className="text-white" />
-                            </div>
-                            <h2 className="text-2xl md:text-3xl font-black">Safety First</h2>
-                        </div>
-                        <div className="grid sm:grid-cols-2 gap-6">
-                            {[
-                                'Never share passwords, financial info, or private addresses.',
-                                'End the call immediately if someone makes you uncomfortable.',
-                                'Use the report button whenever something feels unsafe.',
-                                'You must be 18+ to use this platform.',
-                            ].map((tip, i) => (
-                                <div key={i} className="flex items-start gap-3">
-                                    <div className="mt-1 w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center flex-shrink-0">
-                                        <div className="w-2 h-2 rounded-full bg-emerald-400" />
-                                    </div>
-                                    <p className={`text-sm leading-relaxed ${th.safetyDot}`}>{tip}</p>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
                 </div>
             </section>
 

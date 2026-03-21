@@ -87,7 +87,7 @@ async function start() {
 
   server.listen(PORT, () => {
     log(`🚀 HTTP + WebSocket server on port ${PORT}`, 'success')
-    log(`   REST: http://0.0.0.0:${PORT}/api/health  POST /auth/google  GET /api/me (Bearer JWT)`, 'info')
+    log(`   REST: GET /health  GET /api/health  POST /auth/google  GET /api/me (Bearer JWT)`, 'info')
     log(`   WS:   ws://0.0.0.0:${PORT}`, 'info')
     log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`, 'info')
   })
