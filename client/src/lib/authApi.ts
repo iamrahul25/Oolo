@@ -8,6 +8,61 @@ export function getApiBaseUrl(): string {
   return url.replace(/\/$/, '')
 }
 
+/** API host for lightweight checks when env may be unset (same default as App.tsx). */
+export function getSignalingServerBaseUrlOrFallback(): string {
+  const url = import.meta.env.VITE_SIGNALING_SERVER_URL as string | undefined
+  return (url || 'http://localhost:4001').replace(/\/$/, '')
+}
+
+export type BackendHealthResult =
+  | { ok: true; message?: string }
+  | { ok: false; message: string }
+
+/**
+ * GET /health — confirms the backend process is up and responding.
+ */
+export async function fetchBackendHealth(): Promise<BackendHealthResult> {
+  const base = getSignalingServerBaseUrlOrFallback()
+  const controller = new AbortController()
+  const timeoutMs = 8000
+  const t = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${base}/health`, {
+      method: 'GET',
+      signal: controller.signal,
+      credentials: 'omit',
+    })
+    window.clearTimeout(t)
+    if (!res.ok) {
+      return {
+        ok: false,
+        message: `Server responded with HTTP ${res.status}. It may still be starting or misconfigured.`,
+      }
+    }
+    let data: unknown
+    try {
+      data = await res.json()
+    } catch {
+      return { ok: false, message: 'Server returned an invalid health response.' }
+    }
+    const body = data as { ok?: unknown; status?: unknown; message?: unknown }
+    if (body.ok === true || body.status === 'ok') {
+      const msg = typeof body.message === 'string' ? body.message : 'Server is running.'
+      return { ok: true, message: msg }
+    }
+    return { ok: false, message: 'Server health check did not confirm the API is ready.' }
+  } catch (e) {
+    window.clearTimeout(t)
+    const aborted = e instanceof Error && e.name === 'AbortError'
+    return {
+      ok: false,
+      message: aborted
+        ? 'The server did not respond in time. It may be offline or unreachable.'
+        : 'Cannot reach the Oolo server. It may be offline — check your network or start the backend. We’ll keep retrying.',
+    }
+  }
+}
+
 const TOKEN_KEY = 'oolo_auth_token'
 const USER_KEY = 'oolo_auth_user'
 

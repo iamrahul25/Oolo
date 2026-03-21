@@ -30,7 +30,12 @@ import {
     Hand,
     ChevronDown,
     X,
-    Menu
+    Menu,
+    ShieldAlert,
+    Users,
+    Globe2,
+    BarChart3,
+    Crown
 } from 'lucide-react'
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -144,11 +149,36 @@ const STEPS = [
 ]
 
 const UPCOMING = [
-    { emoji: '🚫', title: 'AI Nudity Detection', desc: 'Automatic content moderation powered by AI.' },
-    { emoji: '👥', title: 'Gender Filter', desc: 'Choose who you want to be matched with.' },
-    { emoji: '🌍', title: 'Country Selection', desc: 'Connect with people from specific regions.' },
-    { emoji: '📊', title: 'User Reputation', desc: 'Community-driven trust and safety scores.' },
-    { emoji: '🎁', title: 'Premium Features', desc: 'Ad-free experience with advanced filters.' },
+    {
+        icon: ShieldAlert,
+        title: 'AI Nudity Detection',
+        desc: 'Automatic content moderation powered by AI.',
+        gradient: 'from-rose-500 to-orange-500',
+    },
+    {
+        icon: Users,
+        title: 'Gender Filter',
+        desc: 'Choose who you want to be matched with.',
+        gradient: 'from-sky-500 to-blue-500',
+    },
+    {
+        icon: Globe2,
+        title: 'Country Selection',
+        desc: 'Connect with people from specific regions.',
+        gradient: 'from-teal-500 to-emerald-500',
+    },
+    {
+        icon: BarChart3,
+        title: 'User Reputation',
+        desc: 'Community-driven trust and safety scores.',
+        gradient: 'from-violet-500 to-fuchsia-500',
+    },
+    {
+        icon: Crown,
+        title: 'Premium Features',
+        desc: 'Ad-free experience with advanced filters.',
+        gradient: 'from-amber-500 to-yellow-400',
+    },
 ]
 
 /* ------------------------------------------------------------------ */
@@ -805,8 +835,11 @@ export default function LandingPage() {
             {/* ============== UPCOMING ============== */}
             <section id="upcoming" className="py-24 md:py-32 relative overflow-hidden" ref={upcomingRef.ref}>
                 {/* subtle divider line above Upcoming */}
-                <div className="absolute inset-0 -z-10">
+                <div className="absolute inset-0 -z-10 pointer-events-none">
                     <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
+                    <div
+                        className={`absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent to-transparent ${isDark ? 'via-white/20' : 'via-gray-400/45'}`}
+                    />
                 </div>
                 <div className="max-w-5xl mx-auto px-6">
                     <div className={`text-center mb-16 transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
@@ -821,10 +854,12 @@ export default function LandingPage() {
                         {UPCOMING.map((u, i) => (
                             <div
                                 key={i}
-                                className={`${th.glass} rounded-2xl p-7 card-hover transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
+                                className={`${th.glass} rounded-2xl p-7 card-hover group transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
                                 style={{ animationDelay: `${i * 0.1}s` }}
                             >
-                                <span className="text-3xl mb-4 block">{u.emoji}</span>
+                                <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${u.gradient} flex items-center justify-center mb-5 shadow-lg group-hover:scale-110 transition-transform`}>
+                                    <u.icon size={22} className="text-white" strokeWidth={2} />
+                                </div>
                                 <h3 className="text-lg font-bold mb-2">{u.title}</h3>
                                 <p className={`text-sm leading-relaxed ${th.textSec}`}>{u.desc}</p>
                             </div>
@@ -835,17 +870,25 @@ export default function LandingPage() {
 
             {/* ============== SAFETY ============== */}
             <section className="py-24 md:py-32 relative overflow-hidden" ref={safetyRef.ref}>
-                {/* subtle divider line between the previous section and Safety */}
-                <div className="absolute inset-0 -z-10">
-                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-emerald-500/30 to-transparent" />
-                </div>
                 <div className="max-w-4xl mx-auto px-6">
-                    <div className={`${th.glass} rounded-3xl p-10 md:p-14 transition-all duration-700 ${safetyRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                    <div className={`text-center mb-12 transition-all duration-700 ${safetyRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                        <span className="inline-block px-4 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-4">
+                            Trust & safety
+                        </span>
+                        <h2 className="text-4xl md:text-5xl font-black">
+                            Safety{' '}
+                            <span className="bg-gradient-to-r from-emerald-400 to-green-400 bg-clip-text text-transparent">first</span>
+                        </h2>
+                    </div>
+                    <div
+                        className={`${th.glass} rounded-3xl p-10 md:p-14 transition-all duration-700 ${safetyRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
+                        style={{ animationDelay: '0.1s' }}
+                    >
                         <div className="flex items-center gap-3 mb-6">
                             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-green-500 flex items-center justify-center">
                                 <Shield size={22} className="text-white" />
                             </div>
-                            <h2 className="text-2xl md:text-3xl font-black">Safety First</h2>
+                            <h3 className="text-xl md:text-2xl font-bold">Before you connect</h3>
                         </div>
                         <div className="grid sm:grid-cols-2 gap-6">
                             {[
@@ -868,6 +911,9 @@ export default function LandingPage() {
 
             {/* ============== APP PREVIEW / CTA ============== */}
             <section className="py-24 md:py-32 relative overflow-hidden">
+                <div className="absolute inset-0 -z-10 pointer-events-none">
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/30 to-transparent" />
+                </div>
                 <div className="max-w-6xl mx-auto px-6 flex flex-col items-center text-center gap-10">
                     <div className="relative">
                         <div className={`w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-indigo-800/30 border ${th.border} anim-float`}>

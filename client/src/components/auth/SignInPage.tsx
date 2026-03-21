@@ -9,6 +9,7 @@ import {
   getStoredToken,
   getStoredUser,
   clearAuthSession,
+  fetchBackendHealth,
 } from '../../lib/authApi'
 import { getMatchFilters, setMatchFilters } from '../../lib/matchFilters'
 import { useTheme } from '../../context/ThemeContext'
@@ -121,9 +122,11 @@ function SignInPageContent() {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
+  /** null = still checking; only enable “Continue as” when true */
+  const [backendReachable, setBackendReachable] = useState<boolean | null>(null)
+  const [backendHealthMessage, setBackendHealthMessage] = useState('')
 
   const storedUser = getStoredUser()
-  const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
   const continueAsName = displayNameFromUser(storedUser)
 
   const initialMatchFilters = getMatchFilters()
@@ -142,6 +145,34 @@ function SignInPageContent() {
       // ignore
     }
   }, [])
+
+  const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
+
+  useEffect(() => {
+    if (!hasStoredSession) {
+      setBackendReachable(null)
+      setBackendHealthMessage('')
+      return
+    }
+    let cancelled = false
+    async function ping() {
+      const r = await fetchBackendHealth()
+      if (cancelled) return
+      setBackendReachable(r.ok)
+      setBackendHealthMessage(r.ok ? '' : r.message)
+    }
+    void ping()
+    const interval = window.setInterval(() => void ping(), 12000)
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void ping()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      cancelled = true
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [hasStoredSession])
 
   const handleContinueAsSignedInUser = () => {
     if (!storedUser || continueLoading) return
@@ -212,7 +243,8 @@ function SignInPageContent() {
     : 'w-full border border-gray-300 text-gray-700 font-semibold py-3 px-6 rounded-2xl hover:bg-gray-50 hover:border-red-300 hover:text-red-600 transition-all mb-2 flex items-center justify-center gap-2 cursor-pointer'
 
   const footerTextClass = 'flex items-center justify-center gap-2 text-sm text-gray-500'
-  const statsClass = 'mt-8 flex justify-center gap-6 text-sm text-gray-500'
+  const statsClass =
+    'mt-8 flex justify-center gap-6 text-sm text-gray-500 pb-[max(7rem,env(safe-area-inset-bottom,0px)+4rem)] md:pb-10'
 
   const selectBaseClass =
     'w-full px-4 py-3 pr-10 rounded-2xl border-2 text-sm font-medium appearance-none transition-all focus:outline-none cursor-pointer'
@@ -364,7 +396,8 @@ function SignInPageContent() {
                 type="button"
                 onClick={handleContinueAsSignedInUser}
                 className={primaryBtnClass}
-                disabled={continueLoading}
+                disabled={continueLoading || backendReachable !== true}
+                aria-busy={continueLoading}
               >
                 {continueLoading && (
                   <span
@@ -377,6 +410,24 @@ function SignInPageContent() {
                   <span className="font-bold ml-0.5">{continueAsName}</span>
                 </span>
               </button>
+              {backendReachable === null && (
+                <p
+                  className={`text-sm text-center ${isDark ? 'text-gray-400' : 'text-gray-500'}`}
+                  role="status"
+                >
+                  Checking server connection…
+                </p>
+              )}
+              {backendReachable === false && (
+                <p
+                  className={`text-sm text-center leading-relaxed ${isDark ? 'text-amber-200/90' : 'text-amber-800'}`}
+                  role="alert"
+                >
+                  <span className="font-semibold block mb-1">Server unavailable</span>
+                  {backendHealthMessage ||
+                    'Waiting for the Oolo backend. Start the server or check your network — we retry automatically every few seconds.'}
+                </p>
+              )}
               {reportBlockError && (
                 <p className={`mt-2 text-sm ${isDark ? 'text-red-300' : 'text-red-600'} text-center`}>
                   {reportBlockError}
