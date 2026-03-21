@@ -471,22 +471,24 @@ export default function LandingPage() {
                         <div className="absolute w-[340px] h-[340px] md:w-[420px] md:h-[420px] rounded-full border border-indigo-500/10 anim-spin-slow" />
                         <div className="absolute w-[380px] h-[380px] md:w-[470px] md:h-[470px] rounded-full border border-violet-500/5 anim-spin-slow" style={{ animationDirection: 'reverse', animationDuration: '30s' }} />
 
-                        {/* Main hero image / gif */}
+                        {/* Main hero: video loop + poster (WebP) for fast LCP; GIF replaced for perf */}
                         <div className="relative z-10 w-[280px] h-[280px] md:w-[360px] md:h-[360px] rounded-3xl overflow-hidden shadow-2xl shadow-indigo-900/40 anim-float">
-                            <picture>
-                                <source srcSet="/images/animated.gif" type="image/gif" />
-                                <img
-                                    ref={(el) => {
-                                        el?.setAttribute('fetchpriority', 'high')
-                                    }}
-                                    src="/images/animated.gif"
-                                    alt="Oolo in action"
-                                    className="w-full h-full object-cover"
-                                    loading="eager"
-                                    decoding="async"
-                                />
-                            </picture>
-                            <div className={`absolute inset-0 bg-gradient-to-t ${th.overlayGrad} via-transparent to-transparent`} />
+                            <video
+                                className="w-full h-full object-cover"
+                                poster="/images/animated.webp"
+                                width={720}
+                                height={402}
+                                autoPlay
+                                muted
+                                loop
+                                playsInline
+                                preload="auto"
+                                aria-label="Oolo in action"
+                            >
+                                <source src="/images/hero-loop.webm" type="video/webm" />
+                                <source src="/images/hero-loop.mp4" type="video/mp4" />
+                            </video>
+                            <div className={`absolute inset-0 bg-gradient-to-t ${th.overlayGrad} via-transparent to-transparent pointer-events-none`} />
                         </div>
 
                         {/* Floating cards */}
