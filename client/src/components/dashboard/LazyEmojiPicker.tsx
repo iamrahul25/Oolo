@@ -1,3 +1,4 @@
+import React from 'react'
 import EmojiPicker, { Theme, type EmojiClickData } from 'emoji-picker-react'
 
 export type { EmojiClickData }
