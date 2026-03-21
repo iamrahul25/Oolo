@@ -38,6 +38,16 @@ cd client
 npm install
 ```
 
+### 3. Repository root (Git hooks)
+
+From the repo root, run once (after clone or when `package.json` at the root changes):
+
+```bash
+npm install
+```
+
+This enables a **pre-push** hook that runs client ESLint (`npm run lint` in `client/`). To push without the hook (emergencies only): `git push --no-verify`.
+
 ## Running the Application
 
 ### Start the Signaling Server
