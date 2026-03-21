@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Shield, LogOut } from 'lucide-react'
-import { GoogleLogin, type CredentialResponse } from '@react-oauth/google'
+import { GoogleOAuthProvider, GoogleLogin, type CredentialResponse } from '@react-oauth/google'
 import GlobalHeader from '../GlobalHeader'
 import type { AuthUser } from '../../lib/authApi'
 import {
@@ -107,7 +107,7 @@ const MATCH_COUNTRIES = [
   'Zimbabwe',
 ] as const
 
-export default function SignInPage() {
+function SignInPageContent() {
   const { theme, isDark, setTheme } = useTheme()
   const { handleSignIn, handleLogout, onlineCount, queueCount, countryCount, liveCountryBreakdown } = useApp()
   const [googleLoading, setGoogleLoading] = useState(false)
@@ -459,5 +459,18 @@ export default function SignInPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+export default function SignInPage() {
+  const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
+  if (!clientId) {
+    console.warn('VITE_GOOGLE_CLIENT_ID is not set; Google Sign-In will not work until configured.')
+    return <SignInPageContent />
+  }
+  return (
+    <GoogleOAuthProvider clientId={clientId}>
+      <SignInPageContent />
+    </GoogleOAuthProvider>
   )
 }
