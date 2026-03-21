@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Video, VideoOff, Mic, MicOff, SkipForward, PhoneOff, Maximize2, Minimize2, FlipHorizontal2, PictureInPicture2, Settings2 } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import { useTheme } from '../../context/ThemeContext'
@@ -15,6 +15,16 @@ const ICE_SERVERS = [
   { urls: 'stun:stun1.l.google.com:19302' }
 ]
 
+/** Thrown when `partner_left` or cancel invalidates an in-flight `startCall`. */
+class MatchSetupCancelledError extends Error {
+  constructor() {
+    super('Match setup cancelled')
+    this.name = 'MatchSetupCancelledError'
+  }
+}
+
+type MediaAccessModalKind = 'in_use' | 'permission' | 'generic'
+
 // Video quality presets
 const VIDEO_QUALITY_PRESETS = {
   '240p':  { width: 426,  height: 240,  frameRate: 30, maxBitrate: 300_000   },
@@ -27,6 +37,66 @@ type VideoQuality = keyof typeof VIDEO_QUALITY_PRESETS
 type VideoLayout = 'overlap' | 'side-by-side' | 'top-bottom'
 
 const CALL_SETTINGS_STORAGE_KEY = 'anyconnect-call-settings-v1'
+/** Legacy: tab only; migrated into CALL_PANEL_UI_STORAGE_KEY on load */
+const CALL_SIDE_PANEL_TAB_STORAGE_KEY = 'anyconnect-call-side-panel-tab-v1'
+const CALL_PANEL_UI_STORAGE_KEY = 'anyconnect-call-panel-ui-v1'
+
+const SIDE_PANEL_TABS = ['chat', 'game', 'peer', 'settings'] as const
+type SidePanelTab = (typeof SIDE_PANEL_TABS)[number]
+
+type StoredPanelUi = {
+  sidePanelTab: SidePanelTab
+  /** Mobile: chat/game/peer/settings sheet open */
+  mobilePanelOpen: boolean
+  /** Mobile: bottom Mute/Video/End/Next row expanded */
+  isMobileControlsCollapsed: boolean
+  /** Desktop: right column collapsed */
+  isPanelCollapsed: boolean
+}
+
+const DEFAULT_PANEL_UI: StoredPanelUi = {
+  sidePanelTab: 'chat',
+  mobilePanelOpen: false,
+  isMobileControlsCollapsed: false,
+  isPanelCollapsed: false,
+}
+
+let _storedPanelUiHydration: StoredPanelUi | null = null
+
+function readStoredPanelUi(): StoredPanelUi {
+  if (typeof window === 'undefined') return { ...DEFAULT_PANEL_UI }
+  if (_storedPanelUiHydration) return _storedPanelUiHydration
+  try {
+    const raw = window.localStorage.getItem(CALL_PANEL_UI_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<StoredPanelUi>
+      const out: StoredPanelUi = { ...DEFAULT_PANEL_UI }
+      if (parsed.sidePanelTab && (SIDE_PANEL_TABS as readonly string[]).includes(parsed.sidePanelTab)) {
+        out.sidePanelTab = parsed.sidePanelTab as SidePanelTab
+      }
+      if (typeof parsed.mobilePanelOpen === 'boolean') out.mobilePanelOpen = parsed.mobilePanelOpen
+      if (typeof parsed.isMobileControlsCollapsed === 'boolean') {
+        out.isMobileControlsCollapsed = parsed.isMobileControlsCollapsed
+      }
+      if (typeof parsed.isPanelCollapsed === 'boolean') out.isPanelCollapsed = parsed.isPanelCollapsed
+      _storedPanelUiHydration = out
+      return out
+    }
+  } catch {
+    /* ignore corrupt storage */
+  }
+  try {
+    const legacy = window.localStorage.getItem(CALL_SIDE_PANEL_TAB_STORAGE_KEY)
+    if (legacy && (SIDE_PANEL_TABS as readonly string[]).includes(legacy)) {
+      _storedPanelUiHydration = { ...DEFAULT_PANEL_UI, sidePanelTab: legacy as SidePanelTab }
+      return _storedPanelUiHydration
+    }
+  } catch {
+    /* ignore */
+  }
+  _storedPanelUiHydration = { ...DEFAULT_PANEL_UI }
+  return _storedPanelUiHydration
+}
 
 const DEFAULT_CALL_SETTINGS: {
   videoLayout: VideoLayout
@@ -92,8 +162,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [mobileVideoFullscreen, setMobileVideoFullscreen] = useState(false)
   const [hideNavBar, setHideNavBar] = useState(DEFAULT_CALL_SETTINGS.hideNavBar)
   const [hideUserInfo, setHideUserInfo] = useState(DEFAULT_CALL_SETTINGS.hideUserInfo)
-  const [isPanelCollapsed, setIsPanelCollapsed] = useState(false)
-  const [isMobileControlsCollapsed, setIsMobileControlsCollapsed] = useState(false)
+  const [isPanelCollapsed, setIsPanelCollapsed] = useState(() => readStoredPanelUi().isPanelCollapsed)
+  const [isMobileControlsCollapsed, setIsMobileControlsCollapsed] = useState(
+    () => readStoredPanelUi().isMobileControlsCollapsed,
+  )
   const [viewportHeight, setViewportHeight] = useState('100vh')
   const [localVideoPosition, setLocalVideoPosition] = useState({ x: null, y: null }) // null means use default (top-left)
   const [localVideoSize, setLocalVideoSize] = useState({ width: null, height: null }) // null means use default size
@@ -102,6 +174,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
   const [resizeStart, setResizeStart] = useState<{ x: number; y: number; width: number; height: number; startX?: number; startY?: number; corner?: string | null }>({ x: 0, y: 0, width: 0, height: 0 })
   const containerRef = useRef(null)
+  const sidePanelClipRef = useRef<HTMLDivElement | null>(null)
   const remoteVideoContainerRef = useRef(null)
   const mainContainerRef = useRef(null)
   const localVideoContainerRef = useRef(null)
@@ -128,13 +201,19 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const wsRef = useRef(ws)
   const pendingCandidatesRef = useRef<unknown[]>([])
   const isProcessingNextRef = useRef(false)
+  /** When true, data channel `onclose` must not auto–Next (intentional cleanup / new call). */
+  const intentionalPeerCleanupRef = useRef(false)
+  const handleNextRef = useRef<() => void>(() => {})
   const peerUsernameRef = useRef<string | null>(null)
   const isMatchedRef = useRef(false)
   const pendingSignalsRef = useRef<{ from: string; data: unknown }[]>([])
+  /** Server match id while camera/WebRTC is still starting; cleared when call is live or aborted. */
+  const pendingMatchPeerIdRef = useRef<string | null>(null)
   const gameMessageHandlerRef = useRef<((msg: unknown) => void) | null>(null)
 
+  const [mediaAccessModalKind, setMediaAccessModalKind] = useState<MediaAccessModalKind | null>(null)
   const [gameInvitePending, setGameInvitePending] = useState<GameInvitePending | null>(null)
-  const [sidePanelTab, setSidePanelTab] = useState('chat') // 'chat' | 'game' | 'peer'
+  const [sidePanelTab, setSidePanelTab] = useState<SidePanelTab>(() => readStoredPanelUi().sidePanelTab)
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
   const gameTabHandlersRef = useRef<GameTabContentRef | null>(null)
   const { theme, setTheme, toggleTheme } = useTheme()
@@ -163,6 +242,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
   const messageIdCounterRef = useRef(0)
   const acknowledgedPartnerMessageIdsRef = useRef<Set<string>>(new Set())
+  /** Dedupe incoming partner chat by id (guards duplicate DC handlers or double delivery) */
+  const receivedPartnerChatIdsRef = useRef(new Set<string>())
+  const setupDataChannelsRef = useRef(new WeakSet<RTCDataChannel>())
 
   // Resizable layout: panel width (px, desktop); video height % (mobile)
   const [panelWidth, setPanelWidth] = useState(DEFAULT_CALL_SETTINGS.panelWidth)
@@ -170,8 +252,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [mobileVideoHeightPercent, setMobileVideoHeightPercent] = useState(50) // % of body for video area on mobile
   const [isDraggingMobileDivider, setIsDraggingMobileDivider] = useState(false)
   const [isDesktopLayout, setIsDesktopLayout] = useState(typeof window !== 'undefined' && window.innerWidth >= 768)
-  // On mobile: panel (chat/game) hidden by default; open when user taps Chat or Game; close maximizes video
-  const [mobilePanelOpen, setMobilePanelOpen] = useState(false)
+  // On mobile: chat/game sheet; default from localStorage (preserved across visits)
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(() => readStoredPanelUi().mobilePanelOpen)
   const [isRemoteFlipped, setIsRemoteFlipped] = useState(false)
   const [isLocalFlipped, setIsLocalFlipped] = useState(false)
   const [videoLayout, setVideoLayout] = useState<VideoLayout>(DEFAULT_CALL_SETTINGS.videoLayout)
@@ -238,6 +320,26 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       // ignore quota / privacy errors
     }
   }, [videoLayout, maintainAspectRatio, videoQuality, hideNavBar, hideUserInfo, panelWidth, splitRatio])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const payload: StoredPanelUi = {
+      sidePanelTab,
+      mobilePanelOpen,
+      isMobileControlsCollapsed,
+      isPanelCollapsed,
+    }
+    try {
+      window.localStorage.setItem(CALL_PANEL_UI_STORAGE_KEY, JSON.stringify(payload))
+      try {
+        window.localStorage.removeItem(CALL_SIDE_PANEL_TAB_STORAGE_KEY)
+      } catch {
+        /* ignore */
+      }
+    } catch {
+      // ignore quota / privacy errors
+    }
+  }, [sidePanelTab, mobilePanelOpen, isMobileControlsCollapsed, isPanelCollapsed])
 
   const resetCallSettingsToDefault = useCallback(() => {
     setVideoLayout(DEFAULT_CALL_SETTINGS.videoLayout)
@@ -309,6 +411,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   // Panel divider drag: resize chat panel width
   useEffect(() => {
     if (!isDraggingPanelDivider) return
+    const prevBodyCursor = document.body.style.cursor
+    document.body.style.cursor = 'col-resize'
     const container = containerRef.current
     const onMove = (e) => {
       if (!container) return
@@ -324,6 +428,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     document.addEventListener('touchmove', onMove, { passive: false })
     document.addEventListener('touchend', onEnd)
     return () => {
+      document.body.style.cursor = prevBodyCursor
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onEnd)
       document.removeEventListener('touchmove', onMove)
@@ -356,6 +461,27 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       document.removeEventListener('touchend', onEnd)
     }
   }, [isDraggingMobileDivider])
+
+  // Clipped side panel: inert (not aria-hidden) keeps focus out of the visually hidden subtree
+  useLayoutEffect(() => {
+    const el = sidePanelClipRef.current
+    if (!el) return
+    const panelHidden =
+      (isDesktopLayout && isPanelCollapsed) || (!isDesktopLayout && !mobilePanelOpen)
+
+    if (panelHidden) {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && el.contains(active)) {
+        active.blur()
+      }
+    }
+
+    el.inert = panelHidden
+
+    return () => {
+      el.inert = false
+    }
+  }, [isDesktopLayout, isPanelCollapsed, mobilePanelOpen])
 
   // Set viewport height to account for mobile browser UI (search bar, address bar, etc.)
   useEffect(() => {
@@ -495,19 +621,50 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           return
         }
 
-        // Mark as matched to prevent duplicate ready requests
-        isMatchedRef.current = true
-        setMatched(true)
-        setPeerId(msg.peerId)
-        setPeerDbId(msg.peerDbId ?? null)
-        const peerName = msg.peerUsername || 'Guest'
-        setPeerUsername(peerName)
-        peerUsernameRef.current = peerName
-        setPeerCountry(msg.peerCountry ?? null)
-        setPeerGender(msg.peerGender ?? null)
-        setInitiator(!!msg.initiator)
-        setIsConnecting(false)
-        startCall(msg.initiator, msg.peerId)
+        pendingMatchPeerIdRef.current = msg.peerId
+        setIsConnecting(true)
+
+        void (async () => {
+          try {
+            await startCall(msg.initiator, msg.peerId)
+            if (pendingMatchPeerIdRef.current !== msg.peerId) {
+              cleanupPeer()
+              return
+            }
+            isMatchedRef.current = true
+            setPeerId(msg.peerId)
+            setPeerDbId(msg.peerDbId ?? null)
+            const peerName = msg.peerUsername || 'Guest'
+            setPeerUsername(peerName)
+            peerUsernameRef.current = peerName
+            setPeerCountry(msg.peerCountry ?? null)
+            setPeerGender(msg.peerGender ?? null)
+            setInitiator(!!msg.initiator)
+            setMatched(true)
+            setIsConnecting(false)
+          } catch (err) {
+            if (err instanceof MatchSetupCancelledError) {
+              pendingMatchPeerIdRef.current = null
+              return
+            }
+            console.error('Match setup failed:', err)
+            const domErr = err instanceof DOMException ? err : null
+            if (pendingMatchPeerIdRef.current === msg.peerId) {
+              if (domErr?.name === 'NotReadableError') {
+                releaseDeviceInUseStopCall()
+              } else {
+                releaseFailedMatchAndRequeue()
+              }
+            }
+            if (domErr?.name === 'NotReadableError') {
+              setMediaAccessModalKind('in_use')
+            } else if (domErr?.name === 'NotAllowedError' || domErr?.name === 'PermissionDeniedError') {
+              setMediaAccessModalKind('permission')
+            } else {
+              setMediaAccessModalKind('generic')
+            }
+          }
+        })()
       }
 
       if (msg.type === 'signal') {
@@ -515,6 +672,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
 
       if (msg.type === 'partner_left') {
+        pendingMatchPeerIdRef.current = null
         // Reset state immediately to show "Connecting to someone..."
         isMatchedRef.current = false
         setMatched(false)
@@ -597,30 +755,121 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     )
   }
 
+  function throwIfMatchStale(remotePeerId: string) {
+    if (pendingMatchPeerIdRef.current === remotePeerId) return
+    cleanupPeer()
+    pendingSignalsRef.current = []
+    pendingCandidatesRef.current = []
+    throw new MatchSetupCancelledError()
+  }
+
+  function releaseFailedMatchAndRequeue() {
+    pendingMatchPeerIdRef.current = null
+    cleanupPeer()
+    pendingSignalsRef.current = []
+    pendingCandidatesRef.current = []
+    receivedPartnerChatIdsRef.current.clear()
+    isMatchedRef.current = false
+    setMatched(false)
+    setPeerId(null)
+    setPeerDbId(null)
+    setPeerUsername(null)
+    setPeerCountry(null)
+    setPeerGender(null)
+    peerUsernameRef.current = null
+    gameTabHandlersRef.current?.reset?.()
+    setGameInvitePending(null)
+    setGameOnMainScreen(false)
+    setActiveGameDescriptor(null)
+    setInitiator(false)
+    setIsConnecting(true)
+    setPeerAudioMuted(false)
+    setPeerVideoEnabled(true)
+    setAudioEnabled(true)
+    setVideoEnabled(true)
+    setTimeout(() => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
+        sendReadyRequest()
+      }
+    }, 500)
+  }
+
+  /** End match + leave queue without re-`ready` (avoids getUserMedia loop when camera is stuck busy). */
+  function releaseDeviceInUseStopCall() {
+    pendingMatchPeerIdRef.current = null
+    sendWs({ type: 'leave' })
+    cleanupPeer()
+    pendingSignalsRef.current = []
+    pendingCandidatesRef.current = []
+    receivedPartnerChatIdsRef.current.clear()
+    isMatchedRef.current = false
+    setMatched(false)
+    setPeerId(null)
+    setPeerDbId(null)
+    setPeerUsername(null)
+    setPeerCountry(null)
+    setPeerGender(null)
+    peerUsernameRef.current = null
+    gameTabHandlersRef.current?.reset?.()
+    setGameInvitePending(null)
+    setGameOnMainScreen(false)
+    setActiveGameDescriptor(null)
+    setInitiator(false)
+    setIsConnecting(false)
+    setPeerAudioMuted(false)
+    setPeerVideoEnabled(true)
+    setAudioEnabled(true)
+    setVideoEnabled(true)
+  }
+
+  function handleMediaAccessModalTryAgain() {
+    setMediaAccessModalKind(null)
+    setIsConnecting(true)
+    sendReadyRequest()
+  }
+
+  function handleMediaAccessInUseModalClose() {
+    window.location.reload()
+  }
+
   async function startCall(isInitiator, remotePeerId) {
     // Prevent starting a new call if we're processing a next request
     if (isProcessingNextRef.current) {
       console.log('Skipping startCall - processing next request')
-      return
+      throw new MatchSetupCancelledError()
     }
 
-    // Clean up any existing connection first
-    if (pcRef.current) {
-      try {
-        pcRef.current.close()
-      } catch (_e) { /* ignore */ }
-      pcRef.current = null
-    }
+    // Clean up any existing connection first (suppress data-channel onclose → auto-next)
+    intentionalPeerCleanupRef.current = true
+    try {
+      if (dataChannelRef.current) {
+        try {
+          dataChannelRef.current.close()
+        } catch (_e) { /* ignore */ }
+        dataChannelRef.current = null
+      }
+      if (pcRef.current) {
+        try {
+          pcRef.current.close()
+        } catch (_e) { /* ignore */ }
+        pcRef.current = null
+      }
 
-    // Stop any existing stream
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop())
-      localStreamRef.current = null
-    }
+      // Stop any existing stream
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        localStreamRef.current = null
+      }
 
-    // Clear pending signals and candidates
-    pendingSignalsRef.current = []
-    pendingCandidatesRef.current = []
+      // Clear pending signals and candidates
+      pendingSignalsRef.current = []
+      pendingCandidatesRef.current = []
+      receivedPartnerChatIdsRef.current.clear()
+    } finally {
+      queueMicrotask(() => {
+        intentionalPeerCleanupRef.current = false
+      })
+    }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -647,6 +896,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         localVideoRef.current.srcObject = stream
       }
 
+      throwIfMatchStale(remotePeerId)
+
       const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
       pcRef.current = pc
 
@@ -654,6 +905,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       stream.getTracks().forEach((track) => {
         pc.addTrack(track, stream)
       })
+
+      throwIfMatchStale(remotePeerId)
 
       // Handle remote stream
       pc.ontrack = (e) => {
@@ -709,6 +962,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
         const offer = await pc.createOffer()
         await pc.setLocalDescription(offer)
+        throwIfMatchStale(remotePeerId)
         sendWs({
           type: 'signal',
           to: remotePeerId,
@@ -724,23 +978,34 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         }
       }
 
+      throwIfMatchStale(remotePeerId)
+
       // Process any pending signals that arrived before peer connection was created
       while (pendingSignalsRef.current.length > 0) {
         const pendingSignal = pendingSignalsRef.current.shift()
         if (!pendingSignal) break
+        throwIfMatchStale(remotePeerId)
         const data = pendingSignal.data as { type?: string }
         console.log('Processing pending signal:', data.type)
         await handleSignal(pendingSignal.from, pendingSignal.data)
       }
+
+      throwIfMatchStale(remotePeerId)
     } catch (err) {
+      if (err instanceof MatchSetupCancelledError) {
+        throw err
+      }
       console.error('Error starting call:', err)
       appendSystem('Failed to access camera/microphone')
-      alert('Please allow camera and microphone access to use this app')
+      cleanupPeer()
+      throw err
     }
   }
 
-  function setupDataChannel(dc) {
+  function setupDataChannel(dc: RTCDataChannel) {
     if (!dc) return
+    if (setupDataChannelsRef.current.has(dc)) return
+    setupDataChannelsRef.current.add(dc)
 
     dc.onopen = () => {
       console.log('Data channel opened, readyState:', dc.readyState)
@@ -851,10 +1116,16 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         }
         if (msg.type === 'chat') {
           setPeerIsTyping(false)
+          const chatId = msg.id != null && msg.id !== '' ? String(msg.id) : null
+          if (chatId && receivedPartnerChatIdsRef.current.has(chatId)) {
+            return
+          }
+          if (chatId) {
+            receivedPartnerChatIdsRef.current.add(chatId)
+          }
           const senderName = peerUsernameRef.current || 'Partner'
           const isViewing = viewingChatRef.current
           appendMessage('partner', msg.text, senderName, { id: msg.id })
-          if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
           if (!isViewing) {
             setUnreadChatCountRef.current((c) => c + 1)
           } else if (msg.id) {
@@ -884,9 +1155,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           }
           return
         }
-        const senderName = peerUsernameRef.current || 'Partner'
-        appendMessage('partner', e.data, senderName)
-        if (!viewingChatRef.current) setUnreadChatCountRef.current((c) => c + 1)
+        // Parsed JSON but unknown type — do not append as chat (avoids duplicates / noise)
+        return
       } catch {
         const senderName = peerUsernameRef.current || 'Partner'
         appendMessage('partner', e.data, senderName)
@@ -901,7 +1171,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     dc.onclose = () => {
       console.log('Data channel closed')
-      appendSystem('Chat disconnected')
       setPeerAudioMuted(false) // Reset mute status when channel closes
       setPeerVideoEnabled(true) // Reset video status when channel closes
       setPeerIsTyping(false)
@@ -909,6 +1178,22 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         clearTimeout(peerTypingTimeoutRef.current)
         peerTypingTimeoutRef.current = null
       }
+
+      if (intentionalPeerCleanupRef.current) {
+        return
+      }
+
+      if (!isMatchedRef.current || isProcessingNextRef.current) {
+        return
+      }
+
+      appendSystem('Partner disconnected — finding someone new.')
+      queueMicrotask(() => {
+        if (intentionalPeerCleanupRef.current || !isMatchedRef.current || isProcessingNextRef.current) {
+          return
+        }
+        handleNextRef.current()
+      })
     }
   }
 
@@ -999,51 +1284,60 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   }
 
   function cleanupPeer() {
-    if (dataChannelRef.current) {
-      try {
-        dataChannelRef.current.close()
-      } catch (_e) { /* ignore */ }
-      dataChannelRef.current = null
-    }
+    intentionalPeerCleanupRef.current = true
+    try {
+      if (dataChannelRef.current) {
+        try {
+          dataChannelRef.current.close()
+        } catch (_e) { /* ignore */ }
+        dataChannelRef.current = null
+      }
 
-    if (pcRef.current) {
-      try {
-        // Remove all tracks before closing
-        pcRef.current.getSenders().forEach(sender => {
-          if (sender.track) {
-            sender.track.stop()
-          }
-        })
-        pcRef.current.close()
-      } catch (_e) { /* ignore */ }
-      pcRef.current = null
-    }
+      if (pcRef.current) {
+        try {
+          // Remove all tracks before closing
+          pcRef.current.getSenders().forEach(sender => {
+            if (sender.track) {
+              sender.track.stop()
+            }
+          })
+          pcRef.current.close()
+        } catch (_e) { /* ignore */ }
+        pcRef.current = null
+      }
 
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop())
-      localStreamRef.current = null
-    }
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        localStreamRef.current = null
+      }
 
-    if (localVideoRef.current) {
-      localVideoRef.current.srcObject = null
-    }
-    if (remoteVideoRef.current) {
-      remoteVideoRef.current.srcObject = null
-    }
-    remoteStreamRef.current = null
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = null
+      }
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = null
+      }
+      remoteStreamRef.current = null
 
-    // Clear pending candidates and signals
-    pendingCandidatesRef.current = []
-    pendingSignalsRef.current = []
+      // Clear pending candidates and signals
+      pendingCandidatesRef.current = []
+      pendingSignalsRef.current = []
+      receivedPartnerChatIdsRef.current.clear()
 
-    // Note: State reset is handled by the caller (handleNext or partner_left handler)
-    // to ensure proper UI updates
+      // Note: State reset is handled by the caller (handleNext or partner_left handler)
+      // to ensure proper UI updates
+    } finally {
+      queueMicrotask(() => {
+        intentionalPeerCleanupRef.current = false
+      })
+    }
   }
 
   // Stop camera/mic and close peer connection when navigating away from /call
   // (e.g. clicking Home or the Oolo logo in the nav)
   useEffect(() => {
     return () => {
+      intentionalPeerCleanupRef.current = true
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({ type: 'leave' }))
       }
@@ -1079,6 +1373,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     console.log('handleNext: Starting next request')
     isProcessingNextRef.current = true
+    pendingMatchPeerIdRef.current = null
 
     // Store peer info before cleanup for disconnect message
     const previousPeerName = peerUsername || 'Partner'
@@ -1140,6 +1435,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
     }, 500)
   }
+
+  handleNextRef.current = handleNext
 
   function sendChat(text) {
     if (dataChannelRef.current && dataChannelRef.current.readyState === 'open') {
@@ -1830,6 +2127,55 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         userName={userName}
         initialTab={initialSettingsTab}
       />
+      {mediaAccessModalKind ? (
+        <div
+          className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/55 backdrop-blur-md"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="media-access-modal-title"
+          aria-describedby="media-access-modal-desc"
+        >
+          <div
+            className={`relative max-w-md w-full rounded-2xl shadow-2xl border p-6 sm:p-8 ${isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-600'
+              }`}
+          >
+            <h2
+              id="media-access-modal-title"
+              className={`text-xl font-bold tracking-tight mb-3 ${isLight ? 'text-slate-900' : 'text-white'}`}
+            >
+              {mediaAccessModalKind === 'in_use'
+                ? 'Camera or mic in use'
+                : mediaAccessModalKind === 'permission'
+                  ? 'Permission required'
+                  : 'Could not start call'}
+            </h2>
+            <p
+              id="media-access-modal-desc"
+              className={`text-sm leading-relaxed mb-8 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}
+            >
+              {mediaAccessModalKind === 'in_use'
+                ? 'Your camera or microphone is still in use by another application. Close that application and try again'
+                : mediaAccessModalKind === 'permission'
+                  ? 'Allow camera and microphone access for this site in your browser settings, then click Try again.'
+                  : 'We could not access your camera or microphone. Check that a device is connected and working, then click Try again.'}
+            </p>
+            <button
+              type="button"
+              onClick={
+                mediaAccessModalKind === 'in_use'
+                  ? handleMediaAccessInUseModalClose
+                  : handleMediaAccessModalTryAgain
+              }
+              className={`w-full py-3.5 rounded-xl font-semibold text-white shadow-lg transition-colors ${isLight
+                ? 'bg-violet-600 hover:bg-violet-700 shadow-violet-500/25'
+                : 'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 shadow-fuchsia-500/20'
+                }`}
+            >
+              {mediaAccessModalKind === 'in_use' ? 'Close' : 'Try again'}
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div
         ref={mainContainerRef}
         className={`${isLight ? 'bg-[#f0f0f5]' : 'bg-gradient-to-br from-[#050816] via-[#020617] to-black'} p-0`}
@@ -1877,7 +2223,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             ref={containerRef}
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
-            <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 pt-2 px-2 pb-0 md:p-3 min-h-0 overflow-hidden relative">
+            <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 pt-2 px-2 pb-0 md:pt-3 md:px-3 md:pb-2 min-h-0 overflow-hidden relative">
               {/* ── Left: main area (remote video when no game on main; game rendered here when game on main) ── */}
               {(() => {
                 const activeGameForMain = gameOnMainScreen ? activeGameDescriptor : null
@@ -2369,7 +2715,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
               {/* ── Draggable / collapsible divider (desktop only) ── */}
               <div
-                className="hidden md:flex flex-shrink-0 w-2 items-center justify-center group hover:bg-[#1337ec]/10 active:bg-[#1337ec]/20 transition-colors select-none touch-none"
+                className="hidden md:flex flex-shrink-0 w-2 items-center justify-center group cursor-col-resize hover:bg-[#1337ec]/10 active:bg-[#1337ec]/20 transition-colors select-none touch-none"
                 onMouseDown={() => setIsDraggingPanelDivider(true)}
                 onTouchStart={() => setIsDraggingPanelDivider(true)}
                 title="Drag to resize panel"
@@ -2381,7 +2727,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       e.stopPropagation()
                       setIsPanelCollapsed((prev) => !prev)
                     }}
-                    className="absolute -right-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center bg-black/40 hover:bg-black/60 text-white transition-opacity opacity-60 hover:opacity-100"
+                    className="absolute -right-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center bg-black/40 hover:bg-black/60 text-white transition-opacity opacity-60 hover:opacity-100 cursor-pointer"
                     title={isPanelCollapsed ? 'Show side panel' : 'Hide side panel'}
                   >
                     <svg
@@ -2399,11 +2745,40 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </div>
               </div>
 
-              {/* ── Right column: on mobile hidden by default; show when Chat/Game opened; close maximizes video ── */}
-              {((isDesktopLayout && !isPanelCollapsed) || (!isDesktopLayout && mobilePanelOpen)) && (
+              {/* ── Right column: chat/game (+ game-on-main PiP videos). Always mounted on mobile & desktop when closed/collapsed
+                  (zero-size clip) so games, ChatPanel, and video refs are not torn down. ── */}
+              <div
+                ref={sidePanelClipRef}
+                className={`flex w-full flex-col min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden ${
+                  !isDesktopLayout && !mobilePanelOpen
+                    ? 'flex-none h-0 max-h-0 overflow-hidden opacity-0 pointer-events-none gap-0 p-0'
+                    : 'flex-1 md:flex-none gap-3'
+                } ${
+                  isDesktopLayout && isPanelCollapsed
+                    ? 'w-0 min-w-0 max-w-0 overflow-hidden opacity-0 pointer-events-none'
+                    : ''
+                }`}
+                style={{
+                  minWidth: 0,
+                  ...(isDesktopLayout
+                    ? isPanelCollapsed
+                      ? { width: 0, minWidth: 0, maxWidth: 0 }
+                      : { width: panelWidth, minWidth: panelWidth }
+                    : !mobilePanelOpen
+                      ? { height: 0, minHeight: 0, maxHeight: 0, flex: '0 0 0' }
+                      : {}),
+                }}
+              >
+                {/* Preserve size inside the clip so layout/canvas/video refs stay stable while hidden */}
                 <div
-                  className="flex flex-1 md:flex-none w-full flex-col gap-3 min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden"
-                  style={{ minWidth: 0, ...(isDesktopLayout ? { width: panelWidth, minWidth: panelWidth } : {}) }}
+                  className="flex flex-col flex-1 min-h-0 gap-3 w-full"
+                  style={
+                    isDesktopLayout
+                      ? { width: panelWidth, minWidth: panelWidth }
+                      : !mobilePanelOpen
+                        ? { minHeight: `${Math.max(0, 100 - mobileVideoHeightPercent)}vh` }
+                        : undefined
+                  }
                 >
                   {/* When game on main: videos side-by-side on mobile, stacked on desktop; fill available space */}
                   {gameOnMainScreen ? (
@@ -2528,12 +2903,14 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       setHideNavBar={setHideNavBar}
                       hideUserInfo={hideUserInfo}
                       setHideUserInfo={setHideUserInfo}
+                      isFullscreen={isFullscreen}
+                      onToggleBrowserFullscreen={toggleBrowserFullscreen}
                       onResetCallSettings={resetCallSettingsToDefault}
                       onReportPeer={() => setIsReportOpen(true)}
                     />
                   </div>
+                  </div>
                 </div>
-              )}
 
             </div>
             {/* ── Mobile: control bar at bottom (hidden when mobile video fullscreen) ── */}
@@ -2599,7 +2976,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 <button
                   type="button"
                   onClick={() => {
-                    setSidePanelTab('settings')
+                    // Only open the sheet; keep last tab (from state / localStorage) — do not force Settings
                     setMobilePanelOpen(true)
                   }}
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
@@ -2609,7 +2986,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                         : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
                   }`}
-                  title="Settings"
+                  title="Open panel (Chat, Game, Peer, Settings)"
                 >
                   <Settings2 className="w-4 h-4" />
                 </button>

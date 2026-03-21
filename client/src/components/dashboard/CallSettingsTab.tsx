@@ -29,6 +29,9 @@ interface CallSettingsTabProps {
   setHideNavBar: React.Dispatch<React.SetStateAction<boolean>>
   hideUserInfo: boolean
   setHideUserInfo: React.Dispatch<React.SetStateAction<boolean>>
+  /** Document / browser fullscreen (F11-style), same on mobile and desktop */
+  isFullscreen: boolean
+  onToggleBrowserFullscreen: () => void
   onResetCallSettings?: () => void
 }
 
@@ -76,6 +79,8 @@ export default function CallSettingsTab({
   setHideNavBar,
   hideUserInfo,
   setHideUserInfo,
+  isFullscreen,
+  onToggleBrowserFullscreen,
   onResetCallSettings,
 }: CallSettingsTabProps) {
   const isLight = theme === 'light'
@@ -120,12 +125,12 @@ export default function CallSettingsTab({
         <div className={`flex items-center gap-2 mb-2.5`}>
           <span className={`text-xs font-semibold uppercase tracking-wider ${sectionTitle}`}>UI</span>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <label className={`inline-flex items-center gap-3 rounded-xl border px-3 py-2 min-w-[180px] cursor-pointer select-none ${cardBg}`}>
+        <div className="flex flex-wrap gap-2">
+          <label className={`inline-flex items-center gap-2 rounded-lg border px-2 py-1.5 min-w-[120px] cursor-pointer select-none ${cardBg}`}>
             <button
               type="button"
               onClick={() => setHideNavBar(!hideNavBar)}
-              className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors flex-shrink-0 ${
+              className={`relative inline-flex h-4 w-8 items-center rounded-full transition-colors flex-shrink-0 ${
                 hideNavBar
                   ? 'bg-blue-500'
                   : isLight
@@ -135,19 +140,19 @@ export default function CallSettingsTab({
               aria-pressed={hideNavBar}
             >
               <span
-                className={`inline-block h-4 w-4 rounded-full bg-white transform transition-transform ${
-                  hideNavBar ? 'translate-x-5' : 'translate-x-1'
+                className={`inline-block h-3 w-3 rounded-full bg-white transform transition-transform ${
+                  hideNavBar ? 'translate-x-[18px]' : 'translate-x-0.5'
                 }`}
               />
             </button>
-            <span className={`text-sm font-semibold ${labelText}`}>Hide navbar</span>
+            <span className={`text-[11px] font-semibold leading-tight ${labelText}`}>Hide navbar</span>
           </label>
 
-          <label className={`inline-flex items-center gap-3 rounded-xl border px-3 py-2 min-w-[180px] cursor-pointer select-none ${cardBg}`}>
+          <label className={`inline-flex items-center gap-2 rounded-lg border px-2 py-1.5 min-w-[120px] cursor-pointer select-none ${cardBg}`}>
             <button
               type="button"
               onClick={() => setHideUserInfo(!hideUserInfo)}
-              className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors flex-shrink-0 ${
+              className={`relative inline-flex h-4 w-8 items-center rounded-full transition-colors flex-shrink-0 ${
                 hideUserInfo
                   ? 'bg-blue-500'
                   : isLight
@@ -157,12 +162,34 @@ export default function CallSettingsTab({
               aria-pressed={hideUserInfo}
             >
               <span
-                className={`inline-block h-4 w-4 rounded-full bg-white transform transition-transform ${
-                  hideUserInfo ? 'translate-x-5' : 'translate-x-1'
+                className={`inline-block h-3 w-3 rounded-full bg-white transform transition-transform ${
+                  hideUserInfo ? 'translate-x-[18px]' : 'translate-x-0.5'
                 }`}
               />
             </button>
-            <span className={`text-sm font-semibold ${labelText}`}>Hide user info</span>
+            <span className={`text-[11px] font-semibold leading-tight ${labelText}`}>Hide user info</span>
+          </label>
+
+          <label className={`inline-flex items-center gap-2 rounded-lg border px-2 py-1.5 min-w-[120px] cursor-pointer select-none ${cardBg}`}>
+            <button
+              type="button"
+              onClick={() => onToggleBrowserFullscreen()}
+              className={`relative inline-flex h-4 w-8 items-center rounded-full transition-colors flex-shrink-0 ${
+                isFullscreen
+                  ? 'bg-blue-500'
+                  : isLight
+                    ? 'bg-gray-300'
+                    : 'bg-slate-600'
+              }`}
+              aria-pressed={isFullscreen}
+            >
+              <span
+                className={`inline-block h-3 w-3 rounded-full bg-white transform transition-transform ${
+                  isFullscreen ? 'translate-x-[18px]' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+            <span className={`text-[11px] font-semibold leading-tight ${labelText}`}>Full screen mode</span>
           </label>
         </div>
       </section>

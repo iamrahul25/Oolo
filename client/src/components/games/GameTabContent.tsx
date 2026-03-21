@@ -13,6 +13,7 @@ import {
   Disc3,
 } from 'lucide-react'
 import type { GameType, GameInvitePending as GameInvitePendingType, ActiveGameDescriptor, GameTabContentRef } from '../../types'
+import { useTheme } from '../../context/ThemeContext'
 import TicTacToeInCall from './TicTacToeInCall'
 import ScribbleInCall from './ScribbleInCall'
 import TypingRaceInCall from './TypingRaceInCall'
@@ -66,6 +67,7 @@ function GameTabContentInner(
   }: GameTabContentProps,
   ref: React.Ref<GameTabContentRef>
 ) {
+  const { isDark } = useTheme()
   const [showTicTacToe, setShowTicTacToe] = useState(false)
   const [showScribble, setShowScribble] = useState(false)
   const [showTypingRace, setShowTypingRace] = useState(false)
@@ -587,11 +589,19 @@ function GameTabContentInner(
                     style={{
                       background: active
                         ? `linear-gradient(145deg, ${color}18 0%, ${color}08 100%)`
-                        : '#ffffff',
-                      borderColor: active ? color : 'rgba(0,0,0,0.09)',
+                        : isDark
+                          ? 'linear-gradient(145deg, rgba(30, 41, 59, 0.85) 0%, rgba(15, 23, 42, 0.95) 100%)'
+                          : '#ffffff',
+                      borderColor: active
+                        ? color
+                        : isDark
+                          ? 'rgba(148, 163, 184, 0.22)'
+                          : 'rgba(0,0,0,0.09)',
                       boxShadow: active
                         ? `0 0 0 1.5px ${color}cc, 0 8px 24px ${glow}`
-                        : '0 2px 8px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
+                        : isDark
+                          ? '0 2px 10px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05)'
+                          : '0 2px 8px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
                     }}
                     className="group relative flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left transition-all duration-200 min-w-[9.5rem] max-w-[11.5rem] flex-1 hover:-translate-y-1 hover:shadow-md active:scale-[0.98]"
                   >
@@ -616,7 +626,7 @@ function GameTabContentInner(
                     <div className="flex flex-col min-w-0 gap-1">
                       <span
                         className="text-[11px] font-bold truncate leading-none transition-colors duration-200"
-                        style={{ color: active ? color : '#0f172a' }}
+                        style={{ color: active ? color : isDark ? '#e2e8f0' : '#0f172a' }}
                       >
                         {label}
                       </span>

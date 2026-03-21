@@ -40,16 +40,17 @@ function Bubble({ msg, isMe, senderName, isLight }) {
     const emojiRegex = /([\u{1F300}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}])/gu
     const parts: React.ReactNode[] = []
     let lastIndex = 0
+    let partKey = 0
 
     text.replace(emojiRegex, (match, emoji, offset) => {
       if (lastIndex < offset) {
         parts.push(
-          <span key={lastIndex}>{text.slice(lastIndex, offset)}</span>,
+          <span key={`t-${partKey++}`}>{text.slice(lastIndex, offset)}</span>,
         )
       }
       parts.push(
         <span
-          key={`e-${offset}`}
+          key={`e-${partKey++}`}
           className="inline-block align-middle text-[18px] leading-[1]"
         >
           {emoji}
@@ -60,7 +61,7 @@ function Bubble({ msg, isMe, senderName, isLight }) {
     })
 
     if (lastIndex < text.length) {
-      parts.push(<span key={lastIndex}>{text.slice(lastIndex)}</span>)
+      parts.push(<span key={`t-${partKey++}`}>{text.slice(lastIndex)}</span>)
     }
 
     return parts
@@ -172,6 +173,8 @@ interface ChatPanelProps {
   setHideNavBar?: React.Dispatch<React.SetStateAction<boolean>>
   hideUserInfo?: boolean
   setHideUserInfo?: React.Dispatch<React.SetStateAction<boolean>>
+  isFullscreen?: boolean
+  onToggleBrowserFullscreen?: () => void
   onResetCallSettings?: () => void
   onReportPeer: () => void
 }
@@ -217,6 +220,8 @@ export default function ChatPanel({
   setHideNavBar,
   hideUserInfo = false,
   setHideUserInfo,
+  isFullscreen = false,
+  onToggleBrowserFullscreen,
   onResetCallSettings,
   onReportPeer,
 }: ChatPanelProps) {
@@ -383,7 +388,11 @@ export default function ChatPanel({
         {onClose && (
           <button
             type="button"
-            onClick={onClose}
+            onClick={(e) => {
+              e.stopPropagation()
+              e.preventDefault()
+              onClose()
+            }}
             className={`ml-1 h-8 w-8 flex items-center justify-center rounded-md transition-colors ${
               isLight
                 ? 'bg-red-50 text-red-500 hover:bg-red-100 hover:text-red-600'
@@ -427,7 +436,7 @@ export default function ChatPanel({
 
             {messages.map((m, i) => (
               <Bubble
-                key={m.id ?? i}
+                key={`msg-${i}-${m.id ?? 'noid'}`}
                 msg={m}
                 isMe={m.from === 'you'}
                 senderName={m.from === 'you' ? userName : peerUsername}
@@ -571,7 +580,8 @@ export default function ChatPanel({
         setMaintainAspectRatio &&
         changeVideoQuality &&
         setHideNavBar &&
-        setHideUserInfo && (
+        setHideUserInfo &&
+        onToggleBrowserFullscreen && (
         <CallSettingsTab
           theme={theme}
           videoLayout={videoLayout}
@@ -586,6 +596,8 @@ export default function ChatPanel({
           setHideNavBar={setHideNavBar}
           hideUserInfo={hideUserInfo}
           setHideUserInfo={setHideUserInfo}
+          isFullscreen={isFullscreen}
+          onToggleBrowserFullscreen={onToggleBrowserFullscreen}
           onResetCallSettings={onResetCallSettings}
         />
       )}
