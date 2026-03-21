@@ -15,6 +15,16 @@ const ICE_SERVERS = [
   { urls: 'stun:stun1.l.google.com:19302' }
 ]
 
+/** Thrown when `partner_left` or cancel invalidates an in-flight `startCall`. */
+class MatchSetupCancelledError extends Error {
+  constructor() {
+    super('Match setup cancelled')
+    this.name = 'MatchSetupCancelledError'
+  }
+}
+
+type MediaAccessModalKind = 'in_use' | 'permission' | 'generic'
+
 // Video quality presets
 const VIDEO_QUALITY_PRESETS = {
   '240p':  { width: 426,  height: 240,  frameRate: 30, maxBitrate: 300_000   },
@@ -197,8 +207,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const peerUsernameRef = useRef<string | null>(null)
   const isMatchedRef = useRef(false)
   const pendingSignalsRef = useRef<{ from: string; data: unknown }[]>([])
+  /** Server match id while camera/WebRTC is still starting; cleared when call is live or aborted. */
+  const pendingMatchPeerIdRef = useRef<string | null>(null)
   const gameMessageHandlerRef = useRef<((msg: unknown) => void) | null>(null)
 
+  const [mediaAccessModalKind, setMediaAccessModalKind] = useState<MediaAccessModalKind | null>(null)
   const [gameInvitePending, setGameInvitePending] = useState<GameInvitePending | null>(null)
   const [sidePanelTab, setSidePanelTab] = useState<SidePanelTab>(() => readStoredPanelUi().sidePanelTab)
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
@@ -608,19 +621,50 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           return
         }
 
-        // Mark as matched to prevent duplicate ready requests
-        isMatchedRef.current = true
-        setMatched(true)
-        setPeerId(msg.peerId)
-        setPeerDbId(msg.peerDbId ?? null)
-        const peerName = msg.peerUsername || 'Guest'
-        setPeerUsername(peerName)
-        peerUsernameRef.current = peerName
-        setPeerCountry(msg.peerCountry ?? null)
-        setPeerGender(msg.peerGender ?? null)
-        setInitiator(!!msg.initiator)
-        setIsConnecting(false)
-        startCall(msg.initiator, msg.peerId)
+        pendingMatchPeerIdRef.current = msg.peerId
+        setIsConnecting(true)
+
+        void (async () => {
+          try {
+            await startCall(msg.initiator, msg.peerId)
+            if (pendingMatchPeerIdRef.current !== msg.peerId) {
+              cleanupPeer()
+              return
+            }
+            isMatchedRef.current = true
+            setPeerId(msg.peerId)
+            setPeerDbId(msg.peerDbId ?? null)
+            const peerName = msg.peerUsername || 'Guest'
+            setPeerUsername(peerName)
+            peerUsernameRef.current = peerName
+            setPeerCountry(msg.peerCountry ?? null)
+            setPeerGender(msg.peerGender ?? null)
+            setInitiator(!!msg.initiator)
+            setMatched(true)
+            setIsConnecting(false)
+          } catch (err) {
+            if (err instanceof MatchSetupCancelledError) {
+              pendingMatchPeerIdRef.current = null
+              return
+            }
+            console.error('Match setup failed:', err)
+            const domErr = err instanceof DOMException ? err : null
+            if (pendingMatchPeerIdRef.current === msg.peerId) {
+              if (domErr?.name === 'NotReadableError') {
+                releaseDeviceInUseStopCall()
+              } else {
+                releaseFailedMatchAndRequeue()
+              }
+            }
+            if (domErr?.name === 'NotReadableError') {
+              setMediaAccessModalKind('in_use')
+            } else if (domErr?.name === 'NotAllowedError' || domErr?.name === 'PermissionDeniedError') {
+              setMediaAccessModalKind('permission')
+            } else {
+              setMediaAccessModalKind('generic')
+            }
+          }
+        })()
       }
 
       if (msg.type === 'signal') {
@@ -628,6 +672,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
 
       if (msg.type === 'partner_left') {
+        pendingMatchPeerIdRef.current = null
         // Reset state immediately to show "Connecting to someone..."
         isMatchedRef.current = false
         setMatched(false)
@@ -710,11 +755,88 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     )
   }
 
+  function throwIfMatchStale(remotePeerId: string) {
+    if (pendingMatchPeerIdRef.current === remotePeerId) return
+    cleanupPeer()
+    pendingSignalsRef.current = []
+    pendingCandidatesRef.current = []
+    throw new MatchSetupCancelledError()
+  }
+
+  function releaseFailedMatchAndRequeue() {
+    pendingMatchPeerIdRef.current = null
+    cleanupPeer()
+    pendingSignalsRef.current = []
+    pendingCandidatesRef.current = []
+    receivedPartnerChatIdsRef.current.clear()
+    isMatchedRef.current = false
+    setMatched(false)
+    setPeerId(null)
+    setPeerDbId(null)
+    setPeerUsername(null)
+    setPeerCountry(null)
+    setPeerGender(null)
+    peerUsernameRef.current = null
+    gameTabHandlersRef.current?.reset?.()
+    setGameInvitePending(null)
+    setGameOnMainScreen(false)
+    setActiveGameDescriptor(null)
+    setInitiator(false)
+    setIsConnecting(true)
+    setPeerAudioMuted(false)
+    setPeerVideoEnabled(true)
+    setAudioEnabled(true)
+    setVideoEnabled(true)
+    setTimeout(() => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
+        sendReadyRequest()
+      }
+    }, 500)
+  }
+
+  /** End match + leave queue without re-`ready` (avoids getUserMedia loop when camera is stuck busy). */
+  function releaseDeviceInUseStopCall() {
+    pendingMatchPeerIdRef.current = null
+    sendWs({ type: 'leave' })
+    cleanupPeer()
+    pendingSignalsRef.current = []
+    pendingCandidatesRef.current = []
+    receivedPartnerChatIdsRef.current.clear()
+    isMatchedRef.current = false
+    setMatched(false)
+    setPeerId(null)
+    setPeerDbId(null)
+    setPeerUsername(null)
+    setPeerCountry(null)
+    setPeerGender(null)
+    peerUsernameRef.current = null
+    gameTabHandlersRef.current?.reset?.()
+    setGameInvitePending(null)
+    setGameOnMainScreen(false)
+    setActiveGameDescriptor(null)
+    setInitiator(false)
+    setIsConnecting(false)
+    setPeerAudioMuted(false)
+    setPeerVideoEnabled(true)
+    setAudioEnabled(true)
+    setVideoEnabled(true)
+  }
+
+  function handleMediaAccessModalTryAgain() {
+    setMediaAccessModalKind(null)
+    setIsConnecting(true)
+    sendReadyRequest()
+  }
+
+  function handleMediaAccessInUseModalClose() {
+    window.location.reload()
+  }
+
   async function startCall(isInitiator, remotePeerId) {
     // Prevent starting a new call if we're processing a next request
     if (isProcessingNextRef.current) {
       console.log('Skipping startCall - processing next request')
-      return
+      throw new MatchSetupCancelledError()
     }
 
     // Clean up any existing connection first (suppress data-channel onclose → auto-next)
@@ -774,6 +896,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         localVideoRef.current.srcObject = stream
       }
 
+      throwIfMatchStale(remotePeerId)
+
       const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
       pcRef.current = pc
 
@@ -781,6 +905,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       stream.getTracks().forEach((track) => {
         pc.addTrack(track, stream)
       })
+
+      throwIfMatchStale(remotePeerId)
 
       // Handle remote stream
       pc.ontrack = (e) => {
@@ -836,6 +962,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
         const offer = await pc.createOffer()
         await pc.setLocalDescription(offer)
+        throwIfMatchStale(remotePeerId)
         sendWs({
           type: 'signal',
           to: remotePeerId,
@@ -851,18 +978,27 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         }
       }
 
+      throwIfMatchStale(remotePeerId)
+
       // Process any pending signals that arrived before peer connection was created
       while (pendingSignalsRef.current.length > 0) {
         const pendingSignal = pendingSignalsRef.current.shift()
         if (!pendingSignal) break
+        throwIfMatchStale(remotePeerId)
         const data = pendingSignal.data as { type?: string }
         console.log('Processing pending signal:', data.type)
         await handleSignal(pendingSignal.from, pendingSignal.data)
       }
+
+      throwIfMatchStale(remotePeerId)
     } catch (err) {
+      if (err instanceof MatchSetupCancelledError) {
+        throw err
+      }
       console.error('Error starting call:', err)
       appendSystem('Failed to access camera/microphone')
-      alert('Please allow camera and microphone access to use this app')
+      cleanupPeer()
+      throw err
     }
   }
 
@@ -1237,6 +1373,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     console.log('handleNext: Starting next request')
     isProcessingNextRef.current = true
+    pendingMatchPeerIdRef.current = null
 
     // Store peer info before cleanup for disconnect message
     const previousPeerName = peerUsername || 'Partner'
@@ -1990,6 +2127,55 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         userName={userName}
         initialTab={initialSettingsTab}
       />
+      {mediaAccessModalKind ? (
+        <div
+          className="fixed inset-0 z-[300] flex items-center justify-center p-4 bg-black/55 backdrop-blur-md"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="media-access-modal-title"
+          aria-describedby="media-access-modal-desc"
+        >
+          <div
+            className={`relative max-w-md w-full rounded-2xl shadow-2xl border p-6 sm:p-8 ${isLight ? 'bg-white border-slate-200' : 'bg-slate-900 border-slate-600'
+              }`}
+          >
+            <h2
+              id="media-access-modal-title"
+              className={`text-xl font-bold tracking-tight mb-3 ${isLight ? 'text-slate-900' : 'text-white'}`}
+            >
+              {mediaAccessModalKind === 'in_use'
+                ? 'Camera or mic in use'
+                : mediaAccessModalKind === 'permission'
+                  ? 'Permission required'
+                  : 'Could not start call'}
+            </h2>
+            <p
+              id="media-access-modal-desc"
+              className={`text-sm leading-relaxed mb-8 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}
+            >
+              {mediaAccessModalKind === 'in_use'
+                ? 'Your camera or microphone is still in use by another application. Close that application and try again'
+                : mediaAccessModalKind === 'permission'
+                  ? 'Allow camera and microphone access for this site in your browser settings, then click Try again.'
+                  : 'We could not access your camera or microphone. Check that a device is connected and working, then click Try again.'}
+            </p>
+            <button
+              type="button"
+              onClick={
+                mediaAccessModalKind === 'in_use'
+                  ? handleMediaAccessInUseModalClose
+                  : handleMediaAccessModalTryAgain
+              }
+              className={`w-full py-3.5 rounded-xl font-semibold text-white shadow-lg transition-colors ${isLight
+                ? 'bg-violet-600 hover:bg-violet-700 shadow-violet-500/25'
+                : 'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 shadow-fuchsia-500/20'
+                }`}
+            >
+              {mediaAccessModalKind === 'in_use' ? 'Close' : 'Try again'}
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div
         ref={mainContainerRef}
         className={`${isLight ? 'bg-[#f0f0f5]' : 'bg-gradient-to-br from-[#050816] via-[#020617] to-black'} p-0`}
