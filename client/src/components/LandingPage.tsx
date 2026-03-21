@@ -35,6 +35,10 @@ import {
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
+type BeforeInstallPromptLike = Event & {
+    prompt: () => Promise<void>
+    userChoice: Promise<{ outcome: string }>
+}
 
 /* ------------------------------------------------------------------ */
 /*  Intersection‑Observer hook for scroll‑triggered animations         */
@@ -155,6 +159,9 @@ export default function LandingPage() {
     const { onlineCount = 0 } = useApp()
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
     const [scrolled, setScrolled] = useState(false)
+    const [pwaDeferredPrompt, setPwaDeferredPrompt] = useState<BeforeInstallPromptLike | null>(null)
+    const [pwaInstallable, setPwaInstallable] = useState(false)
+    const [pwaAlreadyInstalled, setPwaAlreadyInstalled] = useState(false)
     const { isDark, toggleTheme } = useTheme()
 
     useEffect(() => {
@@ -162,6 +169,50 @@ export default function LandingPage() {
         window.addEventListener('scroll', onScroll, { passive: true })
         return () => window.removeEventListener('scroll', onScroll)
     }, [])
+
+    useEffect(() => {
+        const standalone =
+            window.matchMedia('(display-mode: standalone)').matches ||
+            (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
+            document.referrer.includes('android-app://')
+        setPwaAlreadyInstalled(standalone)
+        if (standalone) return
+        const handler = (e: Event) => {
+            e.preventDefault()
+            setPwaDeferredPrompt(e as BeforeInstallPromptLike)
+            setPwaInstallable(true)
+        }
+        window.addEventListener('beforeinstallprompt', handler)
+        return () => window.removeEventListener('beforeinstallprompt', handler)
+    }, [])
+
+    const handlePwaInstall = async () => {
+        if (!pwaDeferredPrompt) return
+        await pwaDeferredPrompt.prompt()
+        const { outcome } = await pwaDeferredPrompt.userChoice
+        if (outcome === 'accepted') {
+            setPwaInstallable(false)
+            setPwaDeferredPrompt(null)
+        }
+    }
+
+    const shareInstallUrl = async () => {
+        if (typeof navigator.share !== 'function') return
+        try {
+            await navigator.share({ title: 'Oolo', url: window.location.href })
+        } catch {
+            /* user dismissed or share failed */
+        }
+    }
+
+    /** Chromium-style install when available; otherwise open the system share sheet (e.g. Android). */
+    const handleInstallOrShare = async () => {
+        if (pwaDeferredPrompt) {
+            await handlePwaInstall()
+            return
+        }
+        await shareInstallUrl()
+    }
 
     /* ---------- theme helpers ---------- */
     const th = {
@@ -193,6 +244,7 @@ export default function LandingPage() {
     const featRef     = useOnScreen()
     const gamesRef    = useOnScreen()
     const stepsRef    = useOnScreen()
+    const pwaRef      = useOnScreen()
     const upcomingRef = useOnScreen()
     const safetyRef   = useOnScreen()
     const statsRef    = useOnScreen()
@@ -333,6 +385,7 @@ export default function LandingPage() {
                         <a href="#features" className={th.navLink}>Features</a>
                         <a href="#games"    className={th.navLink}>Games</a>
                         <a href="#how"      className={th.navLink}>How It Works</a>
+                        <a href="#install"  className={th.navLink}>Install</a>
                         <a href="#upcoming" className={th.navLink}>Upcoming</a>
                     </div>
 
@@ -392,6 +445,7 @@ export default function LandingPage() {
                         <a href="#features" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Features</a>
                         <a href="#games"    className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Games</a>
                         <a href="#how"      className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>How It Works</a>
+                        <a href="#install"  className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Install</a>
                         <a href="#upcoming" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Upcoming</a>
                         <button
                             onClick={() => { setMobileMenuOpen(false); navigate(ROUTES.SIGN_IN) }}
@@ -689,45 +743,68 @@ export default function LandingPage() {
                 </div>
             </section>
 
-            {/* ============== APP PREVIEW / CTA ============== */}
-            <section className="py-24 md:py-32 relative overflow-hidden">
-                <div className="max-w-6xl mx-auto px-6 flex flex-col items-center text-center gap-10">
-                    <div className="relative">
-                        <div className={`w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-indigo-800/30 border ${th.border} anim-float`}>
-                            <picture>
-                                <source srcSet="/images/image.webp" type="image/webp" />
-                                <img
-                                    src="/images/image.png"
-                                    alt="Oolo Preview"
-                                    className="w-full h-full object-cover"
-                                    loading="lazy"
-                                    decoding="async"
-                                />
-                            </picture>
+            {/* ============== INSTALL PWA ============== */}
+            <section id="install" className="py-24 md:py-36 relative overflow-hidden" ref={pwaRef.ref}>
+                <div className="absolute inset-0 -z-10">
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/30 to-transparent" />
+                    <div className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-indigo-600/5 blur-[120px]" />
+                </div>
+                <div className="max-w-7xl mx-auto px-6">
+                    <div className={`flex flex-col lg:flex-row items-center gap-14 lg:gap-20 ${pwaRef.visible ? '' : 'opacity-0'}`}>
+                        <div className={`flex-1 w-full max-w-xl transition-all duration-700 ${pwaRef.visible ? 'anim-slide-left' : 'opacity-0 -translate-x-16'}`}>
+                            <span className="inline-block px-4 py-1 rounded-full bg-indigo-500/10 text-indigo-400 text-xs font-semibold uppercase tracking-wider mb-4">
+                                Progressive Web App
+                            </span>
+                            <h2 className="text-4xl md:text-5xl font-black mb-4">
+                                Install Oolo{' '}
+                                <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">
+                                    as an App
+                                </span>
+                            </h2>
+                            <p className={`mb-8 text-lg leading-relaxed ${th.textSec}`}>
+                                Enjoy a seamless, fullscreen experience across all your devices. Install it on <strong>iOS</strong> and <strong>Android</strong>, or pin it to your desktop (Mac/Windows) for one-click access.
+                            </p>
+                            {pwaAlreadyInstalled ? (
+                                <p
+                                    className={`mb-8 rounded-2xl border px-5 py-4 text-base font-semibold leading-relaxed ${isDark ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}
+                                    role="status"
+                                >
+                                    You have already installed Oolo as an App
+                                </p>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => void handleInstallOrShare()}
+                                    className={`mb-8 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-8 py-3.5 text-base font-bold text-white shadow-lg shadow-indigo-500/25 transition-all hover:from-indigo-500 hover:to-violet-500 hover:shadow-indigo-500/35 ${pwaInstallable ? `ring-2 ring-indigo-400/60 ring-offset-2 ${isDark ? 'ring-offset-[#09090f]' : 'ring-offset-[#f4f6ff]'}` : ''}`}
+                                    aria-label="Install Oolo as an app"
+                                >
+                                    <Smartphone size={20} aria-hidden />
+                                    Install
+                                </button>
+                            )}
                         </div>
-                        <div className="absolute -inset-8 rounded-[3rem] bg-gradient-to-br from-indigo-600/20 to-violet-600/20 blur-2xl -z-10" />
+                        <div className={`flex-1 flex w-full justify-center transition-all duration-700 ${pwaRef.visible ? 'anim-slide-right' : 'opacity-0 translate-x-16'}`}>
+                            <div className="relative w-full max-w-[340px] md:max-w-[400px]">
+                                <div className={`overflow-hidden rounded-3xl border ${th.border}`}>
+                                    <img
+                                        src="/images/pwa-phone-demo-img.webp"
+                                        alt="Installing Oolo as a PWA on a phone — add to home screen"
+                                        className="h-auto w-full object-cover"
+                                        loading="lazy"
+                                        decoding="async"
+                                    />
+                                </div>
+                                <div className="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-indigo-600/15 to-violet-600/15 blur-2xl" />
+                            </div>
+                        </div>
                     </div>
-                    <h2 className="text-4xl md:text-5xl font-black max-w-2xl">
-                        Your next conversation is{' '}
-                        <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">one click away</span>
-                    </h2>
-                    <p className={`max-w-xl text-lg ${th.textSec}`}>
-                        Join thousands of people already connecting, chatting, and playing on Oolo. Safe, fun, and completely free.
-                    </p>
-                    <button
-                        onClick={() => navigate(ROUTES.SIGN_IN)}
-                        className="group inline-flex items-center gap-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-lg px-10 py-5 rounded-2xl transition-all hover:shadow-xl hover:shadow-indigo-500/30 hover:-translate-y-0.5 cursor-pointer"
-                    >
-                        <Play size={22} className="fill-white" />
-                        Start Now — It&apos;s Free
-                        <ArrowRight size={20} className="transition-transform group-hover:translate-x-1" />
-                    </button>
                 </div>
             </section>
 
             {/* ============== UPCOMING ============== */}
             <section id="upcoming" className="py-24 md:py-32 relative overflow-hidden" ref={upcomingRef.ref}>
-                {/* subtle divider line between CTA and Upcoming */}
+                {/* subtle divider line above Upcoming */}
                 <div className="absolute inset-0 -z-10">
                     <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
                 </div>
@@ -786,6 +863,42 @@ export default function LandingPage() {
                             ))}
                         </div>
                     </div>
+                </div>
+            </section>
+
+            {/* ============== APP PREVIEW / CTA ============== */}
+            <section className="py-24 md:py-32 relative overflow-hidden">
+                <div className="max-w-6xl mx-auto px-6 flex flex-col items-center text-center gap-10">
+                    <div className="relative">
+                        <div className={`w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-indigo-800/30 border ${th.border} anim-float`}>
+                            <picture>
+                                <source srcSet="/images/image.webp" type="image/webp" />
+                                <img
+                                    src="/images/image.png"
+                                    alt="Oolo Preview"
+                                    className="w-full h-full object-cover"
+                                    loading="lazy"
+                                    decoding="async"
+                                />
+                            </picture>
+                        </div>
+                        <div className="absolute -inset-8 rounded-[3rem] bg-gradient-to-br from-indigo-600/20 to-violet-600/20 blur-2xl -z-10" />
+                    </div>
+                    <h2 className="text-4xl md:text-5xl font-black max-w-2xl">
+                        Your next conversation is{' '}
+                        <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">one click away</span>
+                    </h2>
+                    <p className={`max-w-xl text-lg ${th.textSec}`}>
+                        Join thousands of people already connecting, chatting, and playing on Oolo. Safe, fun, and completely free.
+                    </p>
+                    <button
+                        onClick={() => navigate(ROUTES.SIGN_IN)}
+                        className="group inline-flex items-center gap-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-lg px-10 py-5 rounded-2xl transition-all hover:shadow-xl hover:shadow-indigo-500/30 hover:-translate-y-0.5 cursor-pointer"
+                    >
+                        <Play size={22} className="fill-white" />
+                        Start Now — It&apos;s Free
+                        <ArrowRight size={20} className="transition-transform group-hover:translate-x-1" />
+                    </button>
                 </div>
             </section>
 
