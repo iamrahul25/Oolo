@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Video, VideoOff, Mic, MicOff, SkipForward, PhoneOff, Maximize2, Minimize2, FlipHorizontal2, PictureInPicture2, Settings2 } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import { useTheme } from '../../context/ThemeContext'
@@ -164,6 +164,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 })
   const [resizeStart, setResizeStart] = useState<{ x: number; y: number; width: number; height: number; startX?: number; startY?: number; corner?: string | null }>({ x: 0, y: 0, width: 0, height: 0 })
   const containerRef = useRef(null)
+  const sidePanelClipRef = useRef<HTMLDivElement | null>(null)
   const remoteVideoContainerRef = useRef(null)
   const mainContainerRef = useRef(null)
   const localVideoContainerRef = useRef(null)
@@ -394,6 +395,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   // Panel divider drag: resize chat panel width
   useEffect(() => {
     if (!isDraggingPanelDivider) return
+    const prevBodyCursor = document.body.style.cursor
+    document.body.style.cursor = 'col-resize'
     const container = containerRef.current
     const onMove = (e) => {
       if (!container) return
@@ -409,6 +412,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     document.addEventListener('touchmove', onMove, { passive: false })
     document.addEventListener('touchend', onEnd)
     return () => {
+      document.body.style.cursor = prevBodyCursor
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onEnd)
       document.removeEventListener('touchmove', onMove)
@@ -441,6 +445,27 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       document.removeEventListener('touchend', onEnd)
     }
   }, [isDraggingMobileDivider])
+
+  // Clipped side panel: inert (not aria-hidden) keeps focus out of the visually hidden subtree
+  useLayoutEffect(() => {
+    const el = sidePanelClipRef.current
+    if (!el) return
+    const panelHidden =
+      (isDesktopLayout && isPanelCollapsed) || (!isDesktopLayout && !mobilePanelOpen)
+
+    if (panelHidden) {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && el.contains(active)) {
+        active.blur()
+      }
+    }
+
+    el.inert = panelHidden
+
+    return () => {
+      el.inert = false
+    }
+  }, [isDesktopLayout, isPanelCollapsed, mobilePanelOpen])
 
   // Set viewport height to account for mobile browser UI (search bar, address bar, etc.)
   useEffect(() => {
@@ -2463,7 +2488,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
               {/* ── Draggable / collapsible divider (desktop only) ── */}
               <div
-                className="hidden md:flex flex-shrink-0 w-2 items-center justify-center group hover:bg-[#1337ec]/10 active:bg-[#1337ec]/20 transition-colors select-none touch-none"
+                className="hidden md:flex flex-shrink-0 w-2 items-center justify-center group cursor-col-resize hover:bg-[#1337ec]/10 active:bg-[#1337ec]/20 transition-colors select-none touch-none"
                 onMouseDown={() => setIsDraggingPanelDivider(true)}
                 onTouchStart={() => setIsDraggingPanelDivider(true)}
                 title="Drag to resize panel"
@@ -2475,7 +2500,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       e.stopPropagation()
                       setIsPanelCollapsed((prev) => !prev)
                     }}
-                    className="absolute -right-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center bg-black/40 hover:bg-black/60 text-white transition-opacity opacity-60 hover:opacity-100"
+                    className="absolute -right-2 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center bg-black/40 hover:bg-black/60 text-white transition-opacity opacity-60 hover:opacity-100 cursor-pointer"
                     title={isPanelCollapsed ? 'Show side panel' : 'Hide side panel'}
                   >
                     <svg
@@ -2496,6 +2521,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
               {/* ── Right column: chat/game (+ game-on-main PiP videos). Always mounted on mobile & desktop when closed/collapsed
                   (zero-size clip) so games, ChatPanel, and video refs are not torn down. ── */}
               <div
+                ref={sidePanelClipRef}
                 className={`flex w-full flex-col min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden ${
                   !isDesktopLayout && !mobilePanelOpen
                     ? 'flex-none h-0 max-h-0 overflow-hidden opacity-0 pointer-events-none gap-0 p-0'
@@ -2515,11 +2541,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       ? { height: 0, minHeight: 0, maxHeight: 0, flex: '0 0 0' }
                       : {}),
                 }}
-                aria-hidden={
-                  (isDesktopLayout && isPanelCollapsed) || (!isDesktopLayout && !mobilePanelOpen)
-                    ? true
-                    : undefined
-                }
               >
                 {/* Preserve size inside the clip so layout/canvas/video refs stay stable while hidden */}
                 <div
