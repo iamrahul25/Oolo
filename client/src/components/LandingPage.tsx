@@ -100,7 +100,7 @@ const FEATURES = [
         icon: MessageCircle,
         title: 'Real-Time Chat',
         desc: 'Send text & emojis alongside your video call — chat history stays throughout the session.',
-        gradient: 'from-violet-500 to-purple-400',
+        gradient: 'from-blue-500 to-blue-400',
     },
     {
         icon: Gamepad2,
@@ -124,7 +124,7 @@ const FEATURES = [
         icon: Smartphone,
         title: 'Progressive Web App',
         desc: 'Install on mobile & desktop like a native app — with push notifications even when closed.',
-        gradient: 'from-indigo-500 to-blue-400',
+        gradient: 'from-blue-600 to-blue-400',
     },
 ]
 
@@ -171,7 +171,7 @@ const UPCOMING = [
         icon: BarChart3,
         title: 'User Reputation',
         desc: 'Community-driven trust and safety scores.',
-        gradient: 'from-violet-500 to-fuchsia-500',
+        gradient: 'from-blue-600 to-blue-500',
     },
     {
         icon: Crown,
@@ -296,8 +296,8 @@ export default function LandingPage() {
           50%     { transform: translateY(-14px); }
         }
         @keyframes pulse-glow {
-          0%,100% { box-shadow: 0 0 20px 2px rgba(99,102,241,.3); }
-          50%     { box-shadow: 0 0 40px 8px rgba(99,102,241,.5); }
+          0%,100% { box-shadow: 0 0 20px 2px rgba(37,99,235,.3); }
+          50%     { box-shadow: 0 0 40px 8px rgba(37,99,235,.5); }
         }
         @keyframes gradient-shift {
           0%   { background-position: 0% 50%; }
@@ -351,14 +351,14 @@ export default function LandingPage() {
         .delay-6 { animation-delay: .6s; }
 
         .shimmer-text {
-          background: linear-gradient(90deg, #fff 0%, #a5b4fc 50%, #fff 100%);
+          background: linear-gradient(90deg, #fff 0%, #93c5fd 50%, #fff 100%);
           background-size: 200% auto;
           -webkit-background-clip: text;
           -webkit-text-fill-color: transparent;
           animation: shimmer 3s linear infinite;
         }
         .shimmer-text-light {
-          background: linear-gradient(90deg, #1e1b4b 0%, #6366f1 50%, #1e1b4b 100%);
+          background: linear-gradient(90deg, #172554 0%, #2563eb 50%, #172554 100%);
           background-size: 200% auto;
           -webkit-background-clip: text;
           -webkit-text-fill-color: transparent;
@@ -442,7 +442,7 @@ export default function LandingPage() {
 
                         <button
                             onClick={() => navigate(ROUTES.SIGN_IN)}
-                            className="bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-semibold text-sm px-6 py-2.5 rounded-xl transition-all hover:shadow-lg hover:shadow-indigo-500/25 cursor-pointer"
+                            className="bg-blue-600 text-white font-semibold text-sm px-6 py-2.5 rounded-xl cursor-pointer"
                         >
                             Get Started
                         </button>
@@ -479,7 +479,7 @@ export default function LandingPage() {
                         <a href="#upcoming" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Upcoming</a>
                         <button
                             onClick={() => { setMobileMenuOpen(false); navigate(ROUTES.SIGN_IN) }}
-                            className="w-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold py-3 rounded-xl cursor-pointer"
+                            className="w-full bg-blue-600 text-white font-semibold py-3 rounded-xl cursor-pointer"
                         >
                             Get Started
                         </button>
@@ -491,15 +491,15 @@ export default function LandingPage() {
             <section className="relative pt-32 pb-20 md:pt-44 md:pb-32 overflow-hidden">
                 {/* Ambient background blobs */}
                 <div className="absolute inset-0 -z-10 overflow-hidden">
-                    <div className={`absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full blur-[120px] anim-float ${isDark ? 'bg-indigo-700/20' : 'bg-indigo-400/15'}`} />
-                    <div className={`absolute top-20 right-0 w-[400px] h-[400px] rounded-full blur-[100px] anim-float delay-2 ${isDark ? 'bg-violet-600/15' : 'bg-violet-400/10'}`} />
+                    <div className={`absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full blur-[120px] anim-float ${isDark ? 'bg-blue-700/20' : 'bg-blue-400/15'}`} />
+                    <div className={`absolute top-20 right-0 w-[400px] h-[400px] rounded-full blur-[100px] anim-float delay-2 ${isDark ? 'bg-blue-600/15' : 'bg-blue-400/10'}`} />
                     <div className={`absolute bottom-0 left-1/3 w-[350px] h-[350px] rounded-full blur-[100px] anim-float delay-4 ${isDark ? 'bg-cyan-600/10' : 'bg-cyan-400/10'}`} />
                 </div>
 
                 <div className="max-w-7xl mx-auto px-6 flex flex-col lg:flex-row items-center gap-12 lg:gap-20">
                     {/* Left — Text */}
                     <div className="flex-1 text-center lg:text-left space-y-8">
-                        <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm text-indigo-400 anim-fade ${th.glass}`}>
+                        <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm text-blue-400 anim-fade ${th.glass}`}>
                             <Sparkles size={14} />
                             <span>Now with 10+ in-call games</span>
                         </div>
@@ -507,7 +507,7 @@ export default function LandingPage() {
                         <h1 className="text-5xl sm:text-6xl lg:text-7xl font-black leading-[1.08] tracking-tight">
                             <span className={th.shimmer}>Chat. Video.</span>
                             <br />
-                            <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-cyan-400 bg-clip-text text-transparent anim-gradient">
+                            <span className="bg-gradient-to-r from-blue-400 via-blue-500 to-blue-600 bg-clip-text text-transparent anim-gradient">
                                 Play.
                             </span>
                         </h1>
@@ -520,11 +520,11 @@ export default function LandingPage() {
                         <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
                             <button
                                 onClick={() => navigate(ROUTES.SIGN_IN)}
-                                className="group relative inline-flex items-center gap-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-lg px-8 py-4 rounded-2xl transition-all hover:shadow-xl hover:shadow-indigo-500/30 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer anim-glow"
+                                className="inline-flex items-center gap-3 bg-blue-600 text-white font-bold text-lg px-8 py-4 rounded-2xl cursor-pointer"
                             >
                                 <Play size={20} className="fill-white" />
                                 Start Connecting
-                                <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
+                                <ArrowRight size={18} />
                             </button>
                             <a
                                 href="#features"
@@ -538,7 +538,7 @@ export default function LandingPage() {
                         {/* Mini stats */}
                         <div className={`flex items-center gap-8 justify-center lg:justify-start pt-4 text-sm ${th.textMut}`}>
                             <div className="flex items-center gap-2">
-                                <Globe size={16} className="text-indigo-400" />
+                                <Globe size={16} className="text-blue-400" />
                                 <span>50+ countries</span>
                             </div>
                             <div className="flex items-center gap-2">
@@ -555,11 +555,11 @@ export default function LandingPage() {
                     {/* Right — Visual */}
                     <div className="flex-1 relative flex items-center justify-center">
                         {/* Decorative ring */}
-                        <div className="absolute w-[340px] h-[340px] md:w-[420px] md:h-[420px] rounded-full border border-indigo-500/10 anim-spin-slow" />
-                        <div className="absolute w-[380px] h-[380px] md:w-[470px] md:h-[470px] rounded-full border border-violet-500/5 anim-spin-slow" style={{ animationDirection: 'reverse', animationDuration: '30s' }} />
+                        <div className="absolute w-[340px] h-[340px] md:w-[420px] md:h-[420px] rounded-full border border-blue-500/10 anim-spin-slow" />
+                        <div className="absolute w-[380px] h-[380px] md:w-[470px] md:h-[470px] rounded-full border border-blue-500/5 anim-spin-slow" style={{ animationDirection: 'reverse', animationDuration: '30s' }} />
 
                         {/* Main hero: video loop + poster (WebP) for fast LCP; GIF replaced for perf */}
-                        <div className="relative z-10 w-[280px] h-[280px] md:w-[360px] md:h-[360px] rounded-3xl overflow-hidden shadow-2xl shadow-indigo-900/40 anim-float">
+                        <div className="relative z-10 w-[280px] h-[280px] md:w-[360px] md:h-[360px] rounded-3xl overflow-hidden shadow-2xl shadow-blue-900/40 anim-float">
                             <video
                                 className="w-full h-full object-cover"
                                 poster="/images/animated.webp"
@@ -608,7 +608,7 @@ export default function LandingPage() {
                     <div className={`${th.glass} rounded-3xl p-8 md:p-12 grid grid-cols-2 md:grid-cols-4 gap-8 text-center transition-all duration-700 ${statsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
                         {[
                             { value: onlineCount || 150, label: 'Online Now', color: 'text-green-400' },
-                            { value: 50,  label: 'Countries', suffix: '+', color: 'text-indigo-400' },
+                            { value: 50,  label: 'Countries', suffix: '+', color: 'text-blue-400' },
                             { value: 10,  label: 'Games',     suffix: '+', color: 'text-orange-400' },
                             { value: 99,  label: 'Uptime',    suffix: '%', color: 'text-cyan-400' },
                         ].map((s, i) => (
@@ -627,10 +627,10 @@ export default function LandingPage() {
             <section id="features" className="py-24 md:py-36" ref={featRef.ref}>
                 <div className="max-w-7xl mx-auto px-6">
                     <div className={`text-center mb-16 transition-all duration-700 ${featRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
-                        <span className="inline-block px-4 py-1 rounded-full bg-indigo-500/10 text-indigo-400 text-xs font-semibold uppercase tracking-wider mb-4">Features</span>
+                        <span className="inline-block px-4 py-1 rounded-full bg-blue-500/10 text-blue-400 text-xs font-semibold uppercase tracking-wider mb-4">Features</span>
                         <h2 className="text-4xl md:text-5xl font-black">
                             Everything you need,{' '}
-                            <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">built in</span>
+                            <span className="bg-gradient-to-r from-blue-400 to-blue-600 bg-clip-text text-transparent">built in</span>
                         </h2>
                         <p className={`mt-4 max-w-2xl mx-auto text-lg ${th.textMut}`}>
                             No downloads, no plugins — just open Oolo and start connecting with the world.
@@ -638,7 +638,7 @@ export default function LandingPage() {
                     </div>
 
                     <div className={`mb-16 flex justify-center transition-all duration-700 ${featRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`} style={{ animationDelay: '0.1s' }}>
-                        <div className={`w-full max-w-4xl rounded-2xl overflow-hidden shadow-2xl shadow-indigo-900/20 border ${th.border}`}>
+                        <div className={`w-full max-w-4xl rounded-2xl overflow-hidden shadow-2xl shadow-blue-900/20 border ${th.border}`}>
                             <picture>
                                 <source srcSet="/images/website-demo-image.webp" type="image/webp" />
                                 <img
@@ -673,12 +673,12 @@ export default function LandingPage() {
             {/* ============== GAMES SHOWCASE ============== */}
             <section id="games" className="py-24 md:py-32 relative overflow-hidden" ref={gamesRef.ref}>
                 {/* subtle divider line between Features and Games */}
-                <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/40 to-transparent -z-10" />
+                <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/40 to-transparent -z-10" />
                 {/* bg accent */}
                 <div className="absolute inset-0 -z-10">
-                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/30 to-transparent" />
-                    <div className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-indigo-700/5 blur-[120px]" />
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
+                    <div className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-blue-700/5 blur-[120px]" />
                 </div>
 
                 <div className="max-w-7xl mx-auto px-6">
@@ -686,7 +686,7 @@ export default function LandingPage() {
                         {/* Left — Big visual */}
                         <div className={`flex-1 flex justify-center transition-all duration-700 ${gamesRef.visible ? 'anim-slide-left' : 'opacity-0 -translate-x-16'}`}>
                             <div className="relative">
-                                <div className={`w-[300px] h-[300px] md:w-[400px] md:h-[400px] rounded-3xl overflow-hidden shadow-2xl shadow-indigo-900/30 border ${th.border}`}>
+                                <div className={`w-[300px] h-[300px] md:w-[400px] md:h-[400px] rounded-3xl overflow-hidden shadow-2xl shadow-blue-900/30 border ${th.border}`}>
                                     <picture>
                                         <source srcSet="/images/chess-game.webp" type="image/webp" />
                                         <img
@@ -776,19 +776,19 @@ export default function LandingPage() {
             {/* ============== INSTALL PWA ============== */}
             <section id="install" className="py-24 md:py-36 relative overflow-hidden" ref={pwaRef.ref}>
                 <div className="absolute inset-0 -z-10">
-                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/30 to-transparent" />
-                    <div className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-indigo-600/5 blur-[120px]" />
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
+                    <div className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-blue-600/5 blur-[120px]" />
                 </div>
                 <div className="max-w-7xl mx-auto px-6">
                     <div className={`flex flex-col lg:flex-row items-center gap-14 lg:gap-20 ${pwaRef.visible ? '' : 'opacity-0'}`}>
                         <div className={`flex-1 w-full max-w-xl transition-all duration-700 ${pwaRef.visible ? 'anim-slide-left' : 'opacity-0 -translate-x-16'}`}>
-                            <span className="inline-block px-4 py-1 rounded-full bg-indigo-500/10 text-indigo-400 text-xs font-semibold uppercase tracking-wider mb-4">
+                            <span className="inline-block px-4 py-1 rounded-full bg-blue-500/10 text-blue-400 text-xs font-semibold uppercase tracking-wider mb-4">
                                 Progressive Web App
                             </span>
                             <h2 className="text-4xl md:text-5xl font-black mb-4">
                                 Install Oolo{' '}
-                                <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">
+                                <span className="bg-gradient-to-r from-blue-400 to-blue-600 bg-clip-text text-transparent">
                                     as an App
                                 </span>
                             </h2>
@@ -806,7 +806,7 @@ export default function LandingPage() {
                                 <button
                                     type="button"
                                     onClick={() => void handleInstallOrShare()}
-                                    className={`mb-8 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-8 py-3.5 text-base font-bold text-white shadow-lg shadow-indigo-500/25 transition-all hover:from-indigo-500 hover:to-violet-500 hover:shadow-indigo-500/35 ${pwaInstallable ? `ring-2 ring-indigo-400/60 ring-offset-2 ${isDark ? 'ring-offset-[#09090f]' : 'ring-offset-[#f4f6ff]'}` : ''}`}
+                                    className={`mb-8 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-600 px-8 py-3.5 text-base font-bold text-white ${pwaInstallable ? `ring-2 ring-blue-400/60 ring-offset-2 ${isDark ? 'ring-offset-[#09090f]' : 'ring-offset-[#f4f6ff]'}` : ''}`}
                                     aria-label="Install Oolo as an app"
                                 >
                                     <Smartphone size={20} aria-hidden />
@@ -825,7 +825,7 @@ export default function LandingPage() {
                                         decoding="async"
                                     />
                                 </div>
-                                <div className="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] bg-gradient-to-br from-indigo-600/15 to-violet-600/15 blur-2xl" />
+                                <div className="pointer-events-none absolute -inset-6 -z-10 rounded-[2rem] bg-blue-600/15 blur-2xl" />
                             </div>
                         </div>
                     </div>
@@ -836,17 +836,17 @@ export default function LandingPage() {
             <section id="upcoming" className="py-24 md:py-32 relative overflow-hidden" ref={upcomingRef.ref}>
                 {/* subtle divider line above Upcoming */}
                 <div className="absolute inset-0 -z-10 pointer-events-none">
-                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
                     <div
                         className={`absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent to-transparent ${isDark ? 'via-white/20' : 'via-gray-400/45'}`}
                     />
                 </div>
                 <div className="max-w-5xl mx-auto px-6">
                     <div className={`text-center mb-16 transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
-                        <span className="inline-block px-4 py-1 rounded-full bg-violet-500/10 text-violet-400 text-xs font-semibold uppercase tracking-wider mb-4">Coming Soon</span>
+                        <span className="inline-block px-4 py-1 rounded-full bg-blue-500/10 text-blue-400 text-xs font-semibold uppercase tracking-wider mb-4">Coming Soon</span>
                         <h2 className="text-4xl md:text-5xl font-black">
                             What&apos;s{' '}
-                            <span className="bg-gradient-to-r from-violet-400 to-pink-400 bg-clip-text text-transparent">next</span>
+                            <span className="bg-gradient-to-r from-blue-400 to-pink-400 bg-clip-text text-transparent">next</span>
                         </h2>
                     </div>
 
@@ -912,11 +912,11 @@ export default function LandingPage() {
             {/* ============== APP PREVIEW / CTA ============== */}
             <section className="py-24 md:py-32 relative overflow-hidden">
                 <div className="absolute inset-0 -z-10 pointer-events-none">
-                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-indigo-500/30 to-transparent" />
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
                 </div>
                 <div className="max-w-6xl mx-auto px-6 flex flex-col items-center text-center gap-10">
                     <div className="relative">
-                        <div className={`w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-indigo-800/30 border ${th.border} anim-float`}>
+                        <div className={`w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-blue-800/30 border ${th.border} anim-float`}>
                             <picture>
                                 <source srcSet="/images/image.webp" type="image/webp" />
                                 <img
@@ -928,22 +928,22 @@ export default function LandingPage() {
                                 />
                             </picture>
                         </div>
-                        <div className="absolute -inset-8 rounded-[3rem] bg-gradient-to-br from-indigo-600/20 to-violet-600/20 blur-2xl -z-10" />
+                        <div className="absolute -inset-8 rounded-[3rem] bg-blue-600/20 blur-2xl -z-10" />
                     </div>
                     <h2 className="text-4xl md:text-5xl font-black max-w-2xl">
                         Your next conversation is{' '}
-                        <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">one click away</span>
+                        <span className="bg-gradient-to-r from-blue-400 to-blue-600 bg-clip-text text-transparent">one click away</span>
                     </h2>
                     <p className={`max-w-xl text-lg ${th.textSec}`}>
                         Join thousands of people already connecting, chatting, and playing on Oolo. Safe, fun, and completely free.
                     </p>
                     <button
                         onClick={() => navigate(ROUTES.SIGN_IN)}
-                        className="group inline-flex items-center gap-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-lg px-10 py-5 rounded-2xl transition-all hover:shadow-xl hover:shadow-indigo-500/30 hover:-translate-y-0.5 cursor-pointer"
+                        className="inline-flex items-center gap-3 bg-blue-600 text-white font-bold text-lg px-10 py-5 rounded-2xl cursor-pointer"
                     >
                         <Play size={22} className="fill-white" />
                         Start Now — It&apos;s Free
-                        <ArrowRight size={20} className="transition-transform group-hover:translate-x-1" />
+                        <ArrowRight size={20} />
                     </button>
                 </div>
             </section>
