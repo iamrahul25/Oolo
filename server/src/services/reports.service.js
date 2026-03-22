@@ -1,4 +1,4 @@
-const { prisma } = require('../db/prisma')
+const { prisma, withDbRetry } = require('../db/prisma')
 
 function normalizeStringId(v) {
   return typeof v === 'string' && v.trim() ? v.trim() : null
@@ -33,35 +33,37 @@ async function createReportAndUpdateCounts({
   const safeSeverity = normalizeEnum(severity, ['very low', 'low', 'medium', 'high', 'very high'], 'low')
   const safeStatus = normalizeEnum(status, ['pending', 'under_review', 'resolved', 'dismissed'], 'pending')
 
-  const report = await prisma.$transaction(async (tx) => {
-    const created = await tx.report.create({
-      data: {
-        userReportedId: safeUserReportedId,
-        userReporterId: safeUserReporterId,
-        issueType,
-        issueDetail: issueDetail || null,
-        severity: safeSeverity,
-        status: safeStatus,
-      },
-      select: { id: true, createdAt: true, status: true, severity: true },
+  const report = await withDbRetry(() =>
+    prisma.$transaction(async (tx) => {
+      const created = await tx.report.create({
+        data: {
+          userReportedId: safeUserReportedId,
+          userReporterId: safeUserReporterId,
+          issueType,
+          issueDetail: issueDetail || null,
+          severity: safeSeverity,
+          status: safeStatus,
+        },
+        select: { id: true, createdAt: true, status: true, severity: true },
+      })
+
+      if (safeUserReporterId) {
+        await tx.user.update({
+          where: { id: safeUserReporterId },
+          data: { reportsCount: { increment: 1 } },
+        })
+      }
+
+      if (safeUserReportedId) {
+        await tx.user.update({
+          where: { id: safeUserReportedId },
+          data: { reportedCount: { increment: 1 } },
+        })
+      }
+
+      return created
     })
-
-    if (safeUserReporterId) {
-      await tx.user.update({
-        where: { id: safeUserReporterId },
-        data: { reportsCount: { increment: 1 } },
-      })
-    }
-
-    if (safeUserReportedId) {
-      await tx.user.update({
-        where: { id: safeUserReportedId },
-        data: { reportedCount: { increment: 1 } },
-      })
-    }
-
-    return created
-  })
+  )
 
   return { saved: true, report }
 }

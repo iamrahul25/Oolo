@@ -5,7 +5,7 @@ const { v4: uuidv4 } = require('uuid')
  * Attaches the WS server to an existing HTTP server.
  * Keeps all WS message-type logic isolated from REST.
  */
-function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicKey, webpush }) {
+function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry, vapidPublicKey, webpush }) {
   const wss = new WebSocket.Server({
     server,
     verifyClient: (info) => {
@@ -252,10 +252,12 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, vapidPublicK
           const dbUserId = dbUserIds.get(id) || null
           if (dbUserId) {
             try {
-              const user = await prisma.user.findUnique({
-                where: { id: dbUserId },
-                select: { reportedCount: true },
-              })
+              const user = await withDbRetry(() =>
+                prisma.user.findUnique({
+                  where: { id: dbUserId },
+                  select: { reportedCount: true },
+                })
+              )
               const reportedCount = user?.reportedCount ?? 0
               if (reportedCount > 3) {
                 ws.send(JSON.stringify({ type: 'report_blocked', reported_count: reportedCount }))

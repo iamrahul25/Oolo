@@ -1,4 +1,4 @@
-const { prisma } = require('../db/prisma')
+const { prisma, withDbRetry } = require('../db/prisma')
 const { ensureUserIdFromDb } = require('../services/auth.service')
 
 async function getMe(req, res) {
@@ -8,10 +8,12 @@ async function getMe(req, res) {
   }
 
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: req.user.userId },
-      select: { gender: true, country: true, onboardedAt: true },
-    })
+    const user = await withDbRetry(() =>
+      prisma.user.findUnique({
+        where: { id: req.user.userId },
+        select: { gender: true, country: true, onboardedAt: true },
+      })
+    )
     return res.json({
       user: {
         ...req.user,
@@ -32,10 +34,12 @@ async function getReportStatus(req, res) {
   }
 
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: req.user.userId },
-      select: { reportedCount: true },
-    })
+    const user = await withDbRetry(() =>
+      prisma.user.findUnique({
+        where: { id: req.user.userId },
+        select: { reportedCount: true },
+      })
+    )
     return res.json({ reported_count: user?.reportedCount ?? 0 })
   } catch (_e) {
     // Fail-open: allow access if schema/DB is unavailable
@@ -55,10 +59,12 @@ async function postOnboarding(req, res) {
   }
 
   try {
-    await prisma.user.update({
-      where: { id: req.user.userId },
-      data: { gender: gender || null, country: country || null, onboardedAt: new Date() },
-    })
+    await withDbRetry(() =>
+      prisma.user.update({
+        where: { id: req.user.userId },
+        data: { gender: gender || null, country: country || null, onboardedAt: new Date() },
+      })
+    )
     return res.json({ ok: true, saved: true })
   } catch (e) {
     // eslint-disable-next-line no-console

@@ -1,6 +1,6 @@
 const { OAuth2Client } = require('google-auth-library')
 const jwt = require('jsonwebtoken')
-const { prisma } = require('../db/prisma')
+const { prisma, withDbRetry } = require('../db/prisma')
 
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID
 const JWT_SECRET = process.env.JWT_SECRET
@@ -49,11 +49,13 @@ async function upsertUserFromGooglePayload(payload) {
     }
   }
 
-  const user = await prisma.user.upsert({
-    where: { googleId },
-    update: { email, name, picture, emailVerified },
-    create: { googleId, email, name, picture, emailVerified },
-  })
+  const user = await withDbRetry(() =>
+    prisma.user.upsert({
+      where: { googleId },
+      update: { email, name, picture, emailVerified },
+      create: { googleId, email, name, picture, emailVerified },
+    })
+  )
 
   return {
     id: user.id,
@@ -82,32 +84,34 @@ function signAppJwt(userRow) {
 async function ensureUserIdFromDb(req) {
   if (req.user.userId || !req.user.sub || !process.env.DATABASE_URL) return
 
-  const existing = await prisma.user.findUnique({
-    where: { googleId: req.user.sub },
-    select: { id: true },
-  })
-  if (existing?.id) {
-    req.user.userId = existing.id
-    return
-  }
+  await withDbRetry(async () => {
+    const existing = await prisma.user.findUnique({
+      where: { googleId: req.user.sub },
+      select: { id: true },
+    })
+    if (existing?.id) {
+      req.user.userId = existing.id
+      return
+    }
 
-  const user = await prisma.user.upsert({
-    where: { googleId: req.user.sub },
-    update: {
-      email: req.user.email || '',
-      name: req.user.name,
-      picture: req.user.picture,
-    },
-    create: {
-      googleId: req.user.sub,
-      email: req.user.email || '',
-      name: req.user.name,
-      picture: req.user.picture,
-      emailVerified: false,
-    },
-    select: { id: true },
+    const user = await prisma.user.upsert({
+      where: { googleId: req.user.sub },
+      update: {
+        email: req.user.email || '',
+        name: req.user.name,
+        picture: req.user.picture,
+      },
+      create: {
+        googleId: req.user.sub,
+        email: req.user.email || '',
+        name: req.user.name,
+        picture: req.user.picture,
+        emailVerified: false,
+      },
+      select: { id: true },
+    })
+    if (user?.id) req.user.userId = user.id
   })
-  if (user?.id) req.user.userId = user.id
 }
 
 module.exports = {

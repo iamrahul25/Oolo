@@ -3,7 +3,7 @@ require('dotenv').config()
 const http = require('http')
 const webpush = require('web-push')
 
-const { prisma } = require('./db/prisma')
+const { prisma, withDbRetry } = require('./db/prisma')
 const { log } = require('./lib/log')
 const { createApp } = require('./app')
 const { attachWebSocketServer } = require('./realtime/ws')
@@ -49,7 +49,7 @@ async function ensureDatabaseConnection() {
     process.exit(1)
   }
   try {
-    await prisma.$queryRaw`SELECT 1`
+    await withDbRetry(() => prisma.$queryRaw`SELECT 1`)
     log('Database connection successful (Prisma).', 'success')
   } catch (err) {
     log('Failed to connect to database.', 'error')
@@ -80,6 +80,7 @@ async function start() {
     verifyOrigin,
     log,
     prisma,
+    withDbRetry,
     vapidPublicKey,
     webpush,
   })
@@ -91,6 +92,15 @@ async function start() {
     log(`   WS:   ws://0.0.0.0:${PORT}`, 'info')
     log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`, 'info')
   })
+
+  async function shutdown(signal) {
+    log(`Received ${signal}, closing server…`, 'info')
+    await new Promise((resolve) => server.close(resolve))
+    await prisma.$disconnect().catch(() => {})
+    process.exit(0)
+  }
+  process.once('SIGINT', () => shutdown('SIGINT'))
+  process.once('SIGTERM', () => shutdown('SIGTERM'))
 }
 
 start().catch((err) => {
