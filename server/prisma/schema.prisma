@@ -24,8 +24,10 @@ model User {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  reportsMade    Report[]  @relation("ReporterRelation")
-  reportsAgainst Report[]  @relation("ReportedRelation")
+  reportsMade       Report[]          @relation("ReporterRelation")
+  reportsAgainst    Report[]          @relation("ReportedRelation")
+  suggestions       Suggestion[]
+  suggestionVotes   SuggestionVote[]
 
   @@index([googleId], map: "idx_users_google_id")
   @@index([email], map: "idx_users_email")
@@ -51,4 +53,39 @@ model Report {
   @@index([status], map: "idx_reports_status")
   @@index([createdAt], map: "idx_reports_created_at")
   @@map("reports")
+}
+
+model Suggestion {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title          String   @db.VarChar(500)
+  category       String   @db.VarChar(100)
+  details        String   @default("") @db.Text
+  authorId       String   @map("author_id") @db.Uuid
+  authorName     String   @default("Anonymous") @map("author_name") @db.VarChar(255)
+  authorImageUrl String   @default("") @map("author_image_url") @db.Text
+  upvotes        Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  author User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  votes  SuggestionVote[]
+
+  @@index([authorId], map: "idx_suggestions_author_id")
+  @@index([createdAt(sort: Desc)], map: "idx_suggestions_created_at")
+  @@index([upvotes(sort: Desc)], map: "idx_suggestions_upvotes")
+  @@map("suggestions")
+}
+
+model SuggestionVote {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  suggestionId String   @map("suggestion_id") @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  suggestion Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([suggestionId, userId], map: "uq_suggestion_votes_suggestion_user")
+  @@index([userId], map: "idx_suggestion_votes_user_id")
+  @@map("suggestion_votes")
 }
