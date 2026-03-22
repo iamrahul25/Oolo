@@ -9,6 +9,28 @@ const reactRouterProd = join(__dirname, 'node_modules/react-router/dist/producti
 
 // Service worker: cache landing page images for faster repeat loads.
 // Includes Push API handlers so notifications show even when the PWA/tab is closed.
+/** Non-blocking CSS: preload + apply on load (addresses PSI “render-blocking requests” for /assets/*.css). */
+function deferRenderBlockingStylesheets() {
+  return {
+    name: 'defer-render-blocking-stylesheets',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        return html.replace(
+          /<link\s+rel="stylesheet"\s+([^>]*?)\s*href="([^"]+\.css)"([^>]*)\s*\/?>/gi,
+          (_, before, href, after) => {
+            const cross = /\bcrossorigin\b/i.test(`${before}${after}`) ? ' crossorigin' : ''
+            return (
+              `<link rel="preload"${cross} href="${href}" as="style" onload="this.onload=null;this.rel='stylesheet'">` +
+              `<noscript><link rel="stylesheet"${cross} href="${href}"></noscript>`
+            )
+          },
+        )
+      },
+    },
+  }
+}
+
 const SW_CODE = `self.addEventListener("install",(event)=>{self.skipWaiting()});
 self.addEventListener("activate",(event)=>{event.waitUntil(self.clients.claim())});
 
@@ -96,6 +118,7 @@ export default defineConfig({
     ],
   },
   plugins: [
+    deferRenderBlockingStylesheets(),
     {
       name: 'write-sw',
       buildStart() {

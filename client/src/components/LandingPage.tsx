@@ -973,6 +973,7 @@ export default function LandingPage() {
                                 <Link to={ROUTES.PRIVACY} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Privacy Policy</Link>
                                 <Link to={ROUTES.SAFETY} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Safety & Guidelines</Link>
                                 <Link to={ROUTES.HELP} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Help Center</Link>
+                                <Link to={ROUTES.SUGGESTIONS} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Suggestions</Link>
                             </div>
                             <p className={`text-xs ${th.textDim} flex-shrink-0`}>© {new Date().getFullYear()} Oolo. All rights reserved.</p>
                         </div>

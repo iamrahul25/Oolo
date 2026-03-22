@@ -38,15 +38,15 @@ cd client
 npm install
 ```
 
-### 3. Repository root (Git hooks)
+### 3. Git hooks (optional)
 
-From the repo root, run once (after clone or when `package.json` at the root changes):
+The repo includes a **pre-push** hook that runs client ESLint. Git must use the `.husky` folder as the hooks path (once per clone):
 
 ```bash
-npm install
+git config core.hooksPath .husky
 ```
 
-This enables a **pre-push** hook that runs client ESLint (`npm run lint` in `client/`). To push without the hook (emergencies only): `git push --no-verify`.
+To push without the hook (emergencies only): `git push --no-verify`.
 
 ## Running the Application
 

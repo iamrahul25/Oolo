@@ -7,5 +7,36 @@ const prisma = new PrismaClient({
   log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
 })
 
-module.exports = { prisma }
+/**
+ * Postgres / poolers often close idle TCP connections. Prisma may then hand out a dead
+ * socket and the engine logs: Error { kind: Closed, cause: None }.
+ * Reconnect and retry the whole operation once (safe for idempotent flows and full transactions).
+ */
+function isRecoverableConnectionError(err, depth = 0) {
+  if (!err || depth > 5) return false
+  const msg = String(err.message || '')
+  if (msg.includes('Closed') || msg.includes('kind: Closed')) return true
+  if (/connection.*closed/i.test(msg) || /connection.*terminated/i.test(msg)) return true
+  if (err.code === 'P1017') return true
+  if (err.code === 'ECONNRESET' || err.code === 'EPIPE') return true
+  if (err.cause && isRecoverableConnectionError(err.cause, depth + 1)) return true
+  return false
+}
+
+async function reconnectPrisma() {
+  await prisma.$disconnect().catch(() => {})
+  await prisma.$connect()
+}
+
+async function withDbRetry(fn) {
+  try {
+    return await fn()
+  } catch (err) {
+    if (!isRecoverableConnectionError(err)) throw err
+    await reconnectPrisma()
+    return await fn()
+  }
+}
+
+module.exports = { prisma, withDbRetry }
 

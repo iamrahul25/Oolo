@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { Moon, Sun, User, LogOut } from 'lucide-react'
+import { Moon, Sun, User, LogOut, Lightbulb } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
 import { ROUTES } from '../routes'
 import { getStoredUser } from '../lib/authApi'
@@ -124,6 +124,16 @@ export default function GlobalHeader({ onOpenSettings, onLogout }: GlobalHeaderP
                     <User className="w-4 h-4" />
                     My Account
                   </button>
+                  <Link
+                    to={ROUTES.SUGGESTIONS}
+                    onClick={() => setShowProfileMenu(false)}
+                    className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm transition-colors ${
+                      isDark ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-gray-100 text-gray-700'
+                    }`}
+                  >
+                    <Lightbulb className="w-4 h-4" />
+                    Suggestions
+                  </Link>
 
                   {/* Disabled for now (not required yet):
                   <button

@@ -2,6 +2,12 @@
 
 interface ImportMetaEnv {
   readonly VITE_SIGNALING_SERVER_URL?: string
+  /** Canonical production API base URL; PostHog loads only when this equals VITE_SIGNALING_SERVER_URL. */
+  readonly VITE_SIGNALING_SERVER_URL_PRODUCTION?: string
+  /** PostHog project API key (public; safe in the browser). */
+  readonly VITE_POSTHOG_KEY?: string
+  /** PostHog ingest host, e.g. https://us.i.posthog.com or https://eu.i.posthog.com */
+  readonly VITE_POSTHOG_HOST?: string
 }
 
 interface ImportMeta {

@@ -11,6 +11,7 @@ export const ROUTES = {
   PRIVACY: '/privacy',
   SAFETY: '/safety',
   HELP: '/help',
+  SUGGESTIONS: '/suggestions',
 } as const
 
 export type RoutePath = (typeof ROUTES)[keyof typeof ROUTES]

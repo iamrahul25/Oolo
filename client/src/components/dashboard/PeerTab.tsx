@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react'
-import { User, Users, Venus, Mars, VenusAndMars, HelpCircle, ShieldAlert, Bell, BellOff } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { User, Users, Venus, Mars, VenusAndMars, HelpCircle, ShieldAlert, Bell, BellOff, Star } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
+import { fetchWithAuth, getSignalingServerBaseUrlOrFallback, getStoredToken } from '../../lib/authApi'
 
 // ISO 3166-1 alpha-2 code for flag image URL (flagcdn.com). Handles country name or 2-letter code.
 const COUNTRY_TO_CODE: Record<string, string> = {
@@ -48,10 +49,13 @@ function getGenderStyle(gender: string | null | undefined): { icon: React.ReactN
   }
 }
 
+const RATING_SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
+
 export interface PeerTabProps {
   peerUsername: string | null
   peerCountry: string | null
   peerGender: string | null
+  peerDbId: string | null
   matched: boolean
   theme: 'light' | 'dark'
   onReportPeer: () => void
@@ -61,6 +65,7 @@ export default function PeerTab({
   peerUsername,
   peerCountry,
   peerGender,
+  peerDbId,
   matched,
   theme,
   onReportPeer,
@@ -69,6 +74,13 @@ export default function PeerTab({
   const { notificationPermission, pushEnabled, enablePushNotifications, disablePushNotifications, requestNotificationPermission } = useApp()
   const [isTogglingNotifications, setIsTogglingNotifications] = useState(false)
   const [isRequestingPermission, setIsRequestingPermission] = useState(false)
+  const [ratedSum, setRatedSum] = useState(0)
+  const [noOfUserRated, setNoOfUserRated] = useState(0)
+  const [loadingStats, setLoadingStats] = useState(false)
+  const [statsError, setStatsError] = useState<string | null>(null)
+  const [ratingPick, setRatingPick] = useState<number | null>(null)
+  const [submittingRating, setSubmittingRating] = useState(false)
+  const [ratingSubmitError, setRatingSubmitError] = useState<string | null>(null)
   const pillOn = isLight
     ? 'bg-white/90 hover:bg-white shadow-md'
     : 'bg-slate-700 hover:bg-slate-600 shadow-md border border-slate-600'
@@ -76,6 +88,62 @@ export default function PeerTab({
   const permission = notificationPermission ?? 'unknown'
   const isPermissionGranted = notificationPermission === 'granted'
   const isPermissionDenied = notificationPermission === 'denied'
+
+  const averageRating = useMemo(() => {
+    if (noOfUserRated <= 0) return null
+    return ratedSum / noOfUserRated
+  }, [ratedSum, noOfUserRated])
+
+  const canRatePeer = Boolean(peerDbId && getStoredToken())
+
+  useEffect(() => {
+    if (!matched || !peerDbId) {
+      setRatedSum(0)
+      setNoOfUserRated(0)
+      setRatingPick(null)
+      setStatsError(null)
+      setRatingSubmitError(null)
+      return
+    }
+
+    let cancelled = false
+    setLoadingStats(true)
+    setStatsError(null)
+    setRatingPick(null)
+
+    const load = async () => {
+      try {
+        const base = getSignalingServerBaseUrlOrFallback()
+        const statsRes = await fetch(`${base}/api/users/${encodeURIComponent(peerDbId)}/peer-rating-stats`)
+        if (!statsRes.ok) {
+          if (!cancelled) setStatsError('Could not load peer rating.')
+          return
+        }
+        const stats = (await statsRes.json()) as { rated_sum?: number; no_of_user_rated?: number }
+        if (cancelled) return
+        setRatedSum(typeof stats.rated_sum === 'number' ? stats.rated_sum : 0)
+        setNoOfUserRated(typeof stats.no_of_user_rated === 'number' ? stats.no_of_user_rated : 0)
+
+        if (getStoredToken()) {
+          const mineRes = await fetchWithAuth(`/api/users/${encodeURIComponent(peerDbId)}/my-peer-rating`)
+          if (mineRes.ok && !cancelled) {
+            const mine = (await mineRes.json()) as { my_rating?: number | null }
+            if (typeof mine.my_rating === 'number') setRatingPick(mine.my_rating)
+            else setRatingPick(null)
+          }
+        }
+      } catch {
+        if (!cancelled) setStatsError('Could not load peer rating.')
+      } finally {
+        if (!cancelled) setLoadingStats(false)
+      }
+    }
+
+    void load()
+    return () => {
+      cancelled = true
+    }
+  }, [matched, peerDbId])
 
   const notificationButton = useMemo(() => {
     // "On/Off" here means "push notifications will be sent to this browser".
@@ -235,6 +303,107 @@ export default function PeerTab({
                   </>
                 ) : '—'}
               </p>
+            </div>
+
+            <div className={`rounded-xl p-3 space-y-3 ${isLight ? 'bg-white border border-gray-200' : 'bg-slate-900/40 border border-slate-600'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-xs font-medium uppercase tracking-wider ${isLight ? 'text-gray-500' : 'text-gray-400'}`}>
+                  Average peer rating
+                </span>
+                <Star className={`w-4 h-4 shrink-0 ${isLight ? 'text-amber-500' : 'text-amber-400'}`} aria-hidden />
+              </div>
+              {statsError ? (
+                <p className={`text-sm ${isLight ? 'text-red-600' : 'text-red-300'}`}>{statsError}</p>
+              ) : loadingStats ? (
+                <p className={`text-sm ${isLight ? 'text-gray-500' : 'text-gray-400'}`}>Loading…</p>
+              ) : averageRating == null ? (
+                <p className={`text-sm ${isLight ? 'text-gray-600' : 'text-gray-300'}`}>No ratings yet (scale 1–10).</p>
+              ) : (
+                <p className={`text-2xl font-semibold tabular-nums ${isLight ? 'text-gray-900' : 'text-white'}`}>
+                  {averageRating.toFixed(1)}
+                  <span className={`text-sm font-normal ml-2 ${isLight ? 'text-gray-500' : 'text-gray-400'}`}>
+                    / 10 · {noOfUserRated} {noOfUserRated === 1 ? 'rating' : 'ratings'}
+                  </span>
+                </p>
+              )}
+
+              {!peerDbId ? (
+                <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-gray-400'}`}>
+                  Ratings are available when your partner is signed in with an account.
+                </p>
+              ) : !getStoredToken() ? (
+                <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-gray-400'}`}>
+                  Sign in to rate this peer (1–10).
+                </p>
+              ) : (
+                <>
+                  <span className={`text-xs font-medium uppercase tracking-wider ${isLight ? 'text-gray-500' : 'text-gray-400'}`}>
+                    Rate your peer
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {RATING_SCALE.map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        disabled={!canRatePeer || submittingRating}
+                        onClick={() => setRatingPick(n)}
+                        className={`min-w-[2rem] h-8 px-1 rounded-lg text-xs font-semibold transition-colors ${
+                          ratingPick === n
+                            ? isLight
+                              ? 'bg-[#1337ec] text-white'
+                              : 'bg-indigo-500 text-white'
+                            : isLight
+                              ? 'bg-gray-100 hover:bg-gray-200 text-gray-800'
+                              : 'bg-slate-700 hover:bg-slate-600 text-gray-100'
+                        } disabled:opacity-40 disabled:cursor-not-allowed`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  {ratingSubmitError && (
+                    <p className={`text-xs ${isLight ? 'text-red-600' : 'text-red-300'}`}>{ratingSubmitError}</p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!canRatePeer || ratingPick == null || submittingRating}
+                    onClick={async () => {
+                      if (!peerDbId || ratingPick == null) return
+                      setSubmittingRating(true)
+                      setRatingSubmitError(null)
+                      try {
+                        const res = await fetchWithAuth(`/api/users/${encodeURIComponent(peerDbId)}/rate-peer`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ rating: ratingPick }),
+                        })
+                        const data = (await res.json().catch(() => ({}))) as {
+                          rated_sum?: number
+                          no_of_user_rated?: number
+                          error?: string
+                        }
+                        if (!res.ok) {
+                          setRatingSubmitError(data.error || 'Could not save rating.')
+                          return
+                        }
+                        if (typeof data.rated_sum === 'number') setRatedSum(data.rated_sum)
+                        if (typeof data.no_of_user_rated === 'number') setNoOfUserRated(data.no_of_user_rated)
+                      } catch {
+                        setRatingSubmitError('Could not save rating.')
+                      } finally {
+                        setSubmittingRating(false)
+                      }
+                    }}
+                    className={`w-full py-2 rounded-xl text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                      isLight
+                        ? 'bg-gray-900 hover:bg-gray-800 text-white'
+                        : 'bg-white/10 hover:bg-white/15 text-white'
+                    }`}
+                  >
+                    {submittingRating ? 'Saving…' : ratingPick != null ? 'Submit rating' : 'Choose a score first'}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
