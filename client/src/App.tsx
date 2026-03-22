@@ -22,6 +22,15 @@ import { AppContext, type AppContextValue, type LiveCountryBreakdownEntry } from
 import type { AuthUser } from './lib/authApi'
 import { fetchMe, getStoredUser, updateStoredUser } from './lib/authApi'
 import { ROUTES } from './routes'
+import { identifyPostHogUser, isPostHogEnabled, resetPostHogUser } from './lib/posthog'
+
+function syncPostHogFromSession(): void {
+  if (!isPostHogEnabled()) return
+  const u = getStoredUser()
+  if (u?.id) {
+    identifyPostHogUser(u.id, { email: u.email, name: u.name })
+  }
+}
 
 const _serverUrl = (import.meta.env.VITE_SIGNALING_SERVER_URL as string) || 'http://localhost:4001'
 const SIGNALING_SERVER = _serverUrl.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://')
@@ -95,6 +104,15 @@ export default function App() {
   const [isSignedIn, setIsSignedIn] = useState(false)
   const [isOnboarded, setIsOnboarded] = useState(false)
   const ooloEmail = (import.meta.env.VITE_OOLO_EMAIL as string) || 'email@oolo.com'
+
+  useEffect(() => {
+    if (!isPostHogEnabled()) return
+    if (!isSignedIn) {
+      resetPostHogUser()
+      return
+    }
+    syncPostHogFromSession()
+  }, [isSignedIn, isOnboarded])
 
   const refreshPushEnabled = useCallback(async () => {
     try {
@@ -392,6 +410,7 @@ export default function App() {
             }
           }
         }
+        syncPostHogFromSession()
         navigate(ROUTES.CALL)
         return
       }
@@ -399,6 +418,7 @@ export default function App() {
       // DB unavailable — fall through to onboarding
     }
 
+    syncPostHogFromSession()
     navigate(ROUTES.ONBOARDING)
   }, [navigate, ws])
 

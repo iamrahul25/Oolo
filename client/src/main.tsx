@@ -2,6 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
+import { PostHogRoot } from './components/analytics/PostHogRoot'
 import { ThemeProvider } from './context/ThemeContext'
 import './styles.css'
 
@@ -15,9 +16,11 @@ if ('serviceWorker' in navigator) {
 function Root() {
   return (
     <BrowserRouter>
-      <ThemeProvider>
-        <App />
-      </ThemeProvider>
+      <PostHogRoot>
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
+      </PostHogRoot>
     </BrowserRouter>
   )
 }
