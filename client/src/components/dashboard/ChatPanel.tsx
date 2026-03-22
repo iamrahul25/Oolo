@@ -148,6 +148,8 @@ interface ChatPanelProps {
   matched: boolean
   peerCountry: string | null
   peerGender: string | null
+  /** DB UUID for the connected peer (for ratings, reports, etc.) */
+  peerDbId: string | null
   sendGameMessage: (msg: Record<string, unknown>) => void
   gameMessageHandlerRef: React.MutableRefObject<((msg: Record<string, unknown>) => void) | null>
   gameInvitePending: GameInvitePending | null
@@ -196,6 +198,7 @@ export default function ChatPanel({
   matched,
   peerCountry,
   peerGender,
+  peerDbId,
   sendGameMessage,
   gameMessageHandlerRef,
   gameInvitePending,
@@ -579,6 +582,7 @@ export default function ChatPanel({
           peerUsername={peerUsername}
           peerCountry={peerCountry}
           peerGender={peerGender}
+          peerDbId={peerDbId}
           matched={matched}
           theme={theme}
           onReportPeer={onReportPeer}

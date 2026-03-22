@@ -633,7 +633,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             }
             isMatchedRef.current = true
             setPeerId(msg.peerId)
-            setPeerDbId(msg.peerDbId ?? null)
+            setPeerDbId(msg.peerUserId ?? msg.peerDbId ?? null)
             const peerName = msg.peerUsername || 'Guest'
             setPeerUsername(peerName)
             peerUsernameRef.current = peerName
@@ -2870,6 +2870,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       peerUsername={peerUsername}
                       peerCountry={peerCountry}
                       peerGender={peerGender}
+                      peerDbId={peerDbId}
                       userName={userName}
                       peerIsTyping={peerIsTyping}
                       onTyping={sendChatTyping}
