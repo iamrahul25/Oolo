@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Lock, ArrowRight } from 'lucide-react'
+import { Lock, ArrowRight, ZoomIn, ZoomOut } from 'lucide-react'
 import { GoogleOAuthProvider, GoogleLogin, type CredentialResponse } from '@react-oauth/google'
+import createGlobe, { type Globe } from 'cobe'
 import GlobalHeader from '../GlobalHeader'
 import type { AuthUser } from '../../lib/authApi'
 import {
@@ -51,60 +52,382 @@ function SignInTrustLine({ isDark }: { isDark: boolean }) {
   )
 }
 
-/** Same hero video + motion as LandingPage — scoped styles for float / spin rings. */
-function SignInAnimatedHero({ isDark }: { isDark: boolean }) {
-  const overlayGrad = isDark ? 'from-[#09090f]/70' : 'from-[#f4f6ff]/70'
-  return (
-    <div
-      className={
-        isDark
-          ? 'relative w-full min-h-[200px] sm:min-h-[240px] lg:min-h-0 lg:h-full flex items-center justify-center overflow-hidden bg-gradient-to-br from-violet-950/35 via-[#121018] to-[#09090f]'
-          : 'relative w-full min-h-[200px] sm:min-h-[240px] lg:min-h-0 lg:h-full flex items-center justify-center overflow-hidden bg-gradient-to-br from-violet-100/40 via-[#f4f6ff] to-white'
+/** City hubs (lat, lon) for the sign-in COBE globe — shared by WebGL markers + arc routes. */
+const OOLO_HUB = {
+  nyc: [40.7128, -74.006] as [number, number],
+  london: [51.5074, -0.1278] as [number, number],
+  paris: [48.8566, 2.3522] as [number, number],
+  dubai: [25.2048, 55.2708] as [number, number],
+  mumbai: [19.076, 72.8777] as [number, number],
+  tokyo: [35.6762, 139.6503] as [number, number],
+  seoul: [37.5665, 126.978] as [number, number],
+  sydney: [-33.8688, 151.2093] as [number, number],
+  saoPaulo: [-23.5505, -46.6333] as [number, number],
+  lagos: [6.5244, 3.3792] as [number, number],
+  moscow: [55.7558, 37.6173] as [number, number],
+  mexicoCity: [19.4326, -99.1332] as [number, number],
+} as const
+
+type OoloHubKey = keyof typeof OOLO_HUB
+
+/**
+ * Hub markers: real flag PNGs (emoji often shows as “CA”, “FR” on Windows). ISO 3166-1 alpha-2 → flagcdn.com.
+ * DOM overlays use COBE CSS anchors (see `styles.css` `.signin-cobe-flag`).
+ */
+const OOLO_GLOBE_FLAG_MARKERS: ReadonlyArray<{
+  id: string
+  hub: OoloHubKey
+  /** Lowercase ISO 3166-1 alpha-2 for https://flagcdn.com/ */
+  iso2: string
+  label: string
+}> = [
+  { id: 'us', hub: 'nyc', iso2: 'us', label: 'United States' },
+  { id: 'gb', hub: 'london', iso2: 'gb', label: 'United Kingdom' },
+  { id: 'ae', hub: 'dubai', iso2: 'ae', label: 'United Arab Emirates' },
+  { id: 'in', hub: 'mumbai', iso2: 'in', label: 'India' },
+  { id: 'jp', hub: 'tokyo', iso2: 'jp', label: 'Japan' },
+  { id: 'kr', hub: 'seoul', iso2: 'kr', label: 'South Korea' },
+  { id: 'au', hub: 'sydney', iso2: 'au', label: 'Australia' },
+  { id: 'br', hub: 'saoPaulo', iso2: 'br', label: 'Brazil' },
+  { id: 'ng', hub: 'lagos', iso2: 'ng', label: 'Nigeria' },
+  { id: 'ru', hub: 'moscow', iso2: 'ru', label: 'Russia' },
+  { id: 'mx', hub: 'mexicoCity', iso2: 'mx', label: 'Mexico' },
+]
+
+const OOLO_ARC_PAIRS: ReadonlyArray<{ from: OoloHubKey; to: OoloHubKey }> = [
+  { from: 'nyc', to: 'london' },
+  { from: 'london', to: 'mumbai' },
+  { from: 'mumbai', to: 'sydney' },
+  { from: 'sydney', to: 'saoPaulo' },
+  { from: 'saoPaulo', to: 'nyc' },
+  { from: 'tokyo', to: 'seoul' },
+  { from: 'dubai', to: 'lagos' },
+  { from: 'mumbai', to: 'moscow' },
+  { from: 'moscow', to: 'london' },
+  { from: 'mexicoCity', to: 'nyc' },
+  { from: 'seoul', to: 'sydney' },
+]
+
+/** Globe land tint — marker dots use the same color + tiny size so flag images (HTML) carry the visuals. */
+const OOLO_GLOBE_BASE: [number, number, number] = [0.23, 0.26, 0.46]
+
+/** User zoom multiplier range on top of responsive COBE `scale` (1 = default). */
+const GLOBE_USER_ZOOM_MIN = 0.52
+const GLOBE_USER_ZOOM_MAX = 1.45
+const GLOBE_USER_ZOOM_STEP = 0.09
+
+/**
+ * Sign-in hero: COBE globe + CSS-anchored flag images (see https://cobe.vercel.app/ bindable markers).
+ * Memoized so React does not fight COBE’s canvas wrapper DOM moves on parent re-renders.
+ */
+const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
+  const heroRef = useRef<HTMLDivElement | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const globeRef = useRef<Globe | null>(null)
+  /** Desktop: reveal zoom chrome only while pointer is over the globe layer (canvas + controls). */
+  const [globeLayerHovered, setGlobeLayerHovered] = useState(false)
+  /** `null` until matchMedia runs — keep zoom visible to avoid a wrong first paint. */
+  const [alwaysShowZoomChrome, setAlwaysShowZoomChrome] = useState<boolean | null>(null)
+
+  const baseScaleRef = useRef(1)
+  /** User zoom multiplier on top of responsive COBE scale (1 = default). */
+  const userZoomRef = useRef(1)
+  const [, bumpZoomUi] = useReducer((n: number) => n + 1, 0)
+
+  const applyGlobeZoom = () => {
+    const g = globeRef.current
+    const base = baseScaleRef.current
+    if (!g) return
+    g.update({ scale: base * userZoomRef.current })
+  }
+
+  const applyGlobeZoomRef = useRef(applyGlobeZoom)
+  applyGlobeZoomRef.current = applyGlobeZoom
+
+  const zoomIn = () => {
+    const next = Math.min(GLOBE_USER_ZOOM_MAX, userZoomRef.current + GLOBE_USER_ZOOM_STEP)
+    if (next === userZoomRef.current) return
+    userZoomRef.current = next
+    applyGlobeZoom()
+    bumpZoomUi()
+  }
+
+  const zoomOut = () => {
+    const next = Math.max(GLOBE_USER_ZOOM_MIN, userZoomRef.current - GLOBE_USER_ZOOM_STEP)
+    if (next === userZoomRef.current) return
+    userZoomRef.current = next
+    applyGlobeZoom()
+    bumpZoomUi()
+  }
+
+  const zoomAtMin = userZoomRef.current <= GLOBE_USER_ZOOM_MIN + 1e-4
+  const zoomAtMax = userZoomRef.current >= GLOBE_USER_ZOOM_MAX - 1e-4
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const hero = heroRef.current
+    if (!canvas || !hero) return
+
+    const markers = OOLO_GLOBE_FLAG_MARKERS.map((m) => ({
+      id: m.id,
+      location: OOLO_HUB[m.hub],
+      size: 0.006,
+    }))
+
+    const arcs = OOLO_ARC_PAIRS.map(({ from, to }) => ({
+      from: OOLO_HUB[from],
+      to: OOLO_HUB[to],
+    }))
+
+    let phi = 0
+    let theta = 0.24
+    let animationFrameId = 0
+    let globe: Globe | undefined
+
+    // Drag math aligned with COBE site showcases: phi += deltaX/300, theta += deltaY/1000
+    // https://cobe.vercel.app/
+    const PHI_DRAG = 1 / 300
+    const THETA_DRAG = 1 / 1000
+    const THETA_MIN = -0.4
+    const THETA_MAX = 0.55
+
+    let isDragging = false
+    let lastClientX = 0
+    let lastClientY = 0
+
+    /** Overall globe size: `1` = full responsive size, `0.7` = 30% smaller. Passed to COBE as `scale`. */
+    const GLOBE_SCALE = 0.7
+    /** Stacked sign-in (below Tailwind `lg`): enlarge globe ~20% vs desktop column. */
+    const MOBILE_GLOBE_SCALE_BOOST = 1.2
+
+    const render = () => {
+      const width = Math.max(1, hero.clientWidth)
+      const height = Math.max(1, hero.clientHeight)
+      const shortSide = Math.min(width, height)
+      const longSide = Math.max(width, height)
+      const isStackedGlobeLayout = window.matchMedia('(max-width: 1023px)').matches
+      const layoutScale = isStackedGlobeLayout ? MOBILE_GLOBE_SCALE_BOOST : 1
+      const responsiveScale =
+        Math.max(0.68, Math.min(1, (shortSide / longSide) * 1.42)) * GLOBE_SCALE * layoutScale
+      baseScaleRef.current = responsiveScale
+      const nextGlobe = createGlobe(canvas, {
+        devicePixelRatio: 2,
+        width: width * 2,
+        height: height * 2,
+        phi,
+        theta,
+        dark: 1,
+        diffuse: 1.25,
+        mapSamples: 18000,
+        mapBrightness: 4.6,
+        mapBaseBrightness: 0.18,
+        baseColor: OOLO_GLOBE_BASE,
+        markerColor: OOLO_GLOBE_BASE,
+        glowColor: [0.46, 0.43, 0.95],
+        /* Lower = anchor sits nearer the surface so flag badges hug the globe */
+        markerElevation: 0.008,
+        arcColor: [0.45, 0.72, 0.98],
+        /* arcHeight: higher = taller “sky” arc (COBE range ~0.1–0.5) */
+        arcWidth: 0.44,
+        arcHeight: 0.3,
+        scale: responsiveScale * userZoomRef.current,
+        markers,
+        arcs,
+      })
+      globeRef.current = nextGlobe
+      const animate = () => {
+        if (!isDragging) {
+          phi += 0.0035
+        }
+        nextGlobe.update({ phi, theta })
+        animationFrameId = window.requestAnimationFrame(animate)
       }
-    >
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div
-          className={`absolute -top-24 -left-16 w-[280px] h-[280px] md:w-[340px] md:h-[340px] rounded-full blur-[90px] signin-anim-float ${isDark ? 'bg-violet-600/20' : 'bg-violet-400/25'}`}
-        />
-        <div
-          className={`absolute top-1/3 right-0 w-[220px] h-[220px] rounded-full blur-[80px] signin-anim-float signin-delay-2 ${isDark ? 'bg-indigo-600/15' : 'bg-indigo-300/20'}`}
-        />
-        <div
-          className={`absolute bottom-0 left-1/4 w-[200px] h-[200px] rounded-full blur-[70px] signin-anim-float signin-delay-4 ${isDark ? 'bg-fuchsia-900/15' : 'bg-fuchsia-200/25'}`}
-        />
-      </div>
+      animate()
+      return nextGlobe
+    }
 
-      <div className="relative z-10 flex flex-col items-center justify-center px-4 py-6 sm:py-8 lg:py-9 w-full">
-        <div className="relative flex items-center justify-center">
-          <div className="absolute w-[230px] h-[230px] sm:w-[275px] sm:h-[275px] md:w-[310px] md:h-[310px] lg:w-[340px] lg:h-[340px] rounded-full border border-violet-500/10 signin-anim-spin-slow" />
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      isDragging = true
+      lastClientX = e.clientX
+      lastClientY = e.clientY
+      canvas.style.cursor = 'grabbing'
+      try {
+        canvas.setPointerCapture(e.pointerId)
+      } catch {
+        // ignore if capture not supported
+      }
+    }
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!isDragging || !globe) return
+      const dx = e.clientX - lastClientX
+      const dy = e.clientY - lastClientY
+      lastClientX = e.clientX
+      lastClientY = e.clientY
+      phi += dx * PHI_DRAG
+      theta = Math.max(THETA_MIN, Math.min(THETA_MAX, theta + dy * THETA_DRAG))
+      globe.update({ phi, theta })
+    }
+
+    const clearDragState = () => {
+      isDragging = false
+      canvas.style.cursor = 'grab'
+    }
+
+    const onPointerUpOrCancel = (e: PointerEvent) => {
+      clearDragState()
+      try {
+        if (canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId)
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    const onLostPointerCapture = () => {
+      clearDragState()
+    }
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const delta = e.deltaY
+      const wheelStep = GLOBE_USER_ZOOM_STEP * 0.35
+      if (delta > 0) {
+        const next = Math.max(GLOBE_USER_ZOOM_MIN, userZoomRef.current - wheelStep)
+        if (next !== userZoomRef.current) {
+          userZoomRef.current = next
+          applyGlobeZoomRef.current()
+          bumpZoomUi()
+        }
+      } else if (delta < 0) {
+        const next = Math.min(GLOBE_USER_ZOOM_MAX, userZoomRef.current + wheelStep)
+        if (next !== userZoomRef.current) {
+          userZoomRef.current = next
+          applyGlobeZoomRef.current()
+          bumpZoomUi()
+        }
+      }
+    }
+
+    let resizeRaf = 0
+    const onSizeChange = () => {
+      if (resizeRaf) window.cancelAnimationFrame(resizeRaf)
+      resizeRaf = window.requestAnimationFrame(() => {
+        window.cancelAnimationFrame(animationFrameId)
+        globe?.destroy()
+        globe = render()
+      })
+    }
+
+    globe = render()
+
+    canvas.addEventListener('pointerdown', onPointerDown)
+    canvas.addEventListener('pointermove', onPointerMove)
+    canvas.addEventListener('pointerup', onPointerUpOrCancel)
+    canvas.addEventListener('pointercancel', onPointerUpOrCancel)
+    canvas.addEventListener('lostpointercapture', onLostPointerCapture)
+    canvas.addEventListener('wheel', onWheel, { passive: false })
+
+    const resizeObserver = new ResizeObserver(onSizeChange)
+    resizeObserver.observe(hero)
+
+    return () => {
+      resizeObserver.disconnect()
+      if (resizeRaf) window.cancelAnimationFrame(resizeRaf)
+      window.cancelAnimationFrame(animationFrameId)
+      canvas.removeEventListener('pointerdown', onPointerDown)
+      canvas.removeEventListener('pointermove', onPointerMove)
+      canvas.removeEventListener('pointerup', onPointerUpOrCancel)
+      canvas.removeEventListener('pointercancel', onPointerUpOrCancel)
+      canvas.removeEventListener('lostpointercapture', onLostPointerCapture)
+      canvas.removeEventListener('wheel', onWheel)
+      globe?.destroy()
+      globeRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)')
+    const sync = () => setAlwaysShowZoomChrome(!mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  const zoomChromeVisible = alwaysShowZoomChrome !== false || globeLayerHovered
+
+  return (
+    <div ref={heroRef} className="relative w-full h-[200px] sm:h-[300px] lg:h-full min-h-[340px] sm:min-h-[402px] lg:min-h-0 overflow-hidden bg-[#1a0a2e]">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(80,90,255,0.22),rgba(10,5,25,0.7)_66%)]" />
+      <div
+        className="absolute inset-0 z-[1] min-h-0"
+        onPointerEnter={() => setGlobeLayerHovered(true)}
+        onPointerLeave={() => setGlobeLayerHovered(false)}
+      >
+        <canvas
+          ref={canvasRef}
+          className="block h-full w-full cursor-grab touch-none active:cursor-grabbing"
+          aria-label="Interactive globe — drag to rotate, scroll or use buttons to zoom"
+          role="img"
+        />
+        {OOLO_GLOBE_FLAG_MARKERS.map((m) => (
           <div
-            className="absolute w-[260px] h-[260px] sm:w-[310px] sm:h-[310px] md:w-[350px] md:h-[350px] lg:w-[385px] lg:h-[385px] rounded-full border border-violet-500/[0.07] signin-anim-spin-slow"
-            style={{ animationDirection: 'reverse', animationDuration: '28s' }}
-          />
-
-          <div className="relative z-10 w-[185px] h-[185px] sm:w-[230px] sm:h-[230px] md:w-[260px] md:h-[260px] lg:w-[290px] lg:h-[290px] rounded-2xl overflow-hidden shadow-xl shadow-violet-900/35 signin-anim-float">
-            <video
-              className="w-full h-full object-cover"
-              poster="/images/animated.webp"
-              width={720}
-              height={402}
-              autoPlay
-              muted
-              loop
-              playsInline
-              preload="auto"
-              aria-label="Oolo in action"
-            >
-              <source src="/images/hero-loop.webm" type="video/webm" />
-              <source src="/images/hero-loop.mp4" type="video/mp4" />
-            </video>
-            <div className={`absolute inset-0 bg-gradient-to-t ${overlayGrad} via-transparent to-transparent pointer-events-none`} />
+            key={m.id}
+            className="signin-cobe-flag"
+            data-cobe-flag={m.id}
+            role="img"
+            aria-label={m.label}
+          >
+            <img
+              src={`https://flagcdn.com/h24/${m.iso2}.png`}
+              alt=""
+              width={32}
+              height={24}
+              className="signin-cobe-flag__img"
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+            />
           </div>
+        ))}
+        <div
+          className={`absolute right-2 bottom-2 z-[5] flex flex-row items-center gap-0.5 rounded-md border border-white/15 bg-black/40 p-0.5 shadow-md backdrop-blur-md motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${zoomChromeVisible ? 'pointer-events-auto opacity-100 translate-y-0 scale-100' : 'pointer-events-none opacity-0 translate-y-1.5 scale-[0.94]'}`}
+          role="group"
+          aria-label="Globe zoom"
+          aria-hidden={!zoomChromeVisible}
+        >
+          <button
+            type="button"
+            onClick={zoomOut}
+            disabled={zoomAtMin}
+            tabIndex={zoomChromeVisible ? undefined : -1}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-cyan-100/95 transition-colors hover:bg-white/10 disabled:pointer-events-none disabled:opacity-35"
+            aria-label="Zoom out on globe"
+          >
+            <ZoomOut className="h-[1.05rem] w-[1.05rem]" strokeWidth={2.5} aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={zoomIn}
+            disabled={zoomAtMax}
+            tabIndex={zoomChromeVisible ? undefined : -1}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-cyan-100/95 transition-colors hover:bg-white/10 disabled:pointer-events-none disabled:opacity-35"
+            aria-label="Zoom in on globe"
+          >
+            <ZoomIn className="h-[1.05rem] w-[1.05rem]" strokeWidth={2.5} aria-hidden />
+          </button>
         </div>
+      </div>
+      <div className="pointer-events-none absolute left-4 top-4 z-[4] max-w-[min(100%,220px)] rounded-full border border-cyan-300/25 bg-black/20 px-3 py-1 text-[10px] font-medium leading-tight tracking-[0.18em] text-cyan-100/90 uppercase backdrop-blur-sm">
+        Oolo · Worldwide
       </div>
     </div>
   )
-}
+})
+
+SignInAnimatedHero.displayName = 'SignInAnimatedHero'
 
 const MATCH_COUNTRIES = [
   'Afghanistan',
@@ -290,15 +613,23 @@ function SignInPageContent() {
     ? 'h-screen flex flex-col bg-[#09090f] text-white'
     : 'h-screen flex flex-col bg-[#f4f6ff] text-gray-900'
 
+  /**
+   * Card shell: exactly two flex children — (1) globe column (2) form column.
+   * Mobile: column stack, both `w-full` (no side gutters). Desktop: row, 52% / 48%.
+   * Below `lg`: card capped at 500px (stacked globe + form). `md:` would unlock 896px on tablets — too wide.
+   * From `lg` up: `max-w-4xl` with side-by-side columns.
+   */
   const splitShellClass = isDark
-    ? 'w-full max-w-4xl min-h-0 rounded-[28px] overflow-hidden flex flex-col items-stretch lg:flex-row lg:items-stretch border border-white/[0.08] bg-[#12121a]/80 shadow-2xl shadow-black/40'
-    : 'w-full max-w-4xl min-h-0 rounded-[28px] overflow-hidden flex flex-col items-stretch lg:flex-row lg:items-stretch border border-gray-200 bg-white shadow-2xl shadow-gray-200/50'
+    ? 'w-full max-w-[min(100%,500px)] lg:max-w-4xl min-h-0 rounded-[28px] overflow-hidden flex flex-col lg:flex-row items-stretch border border-white/[0.08] bg-[#12121a]/80 shadow-2xl shadow-black/40 mx-auto'
+    : 'w-full max-w-[min(100%,500px)] lg:max-w-4xl min-h-0 rounded-[28px] overflow-hidden flex flex-col lg:flex-row items-stretch border border-gray-200 bg-white shadow-2xl shadow-gray-200/50 mx-auto'
 
   const splitDividerClass = isDark ? 'border-white/[0.06]' : 'border-gray-200/90'
 
+  const heroColumnClass = `w-full min-w-0 lg:w-[52%] lg:flex-shrink-0 border-b lg:border-b-0 lg:border-r ${splitDividerClass}`
+
   const formPanelClass = isDark
-    ? 'w-full lg:w-[48%] lg:flex-shrink-0 flex min-h-0 flex-col justify-center text-left px-5 py-6 sm:px-6 lg:px-7 bg-[#1e1e26] min-w-0 lg:h-full'
-    : 'w-full lg:w-[48%] lg:flex-shrink-0 flex min-h-0 flex-col justify-center text-left px-5 py-6 sm:px-6 lg:px-7 bg-[#fafbff] min-w-0 lg:h-full'
+    ? 'w-full min-w-0 lg:w-[48%] lg:flex-shrink-0 flex min-h-0 flex-col justify-start lg:justify-center text-left px-5 py-6 sm:px-6 lg:px-7 bg-[#1e1e26] lg:h-full'
+    : 'w-full min-w-0 lg:w-[48%] lg:flex-shrink-0 flex min-h-0 flex-col justify-start lg:justify-center text-left px-5 py-6 sm:px-6 lg:px-7 bg-[#fafbff] lg:h-full'
 
   const titleClass = isDark ? 'text-2xl sm:text-3xl font-bold text-white' : 'text-2xl sm:text-3xl font-bold text-gray-900'
   const bodyTextClass = isDark ? 'text-gray-400 leading-snug text-sm' : 'text-gray-600 leading-snug text-sm'
@@ -325,31 +656,18 @@ function SignInPageContent() {
         userName={storedUser?.name || continueAsName}
         initialTab={initialSettingsTab}
       />
-      {/* flex-1 min-h-0 gives a bounded height so overflow-y-auto can scroll.
-          justify-center is intentionally absent — it clips top overflow in flex columns. */}
+      {/* flex-1 min-h-0 bounds height for overflow-y-auto. Inner min-h-full + my-auto centers
+          the card when short; auto margins collapse when tall so the top isn’t clipped. */}
       <div className="flex-1 min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain scroll-smooth">
-        <style>{`
-          @keyframes signin-float {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-14px); }
-          }
-          @keyframes signin-spin-slow {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-          }
-          .signin-anim-float { animation: signin-float 5s ease-in-out infinite; }
-          .signin-anim-spin-slow { animation: signin-spin-slow 20s linear infinite; }
-          .signin-delay-2 { animation-delay: 0.2s; }
-          .signin-delay-4 { animation-delay: 0.4s; }
-        `}</style>
-        <div className="flex flex-col items-center w-full px-4 sm:px-6 md:px-8 lg:px-10 py-3 sm:py-4 md:py-5">
-          <div className={`${splitShellClass} w-full`}>
-            <div className={`w-full lg:w-[52%] lg:flex-shrink-0 border-b lg:border-b-0 lg:border-r ${splitDividerClass}`}>
-              <SignInAnimatedHero isDark={isDark} />
+        <div className="flex min-h-full w-full flex-col px-4 sm:px-6 md:px-8 lg:px-10 py-3 sm:py-4 md:py-5">
+          <div className="my-auto flex w-full flex-col items-center">
+            <div className={splitShellClass}>
+            <div className={heroColumnClass}>
+              <SignInAnimatedHero />
             </div>
 
             <div className={formPanelClass}>
-            <div className="flex w-full max-w-md flex-col gap-4 lg:mx-0 lg:max-w-none lg:gap-5">
+            <div className="flex w-full flex-col gap-4 lg:gap-5">
           <h1 className={titleClass}>Someone&apos;s already waiting.</h1>
           <p className={`${bodyTextClass} max-w-lg`}>
             Meet real people. Chat, play, and actually have fun — no algorithm, just humans.
@@ -624,6 +942,7 @@ function SignInPageContent() {
           </div>
             </div>
             </div>
+          </div>
           </div>
 
         {/*

@@ -216,7 +216,7 @@ export default function HelpCenterPage() {
           </button>
           <div className={`h-5 w-px ${isLight ? 'bg-gray-300' : 'bg-white/10'}`} />
           <div className="flex items-center gap-2.5">
-            <img src="/images/image3.png" alt="Oolo" className="w-7 h-7 rounded-lg" />
+            <img src="/images/logo-icon-removed-bg.webp" alt="Oolo" className="w-7 h-7 rounded-lg object-contain" />
             <span className={`font-bold ${isLight ? 'text-gray-900' : 'text-white'}`}>Oolo</span>
           </div>
         </div>

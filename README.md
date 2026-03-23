@@ -40,9 +40,10 @@ npm install
 
 ### 3. Git hooks (optional)
 
-The repo includes a **pre-push** hook that runs client ESLint. Git must use the `.husky` folder as the hooks path (once per clone):
+The repo includes a **pre-push** hook that runs a **secret scan** (Secretlint on tracked `client/` and `server/` files) and client ESLint. Install root dev dependencies once, then point Git at `.husky`:
 
 ```bash
+npm install
 git config core.hooksPath .husky
 ```
 
