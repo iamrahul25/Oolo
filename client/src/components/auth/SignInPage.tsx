@@ -153,14 +153,18 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
 
     /** Overall globe size: `1` = full responsive size, `0.7` = 30% smaller. Passed to COBE as `scale`. */
     const GLOBE_SCALE = 0.7
+    /** Stacked sign-in (below Tailwind `lg`): enlarge globe ~20% vs desktop column. */
+    const MOBILE_GLOBE_SCALE_BOOST = 1.2
 
     const render = () => {
       const width = Math.max(1, hero.clientWidth)
       const height = Math.max(1, hero.clientHeight)
       const shortSide = Math.min(width, height)
       const longSide = Math.max(width, height)
+      const isStackedGlobeLayout = window.matchMedia('(max-width: 1023px)').matches
+      const layoutScale = isStackedGlobeLayout ? MOBILE_GLOBE_SCALE_BOOST : 1
       const responsiveScale =
-        Math.max(0.68, Math.min(1, (shortSide / longSide) * 1.42)) * GLOBE_SCALE
+        Math.max(0.68, Math.min(1, (shortSide / longSide) * 1.42)) * GLOBE_SCALE * layoutScale
       const nextGlobe = createGlobe(canvas, {
         devicePixelRatio: 2,
         width: width * 2,
@@ -275,7 +279,7 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
   }, [])
 
   return (
-    <div ref={heroRef} className="relative w-full h-[220px] sm:h-[260px] lg:h-full min-h-[220px] sm:min-h-[260px] lg:min-h-0 overflow-hidden bg-[#1a0a2e]">
+    <div ref={heroRef} className="relative w-full h-[200px] sm:h-[300px] lg:h-full min-h-[340px] sm:min-h-[402px] lg:min-h-0 overflow-hidden bg-[#1a0a2e]">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(80,90,255,0.22),rgba(10,5,25,0.7)_66%)]" />
       <div className="absolute inset-0 z-[1] min-h-0">
         <canvas
@@ -498,15 +502,23 @@ function SignInPageContent() {
     ? 'h-screen flex flex-col bg-[#09090f] text-white'
     : 'h-screen flex flex-col bg-[#f4f6ff] text-gray-900'
 
+  /**
+   * Card shell: exactly two flex children — (1) globe column (2) form column.
+   * Mobile: column stack, both `w-full` (no side gutters). Desktop: row, 52% / 48%.
+   * Below `lg`: card capped at 500px (stacked globe + form). `md:` would unlock 896px on tablets — too wide.
+   * From `lg` up: `max-w-4xl` with side-by-side columns.
+   */
   const splitShellClass = isDark
-    ? 'w-full max-w-4xl min-h-0 rounded-[28px] overflow-hidden flex flex-col items-stretch lg:flex-row lg:items-stretch border border-white/[0.08] bg-[#12121a]/80 shadow-2xl shadow-black/40'
-    : 'w-full max-w-4xl min-h-0 rounded-[28px] overflow-hidden flex flex-col items-stretch lg:flex-row lg:items-stretch border border-gray-200 bg-white shadow-2xl shadow-gray-200/50'
+    ? 'w-full max-w-[min(100%,500px)] lg:max-w-4xl min-h-0 rounded-[28px] overflow-hidden flex flex-col lg:flex-row items-stretch border border-white/[0.08] bg-[#12121a]/80 shadow-2xl shadow-black/40 mx-auto'
+    : 'w-full max-w-[min(100%,500px)] lg:max-w-4xl min-h-0 rounded-[28px] overflow-hidden flex flex-col lg:flex-row items-stretch border border-gray-200 bg-white shadow-2xl shadow-gray-200/50 mx-auto'
 
   const splitDividerClass = isDark ? 'border-white/[0.06]' : 'border-gray-200/90'
 
+  const heroColumnClass = `w-full min-w-0 lg:w-[52%] lg:flex-shrink-0 border-b lg:border-b-0 lg:border-r ${splitDividerClass}`
+
   const formPanelClass = isDark
-    ? 'w-full lg:w-[48%] lg:flex-shrink-0 flex min-h-0 flex-col justify-center text-left px-5 py-6 sm:px-6 lg:px-7 bg-[#1e1e26] min-w-0 lg:h-full'
-    : 'w-full lg:w-[48%] lg:flex-shrink-0 flex min-h-0 flex-col justify-center text-left px-5 py-6 sm:px-6 lg:px-7 bg-[#fafbff] min-w-0 lg:h-full'
+    ? 'w-full min-w-0 lg:w-[48%] lg:flex-shrink-0 flex min-h-0 flex-col justify-start lg:justify-center text-left px-5 py-6 sm:px-6 lg:px-7 bg-[#1e1e26] lg:h-full'
+    : 'w-full min-w-0 lg:w-[48%] lg:flex-shrink-0 flex min-h-0 flex-col justify-start lg:justify-center text-left px-5 py-6 sm:px-6 lg:px-7 bg-[#fafbff] lg:h-full'
 
   const titleClass = isDark ? 'text-2xl sm:text-3xl font-bold text-white' : 'text-2xl sm:text-3xl font-bold text-gray-900'
   const bodyTextClass = isDark ? 'text-gray-400 leading-snug text-sm' : 'text-gray-600 leading-snug text-sm'
@@ -537,13 +549,13 @@ function SignInPageContent() {
           justify-center is intentionally absent — it clips top overflow in flex columns. */}
       <div className="flex-1 min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain scroll-smooth">
         <div className="flex flex-col items-center w-full px-4 sm:px-6 md:px-8 lg:px-10 py-3 sm:py-4 md:py-5">
-          <div className={`${splitShellClass} w-full`}>
-            <div className={`w-full lg:w-[52%] lg:flex-shrink-0 border-b lg:border-b-0 lg:border-r ${splitDividerClass}`}>
+          <div className={splitShellClass}>
+            <div className={heroColumnClass}>
               <SignInAnimatedHero />
             </div>
 
             <div className={formPanelClass}>
-            <div className="flex w-full max-w-md flex-col gap-4 lg:mx-0 lg:max-w-none lg:gap-5">
+            <div className="flex w-full flex-col gap-4 lg:gap-5">
           <h1 className={titleClass}>Someone&apos;s already waiting.</h1>
           <p className={`${bodyTextClass} max-w-lg`}>
             Meet real people. Chat, play, and actually have fun — no algorithm, just humans.
