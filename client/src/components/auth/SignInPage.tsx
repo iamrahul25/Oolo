@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Lock, ArrowRight } from 'lucide-react'
+import { Lock, ArrowRight, ZoomIn, ZoomOut } from 'lucide-react'
 import { GoogleOAuthProvider, GoogleLogin, type CredentialResponse } from '@react-oauth/google'
 import createGlobe, { type Globe } from 'cobe'
 import GlobalHeader from '../GlobalHeader'
@@ -111,6 +111,11 @@ const OOLO_ARC_PAIRS: ReadonlyArray<{ from: OoloHubKey; to: OoloHubKey }> = [
 /** Globe land tint — marker dots use the same color + tiny size so flag images (HTML) carry the visuals. */
 const OOLO_GLOBE_BASE: [number, number, number] = [0.23, 0.26, 0.46]
 
+/** User zoom multiplier range on top of responsive COBE `scale` (1 = default). */
+const GLOBE_USER_ZOOM_MIN = 0.52
+const GLOBE_USER_ZOOM_MAX = 1.45
+const GLOBE_USER_ZOOM_STEP = 0.09
+
 /**
  * Sign-in hero: COBE globe + CSS-anchored flag images (see https://cobe.vercel.app/ bindable markers).
  * Memoized so React does not fight COBE’s canvas wrapper DOM moves on parent re-renders.
@@ -118,6 +123,45 @@ const OOLO_GLOBE_BASE: [number, number, number] = [0.23, 0.26, 0.46]
 const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
   const heroRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const globeRef = useRef<Globe | null>(null)
+  /** Desktop: reveal zoom chrome only while pointer is over the globe layer (canvas + controls). */
+  const [globeLayerHovered, setGlobeLayerHovered] = useState(false)
+  /** `null` until matchMedia runs — keep zoom visible to avoid a wrong first paint. */
+  const [alwaysShowZoomChrome, setAlwaysShowZoomChrome] = useState<boolean | null>(null)
+
+  const baseScaleRef = useRef(1)
+  /** User zoom multiplier on top of responsive COBE scale (1 = default). */
+  const userZoomRef = useRef(1)
+  const [, bumpZoomUi] = useReducer((n: number) => n + 1, 0)
+
+  const applyGlobeZoom = () => {
+    const g = globeRef.current
+    const base = baseScaleRef.current
+    if (!g) return
+    g.update({ scale: base * userZoomRef.current })
+  }
+
+  const applyGlobeZoomRef = useRef(applyGlobeZoom)
+  applyGlobeZoomRef.current = applyGlobeZoom
+
+  const zoomIn = () => {
+    const next = Math.min(GLOBE_USER_ZOOM_MAX, userZoomRef.current + GLOBE_USER_ZOOM_STEP)
+    if (next === userZoomRef.current) return
+    userZoomRef.current = next
+    applyGlobeZoom()
+    bumpZoomUi()
+  }
+
+  const zoomOut = () => {
+    const next = Math.max(GLOBE_USER_ZOOM_MIN, userZoomRef.current - GLOBE_USER_ZOOM_STEP)
+    if (next === userZoomRef.current) return
+    userZoomRef.current = next
+    applyGlobeZoom()
+    bumpZoomUi()
+  }
+
+  const zoomAtMin = userZoomRef.current <= GLOBE_USER_ZOOM_MIN + 1e-4
+  const zoomAtMax = userZoomRef.current >= GLOBE_USER_ZOOM_MAX - 1e-4
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -165,6 +209,7 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
       const layoutScale = isStackedGlobeLayout ? MOBILE_GLOBE_SCALE_BOOST : 1
       const responsiveScale =
         Math.max(0.68, Math.min(1, (shortSide / longSide) * 1.42)) * GLOBE_SCALE * layoutScale
+      baseScaleRef.current = responsiveScale
       const nextGlobe = createGlobe(canvas, {
         devicePixelRatio: 2,
         width: width * 2,
@@ -185,10 +230,11 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
         /* arcHeight: higher = taller “sky” arc (COBE range ~0.1–0.5) */
         arcWidth: 0.44,
         arcHeight: 0.3,
-        scale: responsiveScale,
+        scale: responsiveScale * userZoomRef.current,
         markers,
         arcs,
       })
+      globeRef.current = nextGlobe
       const animate = () => {
         if (!isDragging) {
           phi += 0.0035
@@ -244,6 +290,27 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
       clearDragState()
     }
 
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const delta = e.deltaY
+      const wheelStep = GLOBE_USER_ZOOM_STEP * 0.35
+      if (delta > 0) {
+        const next = Math.max(GLOBE_USER_ZOOM_MIN, userZoomRef.current - wheelStep)
+        if (next !== userZoomRef.current) {
+          userZoomRef.current = next
+          applyGlobeZoomRef.current()
+          bumpZoomUi()
+        }
+      } else if (delta < 0) {
+        const next = Math.min(GLOBE_USER_ZOOM_MAX, userZoomRef.current + wheelStep)
+        if (next !== userZoomRef.current) {
+          userZoomRef.current = next
+          applyGlobeZoomRef.current()
+          bumpZoomUi()
+        }
+      }
+    }
+
     let resizeRaf = 0
     const onSizeChange = () => {
       if (resizeRaf) window.cancelAnimationFrame(resizeRaf)
@@ -261,6 +328,7 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
     canvas.addEventListener('pointerup', onPointerUpOrCancel)
     canvas.addEventListener('pointercancel', onPointerUpOrCancel)
     canvas.addEventListener('lostpointercapture', onLostPointerCapture)
+    canvas.addEventListener('wheel', onWheel, { passive: false })
 
     const resizeObserver = new ResizeObserver(onSizeChange)
     resizeObserver.observe(hero)
@@ -274,18 +342,34 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
       canvas.removeEventListener('pointerup', onPointerUpOrCancel)
       canvas.removeEventListener('pointercancel', onPointerUpOrCancel)
       canvas.removeEventListener('lostpointercapture', onLostPointerCapture)
+      canvas.removeEventListener('wheel', onWheel)
       globe?.destroy()
+      globeRef.current = null
     }
   }, [])
+
+  useEffect(() => {
+    const mq = window.matchMedia('(hover: hover) and (pointer: fine)')
+    const sync = () => setAlwaysShowZoomChrome(!mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    return () => mq.removeEventListener('change', sync)
+  }, [])
+
+  const zoomChromeVisible = alwaysShowZoomChrome !== false || globeLayerHovered
 
   return (
     <div ref={heroRef} className="relative w-full h-[200px] sm:h-[300px] lg:h-full min-h-[340px] sm:min-h-[402px] lg:min-h-0 overflow-hidden bg-[#1a0a2e]">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(80,90,255,0.22),rgba(10,5,25,0.7)_66%)]" />
-      <div className="absolute inset-0 z-[1] min-h-0">
+      <div
+        className="absolute inset-0 z-[1] min-h-0"
+        onPointerEnter={() => setGlobeLayerHovered(true)}
+        onPointerLeave={() => setGlobeLayerHovered(false)}
+      >
         <canvas
           ref={canvasRef}
           className="block h-full w-full cursor-grab touch-none active:cursor-grabbing"
-          aria-label="Interactive globe showing Oolo connections worldwide — drag to rotate"
+          aria-label="Interactive globe — drag to rotate, scroll or use buttons to zoom"
           role="img"
         />
         {OOLO_GLOBE_FLAG_MARKERS.map((m) => (
@@ -308,6 +392,33 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
             />
           </div>
         ))}
+        <div
+          className={`absolute right-2 bottom-2 z-[5] flex flex-row items-center gap-0.5 rounded-md border border-white/15 bg-black/40 p-0.5 shadow-md backdrop-blur-md motion-safe:transition-[opacity,transform] motion-safe:duration-300 motion-safe:ease-out ${zoomChromeVisible ? 'pointer-events-auto opacity-100 translate-y-0 scale-100' : 'pointer-events-none opacity-0 translate-y-1.5 scale-[0.94]'}`}
+          role="group"
+          aria-label="Globe zoom"
+          aria-hidden={!zoomChromeVisible}
+        >
+          <button
+            type="button"
+            onClick={zoomOut}
+            disabled={zoomAtMin}
+            tabIndex={zoomChromeVisible ? undefined : -1}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-cyan-100/95 transition-colors hover:bg-white/10 disabled:pointer-events-none disabled:opacity-35"
+            aria-label="Zoom out on globe"
+          >
+            <ZoomOut className="h-[1.05rem] w-[1.05rem]" strokeWidth={2.5} aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={zoomIn}
+            disabled={zoomAtMax}
+            tabIndex={zoomChromeVisible ? undefined : -1}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-cyan-100/95 transition-colors hover:bg-white/10 disabled:pointer-events-none disabled:opacity-35"
+            aria-label="Zoom in on globe"
+          >
+            <ZoomIn className="h-[1.05rem] w-[1.05rem]" strokeWidth={2.5} aria-hidden />
+          </button>
+        </div>
       </div>
       <div className="pointer-events-none absolute left-4 top-4 z-[4] max-w-[min(100%,220px)] rounded-full border border-cyan-300/25 bg-black/20 px-3 py-1 text-[10px] font-medium leading-tight tracking-[0.18em] text-cyan-100/90 uppercase backdrop-blur-sm">
         Oolo · Worldwide
@@ -545,11 +656,12 @@ function SignInPageContent() {
         userName={storedUser?.name || continueAsName}
         initialTab={initialSettingsTab}
       />
-      {/* flex-1 min-h-0 gives a bounded height so overflow-y-auto can scroll.
-          justify-center is intentionally absent — it clips top overflow in flex columns. */}
+      {/* flex-1 min-h-0 bounds height for overflow-y-auto. Inner min-h-full + my-auto centers
+          the card when short; auto margins collapse when tall so the top isn’t clipped. */}
       <div className="flex-1 min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain scroll-smooth">
-        <div className="flex flex-col items-center w-full px-4 sm:px-6 md:px-8 lg:px-10 py-3 sm:py-4 md:py-5">
-          <div className={splitShellClass}>
+        <div className="flex min-h-full w-full flex-col px-4 sm:px-6 md:px-8 lg:px-10 py-3 sm:py-4 md:py-5">
+          <div className="my-auto flex w-full flex-col items-center">
+            <div className={splitShellClass}>
             <div className={heroColumnClass}>
               <SignInAnimatedHero />
             </div>
@@ -830,6 +942,7 @@ function SignInPageContent() {
           </div>
             </div>
             </div>
+          </div>
           </div>
 
         {/*

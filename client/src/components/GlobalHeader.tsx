@@ -46,8 +46,8 @@ export default function GlobalHeader({ onOpenSettings, onLogout }: GlobalHeaderP
   return (
     <header className={headerClass}>
       <Link to={ROUTES.HOME} className="flex items-center gap-1.5 cursor-pointer">
-        <div className="w-9 h-9 bg-white rounded-xl flex items-center justify-center p-0 flex-shrink-0 overflow-hidden">
-          <img src="/images/image-logo.png" alt="Oolo" className="w-full h-full object-contain" />
+        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-transparent p-0">
+          <img src="/images/logo-icon-removed-bg.webp" alt="Oolo" className="h-full w-full object-contain" />
         </div>
         <span className={logoTextClass}>Oolo</span>
       </Link>

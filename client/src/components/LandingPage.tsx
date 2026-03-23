@@ -18,7 +18,6 @@ import {
     Lock,
     Palette,
     ArrowRight,
-    Sparkles,
     Trophy,
     MousePointerClick,
     Flag,
@@ -31,6 +30,7 @@ import {
     ChevronDown,
     X,
     Menu,
+    Sparkles,
     ShieldAlert,
     Users,
     Globe2,
@@ -148,6 +148,7 @@ const STEPS = [
     { num: '04', title: 'Chat, Play & Enjoy', desc: 'Video chat, send messages, or challenge them to a game!' },
 ]
 
+/** Matching, moderation, and premium tools (same cards as former “Upcoming”; section heading reframed). */
 const UPCOMING = [
     {
         icon: ShieldAlert,
@@ -259,23 +260,46 @@ export default function LandingPage() {
         textMut:     isDark ? 'text-gray-500'   : 'text-gray-500',
         textDim:     isDark ? 'text-gray-600'   : 'text-gray-400',
         textGhost:   isDark ? 'text-white/[0.04]' : 'text-black/[0.04]',
+        /** How-it-works step index — tinted watermark (cyan / sky, not neutral grey) */
+        howStepNum:  isDark ? 'text-cyan-400/[0.45]' : 'text-cyan-600/[0.38]',
         border:       isDark ? 'border-white/5'  : 'border-gray-200',
         footerBorder: isDark ? 'border-white/5'  : 'border-gray-200',
         cardText:    isDark ? 'text-gray-300'   : 'text-gray-700',
         cardHover:   isDark ? 'group-hover:text-white' : 'group-hover:text-gray-900',
         shimmer:     isDark ? 'shimmer-text'    : 'shimmer-text-light',
+        /** CTA headline phrase — same shimmer motion as hero, different gradient */
+        shimmerCta:  isDark ? 'shimmer-text-cta' : 'shimmer-text-cta-light',
         heroStrong:  isDark ? 'text-gray-200'   : 'text-gray-800',
         overlayGrad: isDark ? 'from-[#09090f]/70' : 'from-[#f4f6ff]/70',
         toggleBg:    isDark ? 'bg-white/10 hover:bg-white/15 text-gray-300' : 'bg-black/5 hover:bg-black/10 text-gray-700',
         safetyDot:   isDark ? 'text-gray-300'   : 'text-gray-700',
+        /** Emphasis for critical words in safety tips */
+        safetyKey:   isDark ? 'font-semibold text-emerald-300' : 'font-semibold text-emerald-800',
     }
+
+    const safetyTipBodies: React.ReactNode[] = [
+        <>
+            Never share <strong className={th.safetyKey}>passwords</strong>,{' '}
+            <strong className={th.safetyKey}>financial info</strong>, or private addresses.
+        </>,
+        <>
+            End the call immediately if someone makes you <strong className={th.safetyKey}>uncomfortable</strong>.
+        </>,
+        <>
+            Use the <strong className={th.safetyKey}>report button</strong> whenever something feels{' '}
+            <strong className={th.safetyKey}>unsafe</strong>.
+        </>,
+        <>
+            You must be <strong className={th.safetyKey}>18+</strong> to use this platform.
+        </>,
+    ]
 
     /* ---------- reusable section observer ---------- */
     const featRef     = useOnScreen()
     const gamesRef    = useOnScreen()
     const stepsRef    = useOnScreen()
     const pwaRef      = useOnScreen()
-    const upcomingRef = useOnScreen()
+    const whatsNewRef = useOnScreen()
     const safetyRef   = useOnScreen()
     const statsRef    = useOnScreen()
 
@@ -343,6 +367,26 @@ export default function LandingPage() {
         .anim-spin-slow{ animation: spin-slow 20s linear infinite; }
         .anim-bounce   { animation: bounce-light 2s ease-in-out infinite; }
 
+        @keyframes how-chevron-drift {
+          0%, 100% { transform: translateX(0); opacity: .85; }
+          50% { transform: translateX(5px); opacity: 1; }
+        }
+        .how-chevron-drift {
+          animation: how-chevron-drift 2.2s ease-in-out infinite;
+        }
+        .how-chev-wrap:hover .how-chevron-drift {
+          animation-duration: 0.75s;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .how-chevron-drift { animation: none; }
+          .how-chev-wrap:hover .how-chevron-drift { animation: none; }
+          .shimmer-text-cta,
+          .shimmer-text-cta-light {
+            animation: none;
+            background-position: 50% 50%;
+          }
+        }
+
         .delay-1 { animation-delay: .1s; }
         .delay-2 { animation-delay: .2s; }
         .delay-3 { animation-delay: .3s; }
@@ -359,6 +403,20 @@ export default function LandingPage() {
         }
         .shimmer-text-light {
           background: linear-gradient(90deg, #172554 0%, #2563eb 50%, #172554 100%);
+          background-size: 200% auto;
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          animation: shimmer 3s linear infinite;
+        }
+        .shimmer-text-cta {
+          background: linear-gradient(90deg, #c7d2fe 0%, #f472b6 50%, #c7d2fe 100%);
+          background-size: 200% auto;
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          animation: shimmer 3s linear infinite;
+        }
+        .shimmer-text-cta-light {
+          background: linear-gradient(90deg, #3730a3 0%, #db2777 50%, #3730a3 100%);
           background-size: 200% auto;
           -webkit-background-clip: text;
           -webkit-text-fill-color: transparent;
@@ -395,18 +453,13 @@ export default function LandingPage() {
                 <div className="max-w-7xl mx-auto flex items-center justify-between px-6 py-4">
                     {/* Logo */}
                     <Link to={ROUTES.HOME} className="flex items-center gap-3 cursor-pointer">
-                        <div className="p-0.5 bg-white rounded-xl">
-                            <picture>
-                                <source srcSet="/images/image3.webp" type="image/webp" />
-                                <img
-                                    src="/images/image3.png"
-                                    alt="Oolo"
-                                    className="w-10 h-10 rounded-xl"
-                                    loading="eager"
-                                    decoding="async"
-                                />
-                            </picture>
-                        </div>
+                        <img
+                            src="/images/logo-icon-removed-bg.webp"
+                            alt="Oolo"
+                            className="h-10 w-10 flex-shrink-0 rounded-xl object-contain"
+                            loading="eager"
+                            decoding="async"
+                        />
                         <span className="text-xl font-extrabold tracking-tight">Oolo</span>
                     </Link>
 
@@ -415,8 +468,8 @@ export default function LandingPage() {
                         <a href="#features" className={th.navLink}>Features</a>
                         <a href="#games"    className={th.navLink}>Games</a>
                         <a href="#how"      className={th.navLink}>How It Works</a>
-                        <a href="#install"  className={th.navLink}>Install</a>
-                        <a href="#upcoming" className={th.navLink}>Upcoming</a>
+                        <a href="#install"   className={th.navLink}>Install</a>
+                        <a href="#whats-new" className={th.navLink}>What&apos;s new</a>
                     </div>
 
                     {/* Desktop CTA */}
@@ -475,8 +528,8 @@ export default function LandingPage() {
                         <a href="#features" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Features</a>
                         <a href="#games"    className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Games</a>
                         <a href="#how"      className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>How It Works</a>
-                        <a href="#install"  className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Install</a>
-                        <a href="#upcoming" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Upcoming</a>
+                        <a href="#install"   className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Install</a>
+                        <a href="#whats-new" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>What&apos;s new</a>
                         <button
                             onClick={() => { setMobileMenuOpen(false); navigate(ROUTES.SIGN_IN) }}
                             className="w-full bg-blue-600 text-white font-semibold py-3 rounded-xl cursor-pointer"
@@ -500,7 +553,7 @@ export default function LandingPage() {
                     {/* Left — Text */}
                     <div className="flex-1 text-center lg:text-left space-y-8">
                         <div className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-sm text-blue-400 anim-fade ${th.glass}`}>
-                            <Sparkles size={14} />
+                            <Gamepad2 size={14} aria-hidden />
                             <span>Now with 10+ in-call games</span>
                         </div>
 
@@ -535,18 +588,18 @@ export default function LandingPage() {
                             </a>
                         </div>
 
-                        {/* Mini stats */}
-                        <div className={`flex items-center gap-8 justify-center lg:justify-start pt-4 text-sm ${th.textMut}`}>
-                            <div className="flex items-center gap-2">
-                                <Globe size={16} className="text-blue-400" />
+                        {/* Mini stats — pills */}
+                        <div className="flex flex-wrap items-center gap-3 justify-center lg:justify-start pt-4 mb-6 md:mb-8 text-sm">
+                            <div className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 ${th.glass} ${th.textSec}`}>
+                                <Globe size={16} className="text-blue-400 shrink-0" aria-hidden />
                                 <span>50+ countries</span>
                             </div>
-                            <div className="flex items-center gap-2">
-                                <Lock size={16} className="text-emerald-400" />
+                            <div className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 ${th.glass} ${th.textSec}`}>
+                                <Lock size={16} className="text-emerald-400 shrink-0" aria-hidden />
                                 <span>End-to-end encrypted</span>
                             </div>
-                            <div className="flex items-center gap-2">
-                                <Zap size={16} className="text-amber-400" />
+                            <div className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 ${th.glass} ${th.textSec}`}>
+                                <Zap size={16} className="text-amber-400 shrink-0" aria-hidden />
                                 <span>Instant match</span>
                             </div>
                         </div>
@@ -742,7 +795,7 @@ export default function LandingPage() {
                     <div className="absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
                     <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full bg-cyan-600/5 blur-[120px]" />
                 </div>
-                <div className="max-w-5xl mx-auto px-6">
+                <div className="max-w-7xl mx-auto px-6">
                     <div className={`text-center mb-16 transition-all duration-700 ${stepsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
                         <span className="inline-block px-4 py-1 rounded-full bg-cyan-500/10 text-cyan-400 text-xs font-semibold uppercase tracking-wider mb-4">How It Works</span>
                         <h2 className="text-4xl md:text-5xl font-black">
@@ -751,21 +804,31 @@ export default function LandingPage() {
                         </h2>
                     </div>
 
-                    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-x-12 lg:gap-y-6">
                         {STEPS.map((s, i) => (
                             <div
                                 key={i}
                                 className={`relative ${th.glass} rounded-2xl p-7 card-hover transition-all duration-700 ${stepsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
                                 style={{ animationDelay: `${i * 0.15}s` }}
                             >
-                                <span className={`text-5xl font-black absolute top-4 right-5 select-none ${th.textGhost}`}>{s.num}</span>
-                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-500 flex items-center justify-center mb-5 text-sm font-bold text-white">
+                                <div
+                                    className={`w-full text-5xl font-black leading-none tabular-nums mb-4 select-none ${th.howStepNum}`}
+                                    aria-hidden
+                                >
                                     {s.num}
                                 </div>
-                                <h3 className="text-lg font-bold mb-2">{s.title}</h3>
-                                <p className={`text-sm leading-relaxed ${th.textSec}`}>{s.desc}</p>
+                                <h3 className="w-full text-lg font-bold mb-2">{s.title}</h3>
+                                <p className={`w-full text-sm leading-relaxed ${th.textSec}`}>{s.desc}</p>
                                 {i < STEPS.length - 1 && (
-                                    <ChevronRight className={`hidden lg:block absolute -right-4 top-1/2 -translate-y-1/2 ${th.textDim}`} size={20} />
+                                    <span
+                                        className={`how-chev-wrap group hidden lg:flex absolute top-1/2 left-[calc(100%+1.5rem)] z-10 h-10 w-10 -translate-x-1/2 -translate-y-1/2 cursor-default items-center justify-center rounded-full border transition-all duration-300 hover:scale-110 ${th.border} ${isDark ? 'bg-white/[0.06] hover:border-cyan-400/35 hover:bg-cyan-500/10 hover:shadow-[0_0_20px_-4px_rgba(34,211,238,0.35)]' : 'bg-white/80 hover:border-cyan-500/40 hover:bg-cyan-50 hover:shadow-[0_0_20px_-4px_rgba(6,182,212,0.25)]'}`}
+                                        aria-hidden
+                                    >
+                                        <ChevronRight
+                                            className={`how-chevron-drift transition-colors duration-300 ${th.textDim} ${isDark ? 'group-hover:text-cyan-300' : 'group-hover:text-cyan-600'}`}
+                                            size={20}
+                                        />
+                                    </span>
                                 )}
                             </div>
                         ))}
@@ -815,12 +878,14 @@ export default function LandingPage() {
                             )}
                         </div>
                         <div className={`flex-1 flex w-full justify-center transition-all duration-700 ${pwaRef.visible ? 'anim-slide-right' : 'opacity-0 translate-x-16'}`}>
-                            <div className="relative w-full max-w-[340px] md:max-w-[400px]">
-                                <div className={`overflow-hidden rounded-3xl border ${th.border}`}>
+                            <div className="relative flex w-full max-w-[340px] justify-center md:max-w-[400px]">
+                                <div
+                                    className={`h-[600px] w-fit max-w-full overflow-hidden rounded-3xl border ${th.border}`}
+                                >
                                     <img
                                         src="/images/pwa-phone-demo-img.webp"
                                         alt="Installing Oolo as a PWA on a phone — add to home screen"
-                                        className="h-auto w-full object-cover"
+                                        className="h-[600px] w-auto max-w-full object-cover"
                                         loading="lazy"
                                         decoding="async"
                                     />
@@ -832,29 +897,34 @@ export default function LandingPage() {
                 </div>
             </section>
 
-            {/* ============== UPCOMING ============== */}
-            <section id="upcoming" className="py-24 md:py-32 relative overflow-hidden" ref={upcomingRef.ref}>
-                {/* subtle divider line above Upcoming */}
+            {/* ============== NEW FEATURES (same capability cards as former “Upcoming”; updated heading only) ============== */}
+            <section id="whats-new" className="py-24 md:py-32 relative overflow-hidden" ref={whatsNewRef.ref}>
                 <div className="absolute inset-0 -z-10 pointer-events-none">
-                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
+                    <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-violet-500/30 to-transparent" />
                     <div
                         className={`absolute bottom-0 left-0 w-full h-px bg-gradient-to-r from-transparent to-transparent ${isDark ? 'via-white/20' : 'via-gray-400/45'}`}
                     />
                 </div>
                 <div className="max-w-5xl mx-auto px-6">
-                    <div className={`text-center mb-16 transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
-                        <span className="inline-block px-4 py-1 rounded-full bg-blue-500/10 text-blue-400 text-xs font-semibold uppercase tracking-wider mb-4">Coming Soon</span>
+                    <div className={`text-center mb-16 transition-all duration-700 ${whatsNewRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
+                        <span className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-violet-500/10 text-violet-400 text-xs font-semibold uppercase tracking-wider mb-4">
+                            <Sparkles size={14} className="shrink-0" aria-hidden />
+                            New features
+                        </span>
                         <h2 className="text-4xl md:text-5xl font-black">
-                            What&apos;s{' '}
-                            <span className="bg-gradient-to-r from-blue-400 to-pink-400 bg-clip-text text-transparent">next</span>
+                            Live{' '}
+                            <span className="bg-gradient-to-r from-violet-400 to-blue-400 bg-clip-text text-transparent">now</span>
                         </h2>
+                        <p className={`mt-4 max-w-2xl mx-auto text-lg ${th.textMut}`}>
+                            Smarter matching, moderation, and premium options — alongside everything in Features above.
+                        </p>
                     </div>
 
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
                         {UPCOMING.map((u, i) => (
                             <div
                                 key={i}
-                                className={`${th.glass} rounded-2xl p-7 card-hover group transition-all duration-700 ${upcomingRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
+                                className={`${th.glass} rounded-2xl p-7 card-hover group transition-all duration-700 ${whatsNewRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}
                                 style={{ animationDelay: `${i * 0.1}s` }}
                             >
                                 <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${u.gradient} flex items-center justify-center mb-5 shadow-lg group-hover:scale-110 transition-transform`}>
@@ -891,12 +961,7 @@ export default function LandingPage() {
                             <h3 className="text-xl md:text-2xl font-bold">Before you connect</h3>
                         </div>
                         <div className="grid sm:grid-cols-2 gap-6">
-                            {[
-                                'Never share passwords, financial info, or private addresses.',
-                                'End the call immediately if someone makes you uncomfortable.',
-                                'Use the report button whenever something feels unsafe.',
-                                'You must be 18+ to use this platform.',
-                            ].map((tip, i) => (
+                            {safetyTipBodies.map((tip, i) => (
                                 <div key={i} className="flex items-start gap-3">
                                     <div className="mt-1 w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center flex-shrink-0">
                                         <div className="w-2 h-2 rounded-full bg-emerald-400" />
@@ -910,13 +975,13 @@ export default function LandingPage() {
             </section>
 
             {/* ============== APP PREVIEW / CTA ============== */}
-            <section className="py-24 md:py-32 relative overflow-hidden">
+            <section className="py-10 md:py-14 lg:py-16 relative overflow-hidden">
                 <div className="absolute inset-0 -z-10 pointer-events-none">
                     <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-blue-500/30 to-transparent" />
                 </div>
-                <div className="max-w-6xl mx-auto px-6 flex flex-col items-center text-center gap-10">
-                    <div className="relative">
-                        <div className={`w-[260px] h-[260px] md:w-[340px] md:h-[340px] rounded-[2rem] overflow-hidden shadow-2xl shadow-blue-800/30 border ${th.border} anim-float`}>
+                <div className="max-w-6xl mx-auto px-5 sm:px-6 flex flex-col items-center text-center gap-4 md:gap-5">
+                    <div className="relative shrink-0">
+                        <div className={`w-[180px] h-[180px] sm:w-[200px] sm:h-[200px] md:w-[220px] md:h-[220px] rounded-2xl md:rounded-[1.75rem] overflow-hidden shadow-xl shadow-blue-800/25 border ${th.border} anim-float`}>
                             <picture>
                                 <source srcSet="/images/image.webp" type="image/webp" />
                                 <img
@@ -928,22 +993,24 @@ export default function LandingPage() {
                                 />
                             </picture>
                         </div>
-                        <div className="absolute -inset-8 rounded-[3rem] bg-blue-600/20 blur-2xl -z-10" />
+                        <div className="absolute -inset-4 md:-inset-6 rounded-[2rem] bg-blue-600/20 blur-xl -z-10" />
                     </div>
-                    <h2 className="text-4xl md:text-5xl font-black max-w-2xl">
-                        Your next conversation is{' '}
-                        <span className="bg-gradient-to-r from-blue-400 to-blue-600 bg-clip-text text-transparent">one click away</span>
+                    <h2 className="text-2xl sm:text-3xl md:text-4xl font-black max-w-2xl leading-[1.15] tracking-tight">
+                        Your next conversation is
+                        <br />
+                        <span className={th.shimmerCta}>one click away</span>
                     </h2>
-                    <p className={`max-w-xl text-lg ${th.textSec}`}>
+                    <p className={`max-w-lg text-sm sm:text-base leading-snug ${th.textSec}`}>
                         Join thousands of people already connecting, chatting, and playing on Oolo. Safe, fun, and completely free.
                     </p>
                     <button
+                        type="button"
                         onClick={() => navigate(ROUTES.SIGN_IN)}
-                        className="inline-flex items-center gap-3 bg-blue-600 text-white font-bold text-lg px-10 py-5 rounded-2xl cursor-pointer"
+                        className="inline-flex items-center justify-center gap-2 sm:gap-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm sm:text-base px-6 py-3 sm:px-7 sm:py-3.5 rounded-xl cursor-pointer transition-colors shadow-md shadow-blue-600/20"
                     >
-                        <Play size={22} className="fill-white" />
-                        Start Now — It&apos;s Free
-                        <ArrowRight size={20} />
+                        <Play size={18} className="fill-white shrink-0" />
+                        <span className="whitespace-nowrap">Start Now — It&apos;s Free</span>
+                        <ArrowRight size={18} className="shrink-0" />
                     </button>
                 </div>
             </section>
@@ -953,16 +1020,13 @@ export default function LandingPage() {
                 <div className="max-w-7xl mx-auto px-6">
                     <div className="flex flex-col md:flex-row items-center justify-between gap-6">
                         <div className="flex items-center gap-3">
-                            <picture>
-                                <source srcSet="/images/image3.webp" type="image/webp" />
-                                <img
-                                    src="/images/image3.png"
-                                    alt="Oolo"
-                                    className="w-8 h-8 rounded-lg"
-                                    loading="eager"
-                                    decoding="async"
-                                />
-                            </picture>
+                            <img
+                                src="/images/logo-icon-removed-bg.webp"
+                                alt="Oolo"
+                                className="w-8 h-8 rounded-lg object-contain"
+                                loading="eager"
+                                decoding="async"
+                            />
                             <span className="text-lg font-bold">Oolo</span>
                             <span className={`text-sm ${th.textDim}`}>— Chat · Video · Play</span>
                         </div>

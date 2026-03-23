@@ -436,7 +436,7 @@ export default function SuggestionsPage() {
           </button>
           <div className={`h-5 w-px ${isLight ? 'bg-slate-300' : 'bg-slate-700'}`} />
           <Link to={ROUTES.HOME} className="flex items-center gap-2">
-            <img src="/images/image3.png" alt="" className="w-7 h-7 rounded-lg" />
+            <img src="/images/logo-icon-removed-bg.webp" alt="" className="w-7 h-7 rounded-lg object-contain" />
             <span className="font-bold">Oolo</span>
           </Link>
           <span className={`text-sm ml-auto ${isLight ? 'text-slate-500' : 'text-slate-500'}`}>Suggestions</span>
