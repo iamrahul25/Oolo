@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft,
   Bug,
   Lightbulb,
   TrendingUp,
@@ -94,7 +93,7 @@ function SuggestionDescription({ text, isLight }: { text: string; isLight: boole
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
-          className="mt-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+          className="mt-1 cursor-pointer text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
         >
           {expanded ? 'Show less' : 'Show more'}
         </button>
@@ -424,17 +423,6 @@ export default function SuggestionsPage() {
         }`}
       >
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className={`flex items-center gap-2 text-sm font-medium ${
-              isLight ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <ArrowLeft size={18} />
-            Back
-          </button>
-          <div className={`h-5 w-px ${isLight ? 'bg-slate-300' : 'bg-slate-700'}`} />
           <Link to={ROUTES.HOME} className="flex items-center gap-2">
             <img src="/images/logo-icon-removed-bg.webp" alt="" className="w-7 h-7 rounded-lg object-contain" />
             <span className="font-bold">Oolo</span>
@@ -453,7 +441,7 @@ export default function SuggestionsPage() {
                 <button
                   type="button"
                   onClick={() => setMobileFormOpen(true)}
-                  className="w-full flex items-center justify-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 text-sm"
+                  className="w-full cursor-pointer flex items-center justify-center gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 text-sm"
                 >
                   <PlusSquare size={18} />
                   Post a suggestion
@@ -466,7 +454,7 @@ export default function SuggestionsPage() {
                       <button
                         type="button"
                         onClick={() => setMobileFormOpen(false)}
-                        className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                        className="cursor-pointer p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
                         aria-label="Close form"
                       >
                         <X size={18} />
@@ -523,7 +511,7 @@ export default function SuggestionsPage() {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="flex items-center justify-center gap-2 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold py-2.5 text-sm"
+                      className="flex cursor-pointer items-center justify-center gap-2 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 text-white font-bold py-2.5 text-sm"
                     >
                       <PlusSquare size={18} />
                       {submitting ? 'Submitting…' : 'Submit'}
@@ -537,7 +525,7 @@ export default function SuggestionsPage() {
                 <button
                   type="button"
                   onClick={() => setView('board')}
-                  className={`w-full text-left text-sm font-medium py-2 rounded-lg px-2 transition-colors ${
+                  className={`w-full cursor-pointer text-left text-sm font-medium py-2 rounded-lg px-2 transition-colors ${
                     view === 'board'
                       ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10'
                       : isLight
@@ -550,7 +538,7 @@ export default function SuggestionsPage() {
                 <button
                   type="button"
                   onClick={() => setView('my')}
-                  className={`w-full text-left text-sm font-medium py-2 rounded-lg px-2 transition-colors ${
+                  className={`w-full cursor-pointer text-left text-sm font-medium py-2 rounded-lg px-2 transition-colors ${
                     view === 'my'
                       ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10'
                       : isLight
@@ -581,12 +569,12 @@ export default function SuggestionsPage() {
                 type="button"
                 onClick={() => void handleRefresh()}
                 disabled={refreshing || loading}
-                className={`ml-auto inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg transition-colors ${
+                className={`ml-auto inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg transition-colors ${
                   isLight ? 'bg-slate-200 hover:bg-slate-300 text-slate-700' : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
-                } disabled:opacity-50`}
+                } disabled:cursor-not-allowed disabled:opacity-50`}
               >
                 <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
-                Reload
+                Refresh
               </button>
             </div>
 
@@ -652,7 +640,7 @@ export default function SuggestionsPage() {
                               <button
                                 type="button"
                                 onClick={() => openEdit(s)}
-                                className="p-2 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10"
+                                className="cursor-pointer p-2 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/10"
                                 aria-label="Edit"
                               >
                                 <Pencil size={16} />
@@ -662,7 +650,7 @@ export default function SuggestionsPage() {
                               <button
                                 type="button"
                                 onClick={() => void handleDelete(s.id)}
-                                className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"
+                                className="cursor-pointer p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"
                                 aria-label="Delete"
                               >
                                 <Trash2 size={16} />
@@ -682,7 +670,7 @@ export default function SuggestionsPage() {
                           <button
                             type="button"
                             onClick={() => void handleVote(s.id)}
-                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+                            className={`inline-flex cursor-pointer items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
                               s.hasVoted
                                 ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                                 : 'bg-indigo-600 hover:bg-indigo-700 text-white'
@@ -720,11 +708,11 @@ export default function SuggestionsPage() {
                   type="button"
                   onClick={() => void handleLoadMore()}
                   disabled={loadingMore}
-                  className={`px-8 py-3 rounded-full text-xs font-bold border transition-colors ${
+                  className={`cursor-pointer px-8 py-3 rounded-full text-xs font-bold border transition-colors ${
                     isLight
                       ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                       : 'bg-[#161b22] border-slate-700 text-slate-300 hover:bg-slate-800'
-                  } disabled:opacity-50`}
+                  } disabled:cursor-not-allowed disabled:opacity-50`}
                 >
                   {loadingMore ? 'Loading…' : 'Load more'}
                 </button>
@@ -758,7 +746,7 @@ export default function SuggestionsPage() {
               <button
                 type="button"
                 onClick={closeEdit}
-                className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600"
+                className="cursor-pointer p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600"
                 aria-label="Close"
               >
                 <X size={18} />
@@ -811,14 +799,14 @@ export default function SuggestionsPage() {
                   type="button"
                   onClick={closeEdit}
                   disabled={editSubmitting}
-                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-600 text-sm font-semibold text-slate-600 dark:text-slate-300"
+                  className="cursor-pointer px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-600 text-sm font-semibold text-slate-600 dark:text-slate-300 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={editSubmitting}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold disabled:opacity-60"
+                  className="inline-flex cursor-pointer items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Save size={16} />
                   {editSubmitting ? 'Saving…' : 'Save'}

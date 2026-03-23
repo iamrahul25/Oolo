@@ -1,0 +1,12 @@
+{
+  "name": "anyconnect",
+  "private": true,
+  "scripts": {
+    "secret-scan": "node scripts/secret-scan-tracked.mjs",
+    "prepush": "npm run secret-scan && npm run lint --prefix client"
+  },
+  "devDependencies": {
+    "@secretlint/secretlint-rule-preset-recommend": "^11.4.0",
+    "secretlint": "^11.4.0"
+  }
+}

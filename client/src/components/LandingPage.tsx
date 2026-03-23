@@ -35,8 +35,82 @@ import {
     Users,
     Globe2,
     BarChart3,
-    Crown
+    Crown,
 } from 'lucide-react'
+
+/** Replace handles with your public profiles when ready */
+const FOOTER_SOCIAL_URLS = {
+    instagram: 'https://www.instagram.com/oolo',
+    x: 'https://x.com/oolo',
+    reddit: 'https://www.reddit.com/r/oolo',
+    youtube: 'https://www.youtube.com/@oolo',
+    facebook: 'https://www.facebook.com/oolo',
+} as const
+
+const footerSocialIconClass = 'h-[22px] w-[22px] shrink-0'
+
+function FooterInstagramIcon({ className }: { className?: string }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+            <path
+                d="M17.8298 5.07031C17.1698 5.07031 16.5098 5.62031 16.5098 6.39031C16.5098 7.16031 17.0598 7.71031 17.8298 7.71031C18.5998 7.71031 19.1498 7.16031 19.1498 6.39031C19.0398 5.62031 18.4898 5.07031 17.8298 5.07031Z"
+                fill="currentColor"
+            />
+            <path
+                d="M11.9999 6.71875C9.02986 6.71875 6.60986 9.13875 6.60986 12.1088C6.60986 15.0787 9.02986 17.4987 11.9999 17.4987C14.9699 17.4987 17.3899 15.0787 17.3899 12.1088C17.4999 9.13875 15.0799 6.71875 11.9999 6.71875ZM11.9999 15.6287C10.1299 15.6287 8.47986 14.0887 8.47986 12.1088C8.47986 10.2388 10.0199 8.58875 11.9999 8.58875C13.8699 8.58875 15.5199 10.1288 15.5199 12.1088C15.5199 14.0887 13.9799 15.6287 11.9999 15.6287Z"
+                fill="currentColor"
+            />
+            <path
+                d="M16.4 1H7.6C3.97 1 1 3.97 1 7.6V16.4C1 20.03 3.97 23 7.6 23H16.4C20.03 23 23 20.03 23 16.4V7.6C23 3.97 20.03 1 16.4 1ZM20.91 16.4C20.91 18.93 18.82 20.91 16.4 20.91H7.6C5.07 20.91 3.09 18.82 3.09 16.4V7.6C3.09 5.07 5.18 3.09 7.6 3.09H16.4C18.93 3.09 20.91 5.18 20.91 7.6V16.4Z"
+                fill="currentColor"
+            />
+        </svg>
+    )
+}
+
+function FooterXIcon({ className }: { className?: string }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+            <path
+                d="M18.5372 2.30762H21.7588L14.7223 10.5181L23 21.6922H16.5202L11.4413 14.9169L5.6369 21.6922H2.41069L9.93546 12.9086L2 2.30762H8.64407L13.2301 8.50044L18.5372 2.30762ZM17.4055 19.7258H19.1897L7.6721 4.17152H5.75554L17.4055 19.7258Z"
+                fill="currentColor"
+            />
+        </svg>
+    )
+}
+
+function FooterRedditIcon({ className }: { className?: string }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+            <path
+                d="M9.33871 14.4194C8.66129 14.4194 8.12903 13.8871 8.12903 13.2097C8.12903 12.5806 8.66129 12 9.33871 12C10.0161 12 10.5484 12.5806 10.5484 13.2097C10.5484 13.8871 10.0161 14.4194 9.33871 14.4194ZM24 12C24 18.629 18.629 24 12 24C5.37097 24 0 18.629 0 12C0 5.37097 5.37097 0 12 0C18.629 0 24 5.37097 24 12ZM17.5645 10.0161C17.129 10.0161 16.7419 10.2097 16.4032 10.5C15.3387 9.77419 13.8871 9.29032 12.2419 9.24194L13.1129 5.41935L15.7742 6.04839C15.7742 6.67742 16.3065 7.20968 16.9839 7.20968C17.6613 7.20968 18.1935 6.67742 18.1935 6.04839C18.1935 5.37097 17.6613 4.83871 16.9839 4.83871C16.5 4.83871 16.1129 5.08065 15.9194 5.46774L12.9194 4.83871C12.7742 4.79032 12.629 4.8871 12.629 5.03226L11.6613 9.24194C10.0645 9.29032 8.6129 9.77419 7.54839 10.5C7.25806 10.2097 6.82258 10.0161 6.3871 10.0161C4.69355 10.0161 4.16129 12.2903 5.66129 13.0645C5.6129 13.3065 5.6129 13.5484 5.6129 13.8387C5.6129 16.3548 8.46774 18.4355 12 18.4355C15.5323 18.4355 18.3871 16.3548 18.3871 13.8387C18.3871 13.5484 18.3387 13.3065 18.2903 13.0645C19.7903 12.2903 19.2581 10.0161 17.5645 10.0161ZM14.2258 15.629C13.3548 16.5484 10.5484 16.5 9.72581 15.629C9.62903 15.5323 9.43548 15.5323 9.29032 15.629C9.19355 15.7742 9.19355 15.9677 9.29032 16.0645C10.4032 17.1774 13.5484 17.1774 14.6613 16.0645C14.7581 15.9677 14.7581 15.7742 14.6613 15.629C14.5161 15.5323 14.371 15.5323 14.2258 15.629ZM14.6129 12C13.9355 12 13.4032 12.5806 13.4032 13.2097C13.4032 13.8871 13.9839 14.4194 14.6129 14.4194C15.2903 14.4194 15.8226 13.8871 15.8226 13.2097C15.8226 12.5806 15.2903 12 14.6129 12Z"
+                fill="currentColor"
+            />
+        </svg>
+    )
+}
+
+function FooterYoutubeIcon({ className }: { className?: string }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+            <path
+                fill="currentColor"
+                d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"
+            />
+        </svg>
+    )
+}
+
+function FooterFacebookIcon({ className }: { className?: string }) {
+    return (
+        <svg className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+            <path
+                fill="currentColor"
+                d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"
+            />
+        </svg>
+    )
+}
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
@@ -263,7 +337,15 @@ export default function LandingPage() {
         /** How-it-works step index — tinted watermark (cyan / sky, not neutral grey) */
         howStepNum:  isDark ? 'text-cyan-400/[0.45]' : 'text-cyan-600/[0.38]',
         border:       isDark ? 'border-white/5'  : 'border-gray-200',
-        footerBorder: isDark ? 'border-white/5'  : 'border-gray-200',
+        /** Footer strip — slightly darker than page bg */
+        footerShell:  isDark
+            ? 'bg-[#0a0a10] border-t border-white/[0.06]'
+            : 'bg-[#e9edf8] border-t border-slate-300/25',
+        footerHeading: isDark
+            ? 'text-xs font-extrabold uppercase tracking-wider mb-4 text-gray-100'
+            : 'text-xs font-extrabold uppercase tracking-wider mb-4 text-gray-900',
+        footerCaption: isDark ? 'text-gray-400' : 'text-gray-600',
+        footerTagline: isDark ? 'text-gray-500' : 'text-gray-600',
         cardText:    isDark ? 'text-gray-300'   : 'text-gray-700',
         cardHover:   isDark ? 'group-hover:text-white' : 'group-hover:text-gray-900',
         shimmer:     isDark ? 'shimmer-text'    : 'shimmer-text-light',
@@ -443,6 +525,28 @@ export default function LandingPage() {
         .card-hover:hover {
           transform: translateY(-6px);
           box-shadow: 0 20px 40px -12px rgba(0,0,0,.5);
+        }
+
+        .footer-nav-link {
+          position: relative;
+          display: inline-block;
+          padding-bottom: 0.125rem;
+        }
+        .footer-nav-link::before {
+          content: "";
+          position: absolute;
+          bottom: 0;
+          left: 0;
+          width: 100%;
+          height: 1px;
+          background-color: ${isDark ? '#e5e7eb' : '#131313'};
+          transition: transform 0.735s cubic-bezier(0.625, 0.05, 0, 1);
+          transform-origin: right;
+          transform: scaleX(0) rotate(0.001deg);
+        }
+        .footer-nav-link:hover::before {
+          transform-origin: left;
+          transform: scaleX(1) rotate(0.001deg);
         }
       `}</style>
 
@@ -1016,32 +1120,117 @@ export default function LandingPage() {
             </section>
 
             {/* ============== FOOTER ============== */}
-            <footer className={`border-t pt-8 pb-6 ${th.footerBorder}`}>
-                <div className="max-w-7xl mx-auto px-6">
-                    <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-                        <div className="flex items-center gap-3">
-                            <img
-                                src="/images/logo-icon-removed-bg.webp"
-                                alt="Oolo"
-                                className="w-8 h-8 rounded-lg object-contain"
-                                loading="eager"
-                                decoding="async"
-                            />
-                            <span className="text-lg font-bold">Oolo</span>
-                            <span className={`text-sm ${th.textDim}`}>— Chat · Video · Play</span>
+            <footer className={`pt-12 pb-8 transition-colors duration-300 sm:pt-16 sm:pb-10 ${th.footerShell}`}>
+                {/* Same max width as nav/sections (80rem); min-w-0 prevents inner flex from forcing full-viewport width */}
+                <div className="mx-auto box-border w-full min-w-0 max-w-7xl px-5 sm:px-6 lg:px-8">
+
+                    {/* Top section: brand + nav columns */}
+                    <div className="flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
+
+                        {/* Brand block */}
+                        <div className="flex flex-col items-center text-center lg:items-start lg:text-left lg:max-w-[280px]">
+                            <Link
+                                to={ROUTES.HOME}
+                                className="inline-flex items-center gap-3 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                aria-label="Oolo home"
+                            >
+                                <img
+                                    src="/images/logo-icon-removed-bg.webp"
+                                    alt=""
+                                    className="h-10 w-10 shrink-0 rounded-xl object-contain"
+                                    loading="lazy"
+                                    decoding="async"
+                                />
+                                <span className="text-xl font-extrabold tracking-tight">Oolo</span>
+                            </Link>
+                            <p className={`mt-3 text-sm leading-relaxed ${th.footerTagline}`}>
+                                Chat · Video · Play
+                            </p>
+                            <p className={`mt-1 text-xs ${th.footerCaption}`}>
+                                Random video chat with games.
+                            </p>
+
+                            {/* Social icons */}
+                            <div className="mt-5 flex items-center gap-0.5">
+                                {(
+                                    [
+                                        { href: FOOTER_SOCIAL_URLS.instagram, label: 'Instagram', Icon: FooterInstagramIcon },
+                                        { href: FOOTER_SOCIAL_URLS.x,         label: 'X',         Icon: FooterXIcon         },
+                                        { href: FOOTER_SOCIAL_URLS.reddit,    label: 'Reddit',    Icon: FooterRedditIcon    },
+                                        { href: FOOTER_SOCIAL_URLS.youtube,   label: 'YouTube',   Icon: FooterYoutubeIcon   },
+                                        { href: FOOTER_SOCIAL_URLS.facebook,  label: 'Facebook',  Icon: FooterFacebookIcon  },
+                                    ] as { href: string; label: string; Icon: React.FC<{ className?: string }> }[]
+                                ).map(({ href, label, Icon }) => (
+                                    <a
+                                        key={label}
+                                        href={href}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label={label}
+                                        className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${isDark ? 'text-gray-400 hover:bg-white/[0.07] hover:text-white' : 'text-gray-500 hover:bg-black/[0.06] hover:text-gray-950'}`}
+                                    >
+                                        <Icon className={footerSocialIconClass} />
+                                    </a>
+                                ))}
+                            </div>
                         </div>
 
-                        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 w-full md:w-auto">
-                            <div className={`flex flex-wrap items-center justify-center gap-5 text-xs ${th.textDim}`}>
-                                <Link to={ROUTES.TERMS} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Terms of Service</Link>
-                                <Link to={ROUTES.PRIVACY} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Privacy Policy</Link>
-                                <Link to={ROUTES.SAFETY} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Safety & Guidelines</Link>
-                                <Link to={ROUTES.HELP} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Help Center</Link>
-                                <Link to={ROUTES.SUGGESTIONS} className={`transition-colors cursor-pointer ${isDark ? 'hover:text-gray-300' : 'hover:text-gray-600'}`}>Suggestions</Link>
-                            </div>
-                            <p className={`text-xs ${th.textDim} flex-shrink-0`}>© {new Date().getFullYear()} Oolo. All rights reserved.</p>
+                        {/* Nav columns */}
+                        <div className="grid grid-cols-2 gap-8 sm:gap-16 lg:gap-20">
+                            <nav aria-label="Resources">
+                                <p className={th.footerHeading}>Resources</p>
+                                <ul className="space-y-2.5" role="list">
+                                    <li>
+                                        <Link to={ROUTES.HELP} className={`footer-nav-link text-sm ${isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-600 hover:text-gray-950'}`}>
+                                            Help center
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link to={ROUTES.SUGGESTIONS} className={`footer-nav-link text-sm ${isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-600 hover:text-gray-950'}`}>
+                                            Suggestions
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <a href="mailto:support@oolo.app" className={`footer-nav-link text-sm ${isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-600 hover:text-gray-950'}`}>
+                                            Contact us
+                                        </a>
+                                    </li>
+                                </ul>
+                            </nav>
+
+                            <nav aria-label="Legal">
+                                <p className={th.footerHeading}>Legal</p>
+                                <ul className="space-y-2.5" role="list">
+                                    <li>
+                                        <Link to={ROUTES.TERMS} className={`footer-nav-link text-sm ${isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-600 hover:text-gray-950'}`}>
+                                            Terms of Service
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link to={ROUTES.PRIVACY} className={`footer-nav-link text-sm ${isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-600 hover:text-gray-950'}`}>
+                                            Privacy Policy
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link to={ROUTES.SAFETY} className={`footer-nav-link text-sm ${isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-600 hover:text-gray-950'}`}>
+                                            Safety &amp; Guidelines
+                                        </Link>
+                                    </li>
+                                </ul>
+                            </nav>
                         </div>
                     </div>
+
+                    {/* Bottom bar */}
+                    <div className={`mt-10 pt-6 border-t ${isDark ? 'border-white/[0.06]' : 'border-slate-300/40'} flex flex-col sm:flex-row items-center justify-between gap-3`}>
+                        <p className={`text-xs ${th.footerCaption}`}>
+                            © {new Date().getFullYear()} Oolo. All rights reserved.
+                        </p>
+                        <p className={`text-xs ${th.footerTagline}`}>
+                            Made with ❤️ for curious people worldwide.
+                        </p>
+                    </div>
+
                 </div>
             </footer>
         </div>
