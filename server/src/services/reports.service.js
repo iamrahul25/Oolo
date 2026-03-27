@@ -1,4 +1,8 @@
-const { prisma, withDbRetry } = require('../db/prisma')
+const {
+  prisma,
+  withDbRetry,
+  defaultInteractiveTransactionOptions,
+} = require('../db/prisma')
 
 function normalizeStringId(v) {
   return typeof v === 'string' && v.trim() ? v.trim() : null
@@ -62,7 +66,7 @@ async function createReportAndUpdateCounts({
       }
 
       return created
-    })
+    }, defaultInteractiveTransactionOptions)
   )
 
   return { saved: true, report }

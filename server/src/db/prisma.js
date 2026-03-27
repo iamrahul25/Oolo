@@ -19,6 +19,8 @@ function isRecoverableConnectionError(err, depth = 0) {
   if (/connection.*closed/i.test(msg) || /connection.*terminated/i.test(msg)) return true
   if (err.code === 'P1017') return true
   if (err.code === 'ECONNRESET' || err.code === 'EPIPE') return true
+  // Prisma default maxWait is 2s; pool contention (e.g. Neon) can exceed that transiently.
+  if (msg.includes('Unable to start a transaction in the given time')) return true
   if (err.cause && isRecoverableConnectionError(err.cause, depth + 1)) return true
   return false
 }
@@ -38,5 +40,11 @@ async function withDbRetry(fn) {
   }
 }
 
-module.exports = { prisma, withDbRetry }
+/** Options for interactive $transaction — avoid failing at default 2000ms maxWait under pool load. */
+const defaultInteractiveTransactionOptions = {
+  maxWait: 10_000,
+  timeout: 15_000,
+}
+
+module.exports = { prisma, withDbRetry, defaultInteractiveTransactionOptions }
 

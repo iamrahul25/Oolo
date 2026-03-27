@@ -10,6 +10,7 @@ const PrivacyPolicyPage = lazy(() => import('./components/legal/PrivacyPolicyPag
 const SafetyPage = lazy(() => import('./components/legal/SafetyPage'))
 const HelpCenterPage = lazy(() => import('./components/legal/HelpCenterPage'))
 const SuggestionsPage = lazy(() => import('./components/suggestions/SuggestionsPage'))
+const MetricsPage = lazy(() => import('./components/metrics/MetricsPage'))
 
 function RouteFallback() {
   return (
@@ -512,6 +513,7 @@ export default function App() {
           <Route path={ROUTES.SAFETY} element={<SafetyPage />} />
           <Route path={ROUTES.HELP} element={<HelpCenterPage />} />
           <Route path={ROUTES.SUGGESTIONS} element={<SuggestionsPage />} />
+          <Route path={ROUTES.METRICS} element={<MetricsPage />} />
           <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
         </Routes>
       </Suspense>

@@ -1191,6 +1191,11 @@ export default function LandingPage() {
                                         </Link>
                                     </li>
                                     <li>
+                                        <Link to={ROUTES.METRICS} className={`footer-nav-link text-sm ${isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-600 hover:text-gray-950'}`}>
+                                            Metrics
+                                        </Link>
+                                    </li>
+                                    <li>
                                         <a href="mailto:support@oolo.app" className={`footer-nav-link text-sm ${isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-600 hover:text-gray-950'}`}>
                                             Contact us
                                         </a>

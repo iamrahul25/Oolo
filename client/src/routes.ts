@@ -12,6 +12,7 @@ export const ROUTES = {
   SAFETY: '/safety',
   HELP: '/help',
   SUGGESTIONS: '/suggestions',
+  METRICS: '/metrics',
 } as const
 
 export type RoutePath = (typeof ROUTES)[keyof typeof ROUTES]
