@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useTheme } from '../context/ThemeContext'
+import { useFullscreen } from '../context/FullscreenContext'
 import { useApp } from '../context/AppContext'
 import { ROUTES } from '../routes'
 import {
@@ -10,6 +11,8 @@ import {
     Shield,
     Moon,
     Sun,
+    Maximize2,
+    Minimize2,
     Smartphone,
     Globe,
     ChevronRight,
@@ -268,6 +271,7 @@ export default function LandingPage() {
     const [pwaInstallable, setPwaInstallable] = useState(false)
     const [pwaAlreadyInstalled, setPwaAlreadyInstalled] = useState(false)
     const { isDark, toggleTheme } = useTheme()
+    const { isFullscreen, toggleBrowserFullscreen } = useFullscreen()
 
     useEffect(() => {
         const onScroll = () => setScrolled(window.scrollY > 40)
@@ -326,7 +330,9 @@ export default function LandingPage() {
         navScrolled: isDark
             ? 'bg-[#09090f]/80 backdrop-blur-xl border-b border-white/5 shadow-lg shadow-black/20'
             : 'bg-white/90 backdrop-blur-xl border-b border-gray-200 shadow-lg shadow-gray-200/40',
-        navLink:     isDark ? 'text-gray-400 hover:text-white transition-colors'       : 'text-gray-500 hover:text-gray-900 transition-colors',
+        navLink: isDark
+            ? `relative inline-block rounded-sm pb-0.5 text-gray-400 transition-colors duration-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090f] after:pointer-events-none after:absolute after:left-0 after:bottom-0 after:h-[2px] after:w-full after:origin-left after:scale-x-0 after:rounded-full after:bg-gradient-to-r after:from-blue-500 after:to-cyan-400 after:transition-transform after:duration-300 after:ease-out after:content-[''] hover:after:scale-x-100 focus-visible:after:scale-x-100 active:scale-[0.97] motion-reduce:after:transition-none`
+            : `relative inline-block rounded-sm pb-0.5 text-gray-500 transition-colors duration-200 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/45 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f4f6ff] after:pointer-events-none after:absolute after:left-0 after:bottom-0 after:h-[2px] after:w-full after:origin-left after:scale-x-0 after:rounded-full after:bg-gradient-to-r after:from-blue-600 after:to-cyan-500 after:transition-transform after:duration-300 after:ease-out after:content-[''] hover:after:scale-x-100 focus-visible:after:scale-x-100 active:scale-[0.97] motion-reduce:after:transition-none`,
         mobileMenu:  isDark ? 'bg-[#111118]/95 backdrop-blur-xl border-t border-white/5' : 'bg-white/95 backdrop-blur-xl border-t border-gray-200',
         mobileLink:  isDark ? 'text-gray-300 hover:text-white'  : 'text-gray-600 hover:text-gray-900',
         glass:       isDark ? 'glass'                            : 'glass-light',
@@ -353,7 +359,13 @@ export default function LandingPage() {
         shimmerCta:  isDark ? 'shimmer-text-cta' : 'shimmer-text-cta-light',
         heroStrong:  isDark ? 'text-gray-200'   : 'text-gray-800',
         overlayGrad: isDark ? 'from-[#09090f]/70' : 'from-[#f4f6ff]/70',
-        toggleBg:    isDark ? 'bg-white/10 hover:bg-white/15 text-gray-300' : 'bg-black/5 hover:bg-black/10 text-gray-700',
+        toggleBg: isDark
+            ? 'border border-gray-600/45 hover:border-gray-500/55 bg-white/10 hover:bg-white/15 text-gray-300 shadow-sm'
+            : 'border border-gray-400/65 hover:border-gray-500 bg-black/5 hover:bg-black/10 text-gray-700 shadow-sm',
+        /** Theme switch — warm sun / cool moon glow (fullscreen uses toggleBg) */
+        themeToggleBtn: isDark
+            ? 'group relative cursor-pointer overflow-hidden p-2 rounded-xl border border-amber-400/30 bg-gradient-to-br from-amber-500/[0.14] via-orange-500/[0.09] to-amber-600/[0.07] text-amber-100 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.07)] transition-all duration-300 hover:border-amber-400/55 hover:from-amber-500/[0.22] hover:via-orange-500/[0.14] hover:to-amber-600/[0.12] hover:text-amber-50 hover:shadow-[0_0_28px_-8px_rgba(251,191,36,0.55)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#09090f]'
+            : 'group relative cursor-pointer overflow-hidden p-2 rounded-xl border border-indigo-200/90 bg-gradient-to-br from-indigo-50 via-violet-50/90 to-indigo-100/80 text-indigo-700 shadow-sm transition-all duration-300 hover:border-indigo-300 hover:from-indigo-100 hover:via-violet-100 hover:to-indigo-50 hover:text-indigo-900 hover:shadow-[0_0_28px_-8px_rgba(99,102,241,0.4)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/55 focus-visible:ring-offset-2 focus-visible:ring-offset-[#f4f6ff]',
         safetyDot:   isDark ? 'text-gray-300'   : 'text-gray-700',
         /** Emphasis for critical words in safety tips */
         safetyKey:   isDark ? 'font-semibold text-emerald-300' : 'font-semibold text-emerald-800',
@@ -568,7 +580,7 @@ export default function LandingPage() {
                     </Link>
 
                     {/* Desktop links */}
-                    <div className={`hidden md:flex items-center gap-8 text-sm ${th.textSec}`}>
+                    <div className={`hidden min-[850px]:flex items-center gap-8 text-sm ${th.textSec}`}>
                         <a href="#features" className={th.navLink}>Features</a>
                         <a href="#games"    className={th.navLink}>Games</a>
                         <a href="#how"      className={th.navLink}>How It Works</a>
@@ -577,7 +589,7 @@ export default function LandingPage() {
                     </div>
 
                     {/* Desktop CTA */}
-                    <div className="hidden md:flex items-center gap-3">
+                    <div className="hidden min-[850px]:flex items-center gap-3">
                         {onlineCount > 0 && (
                             <div className={`flex items-center gap-2 text-sm mr-2 ${th.textSec}`}>
                                 <span className="relative flex h-2.5 w-2.5">
@@ -588,13 +600,28 @@ export default function LandingPage() {
                             </div>
                         )}
 
+                        <button
+                            type="button"
+                            onClick={() => void toggleBrowserFullscreen()}
+                            className={`p-2 rounded-xl transition-all cursor-pointer ${th.toggleBg}`}
+                            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                            title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+                        >
+                            {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+                        </button>
+
                         {/* Theme toggle */}
                         <button
                             onClick={toggleTheme}
-                            className={`p-2 rounded-xl transition-all cursor-pointer ${th.toggleBg}`}
+                            type="button"
+                            className={th.themeToggleBtn}
                             aria-label="Toggle theme"
                         >
-                            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                            {isDark ? (
+                                <Sun size={18} className="transition-transform duration-300 ease-out group-hover:rotate-45" aria-hidden />
+                            ) : (
+                                <Moon size={18} className="transition-transform duration-300 ease-out group-hover:-rotate-12" aria-hidden />
+                            )}
                         </button>
 
                         <button
@@ -605,14 +632,28 @@ export default function LandingPage() {
                         </button>
                     </div>
 
-                    {/* Mobile: theme toggle + hamburger */}
-                    <div className="md:hidden flex items-center gap-2">
+                    {/* Mobile: fullscreen + theme toggle + hamburger */}
+                    <div className="flex min-[850px]:hidden items-center gap-2">
                         <button
-                            onClick={toggleTheme}
+                            type="button"
+                            onClick={() => void toggleBrowserFullscreen()}
                             className={`p-2 rounded-xl transition-all cursor-pointer ${th.toggleBg}`}
+                            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                            title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+                        >
+                            {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={toggleTheme}
+                            className={th.themeToggleBtn}
                             aria-label="Toggle theme"
                         >
-                            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                            {isDark ? (
+                                <Sun size={18} className="transition-transform duration-300 ease-out group-hover:rotate-45" aria-hidden />
+                            ) : (
+                                <Moon size={18} className="transition-transform duration-300 ease-out group-hover:-rotate-12" aria-hidden />
+                            )}
                         </button>
                         <button
                             type="button"
@@ -628,7 +669,7 @@ export default function LandingPage() {
 
                 {/* Mobile menu */}
                 {mobileMenuOpen && (
-                    <div className={`md:hidden px-6 pb-6 pt-2 space-y-4 ${th.mobileMenu}`}>
+                    <div className={`min-[850px]:hidden px-6 pb-6 pt-2 space-y-4 ${th.mobileMenu}`}>
                         <a href="#features" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Features</a>
                         <a href="#games"    className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Games</a>
                         <a href="#how"      className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>How It Works</a>
