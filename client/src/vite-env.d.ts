@@ -8,6 +8,8 @@ interface ImportMetaEnv {
   readonly VITE_POSTHOG_KEY?: string
   /** PostHog ingest host, e.g. https://us.i.posthog.com or https://eu.i.posthog.com */
   readonly VITE_POSTHOG_HOST?: string
+  /** Google Analytics 4 measurement ID (G-XXXXXXXXXX). Public; safe in the browser. */
+  readonly VITE_GA_MEASUREMENT_ID?: string
 }
 
 interface ImportMeta {
