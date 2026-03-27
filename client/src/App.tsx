@@ -104,7 +104,7 @@ export default function App() {
   const [lobbyNotification, setLobbyNotification] = useState<{ userName: string; message: string; shownAt: number } | null>(null)
   const [isSignedIn, setIsSignedIn] = useState(false)
   const [isOnboarded, setIsOnboarded] = useState(false)
-  const ooloEmail = (import.meta.env.VITE_OOLO_EMAIL as string) || 'email@oolo.com'
+  const ooloEmail = (import.meta.env.VITE_OOLO_EMAIL as string)
 
   useEffect(() => {
     if (!isPostHogEnabled()) return

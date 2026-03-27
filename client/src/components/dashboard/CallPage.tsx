@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Video, VideoOff, Mic, MicOff, SkipForward, PhoneOff, Maximize2, Minimize2, FlipHorizontal2, PictureInPicture2, Settings2 } from 'lucide-react'
 import type { GameInvitePending, GameTabContentRef, ActiveGameDescriptor } from '../../types'
 import { useTheme } from '../../context/ThemeContext'
+import { useFullscreen } from '../../context/FullscreenContext'
 import DashboardNav from './DashboardNav'
 import ChatPanel from './ChatPanel'
 import SettingsModal from '../settings/SettingsModal'
@@ -157,7 +158,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [videoSize, setVideoSize] = useState({ width: null, height: null }) // null means use flex-1
   const [isResizing, setIsResizing] = useState(false)
-  const [isFullscreen, setIsFullscreen] = useState(false)
   // Mobile: hide navbar and bottom control bar to maximize video (toggle via fullscreen button)
   const [mobileVideoFullscreen, setMobileVideoFullscreen] = useState(false)
   const [hideNavBar, setHideNavBar] = useState(DEFAULT_CALL_SETTINGS.hideNavBar)
@@ -217,6 +217,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
   const gameTabHandlersRef = useRef<GameTabContentRef | null>(null)
   const { theme, setTheme, toggleTheme } = useTheme()
+  const { isFullscreen, toggleBrowserFullscreen } = useFullscreen()
   const _storedUser = getStoredUser()
   const localDbId = _storedUser?.id ?? null
 
@@ -1680,66 +1681,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       setMobileVideoFullscreen((prev) => !prev)
     }
   }
-
-  const toggleBrowserFullscreen = async () => {
-    const element = document.documentElement // Use documentElement for F11-like behavior
-
-    try {
-      if (!document.fullscreenElement &&
-        !document.webkitFullscreenElement &&
-        !document.mozFullScreenElement &&
-        !document.msFullscreenElement) {
-        // Enter fullscreen
-        if (element.requestFullscreen) {
-          await element.requestFullscreen()
-        } else if (element.webkitRequestFullscreen) {
-          await element.webkitRequestFullscreen()
-        } else if (element.mozRequestFullScreen) {
-          await element.mozRequestFullScreen()
-        } else if (element.msRequestFullscreen) {
-          await element.msRequestFullscreen()
-        }
-      } else {
-        // Exit fullscreen
-        if (document.exitFullscreen) {
-          await document.exitFullscreen()
-        } else if (document.webkitExitFullscreen) {
-          await document.webkitExitFullscreen()
-        } else if (document.mozCancelFullScreen) {
-          await document.mozCancelFullScreen()
-        } else if (document.msExitFullscreen) {
-          await document.msExitFullscreen()
-        }
-      }
-    } catch (err) {
-      console.error('Error toggling fullscreen:', err)
-    }
-  }
-
-  // Listen for fullscreen changes
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      const isCurrentlyFullscreen = !!(
-        document.fullscreenElement ||
-        document.webkitFullscreenElement ||
-        document.mozFullScreenElement ||
-        document.msFullscreenElement
-      )
-      setIsFullscreen(isCurrentlyFullscreen)
-    }
-
-    document.addEventListener('fullscreenchange', handleFullscreenChange)
-    document.addEventListener('webkitfullscreenchange', handleFullscreenChange)
-    document.addEventListener('mozfullscreenchange', handleFullscreenChange)
-    document.addEventListener('MSFullscreenChange', handleFullscreenChange)
-
-    return () => {
-      document.removeEventListener('fullscreenchange', handleFullscreenChange)
-      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange)
-      document.removeEventListener('mozfullscreenchange', handleFullscreenChange)
-      document.removeEventListener('MSFullscreenChange', handleFullscreenChange)
-    }
-  }, [])
 
   // Picture-in-Picture handlers
   const toggleRemotePip = useCallback(async () => {

@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import { PostHogRoot } from './components/analytics/PostHogRoot'
+import { GoogleAnalyticsRoot } from './components/analytics/GoogleAnalyticsRoot'
 import { ThemeProvider } from './context/ThemeContext'
+import { FullscreenProvider } from './context/FullscreenContext'
 import './styles.css'
 
 // Register PWA service worker (caches landing page images for faster repeat loads)
@@ -17,9 +19,13 @@ function Root() {
   return (
     <BrowserRouter>
       <PostHogRoot>
-        <ThemeProvider>
-          <App />
-        </ThemeProvider>
+        <GoogleAnalyticsRoot>
+          <ThemeProvider>
+            <FullscreenProvider>
+              <App />
+            </FullscreenProvider>
+          </ThemeProvider>
+        </GoogleAnalyticsRoot>
       </PostHogRoot>
     </BrowserRouter>
   )

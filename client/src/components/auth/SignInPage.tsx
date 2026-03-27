@@ -1,4 +1,4 @@
-import React, { useEffect, useReducer, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Lock, ArrowRight, ZoomIn, ZoomOut } from 'lucide-react'
 import { GoogleOAuthProvider, GoogleLogin, type CredentialResponse } from '@react-oauth/google'
@@ -17,6 +17,10 @@ import { useTheme } from '../../context/ThemeContext'
 import { useApp } from '../../context/AppContext'
 import { ROUTES } from '../../routes'
 import SettingsModal from '../settings/SettingsModal'
+
+/** Stored-session branch: first GET /health on load; if it fails, up to this many tries total (initial + timed retries). */
+const SIGN_IN_HEALTH_MAX_ATTEMPTS = 8
+const SIGN_IN_HEALTH_RETRY_MS = 5000
 // import LiveCountryStatsColumn from './LiveCountryStatsColumn'
 
 /**
@@ -508,13 +512,19 @@ function SignInPageContent() {
   /** When true, user chose to sign in with a different account — show Google button again */
   const [forceGoogleChooser, setForceGoogleChooser] = useState(false)
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
+  /** Full-width GSI button: width is set in px (GSI API); measured from this row. */
+  const googleRowRef = useRef<HTMLDivElement>(null)
+  const [googleButtonWidth, setGoogleButtonWidth] = useState(400)
   const REPORT_BLOCKED_MESSAGE_KEY = 'oolo_report_blocked_message'
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
-  /** null = still checking; only enable “Continue as” when true */
+  /** null = first health check in flight; only enable “Continue as” when true */
   const [backendReachable, setBackendReachable] = useState<boolean | null>(null)
   const [backendHealthMessage, setBackendHealthMessage] = useState('')
+  /** Current attempt index during the sign-in health sequence; 0 when idle / no session */
+  const [backendHealthAttempt, setBackendHealthAttempt] = useState(0)
+  const [backendHealthRetrying, setBackendHealthRetrying] = useState(false)
 
   const storedUser = getStoredUser()
   const continueAsName = displayNameFromUser(storedUser)
@@ -538,29 +548,69 @@ function SignInPageContent() {
 
   const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
 
+  useLayoutEffect(() => {
+    if (hasStoredSession || !googleClientId) return
+    const el = googleRowRef.current
+    if (!el) return
+    const measure = () => {
+      const w = el.getBoundingClientRect().width
+      if (w >= 200) setGoogleButtonWidth(Math.floor(w))
+    }
+    measure()
+    const ro = new ResizeObserver(() => measure())
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [hasStoredSession, googleClientId])
+
+  /** One /health on load when continuing a session; if offline, same route retries every 5s (8 attempts total) then stops — no polling while healthy. */
   useEffect(() => {
     if (!hasStoredSession) {
       setBackendReachable(null)
       setBackendHealthMessage('')
+      setBackendHealthAttempt(0)
+      setBackendHealthRetrying(false)
       return
     }
+
+    const RETRY_MS = SIGN_IN_HEALTH_RETRY_MS
+    const MAX_ATTEMPTS = SIGN_IN_HEALTH_MAX_ATTEMPTS
+
     let cancelled = false
-    async function ping() {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    let attempt = 0
+
+    const runAttempt = async () => {
+      attempt += 1
+      if (!cancelled) {
+        setBackendHealthAttempt(attempt)
+      }
       const r = await fetchBackendHealth()
       if (cancelled) return
-      setBackendReachable(r.ok)
-      setBackendHealthMessage(r.ok ? '' : r.message)
+      if (r.ok) {
+        setBackendReachable(true)
+        setBackendHealthMessage('')
+        setBackendHealthRetrying(false)
+        return
+      }
+      setBackendReachable(false)
+      setBackendHealthMessage(r.message)
+      if (attempt < MAX_ATTEMPTS) {
+        if (!cancelled) setBackendHealthRetrying(true)
+        timeoutId = window.setTimeout(() => void runAttempt(), RETRY_MS)
+      } else {
+        setBackendHealthRetrying(false)
+      }
     }
-    void ping()
-    const interval = window.setInterval(() => void ping(), 12000)
-    const onVis = () => {
-      if (document.visibilityState === 'visible') void ping()
-    }
-    document.addEventListener('visibilitychange', onVis)
+
+    setBackendReachable(null)
+    setBackendHealthMessage('')
+    setBackendHealthAttempt(0)
+    setBackendHealthRetrying(false)
+    void runAttempt()
+
     return () => {
       cancelled = true
-      window.clearInterval(interval)
-      document.removeEventListener('visibilitychange', onVis)
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
     }
   }, [hasStoredSession])
 
@@ -848,14 +898,27 @@ function SignInPageContent() {
                 </p>
               )}
               {backendReachable === false && (
-                <p
-                  className={`text-sm text-left leading-relaxed ${isDark ? 'text-amber-200/90' : 'text-amber-800'}`}
+                <div
+                  className={`text-sm text-left leading-relaxed space-y-1.5 ${isDark ? 'text-amber-200/90' : 'text-amber-800'}`}
                   role="alert"
                 >
-                  <span className="font-semibold block mb-1">Server unavailable</span>
-                  {backendHealthMessage ||
-                    'Waiting for the Oolo backend. Start the server or check your network — we retry automatically every few seconds.'}
-                </p>
+                  <p className="font-semibold">Server unavailable</p>
+                  <p>
+                    {backendHealthMessage ||
+                      'Could not reach the Oolo backend. Start the server or check your network.'}
+                  </p>
+                  {backendHealthRetrying && backendHealthAttempt > 0 && (
+                    <p className={`text-xs ${isDark ? 'text-amber-200/75' : 'text-amber-900/85'}`}>
+                      Retrying… attempt {backendHealthAttempt} of {SIGN_IN_HEALTH_MAX_ATTEMPTS} (next in{' '}
+                      {Math.round(SIGN_IN_HEALTH_RETRY_MS / 1000)}s)
+                    </p>
+                  )}
+                  {!backendHealthRetrying && backendHealthAttempt >= SIGN_IN_HEALTH_MAX_ATTEMPTS && (
+                    <p className={`text-xs ${isDark ? 'text-amber-200/75' : 'text-amber-900/85'}`}>
+                      Automatic retries stopped. Start the backend and refresh this page to try again.
+                    </p>
+                  )}
+                </div>
               )}
               {reportBlockError && (
                 <p className={`mt-2 text-sm ${isDark ? 'text-red-300' : 'text-red-600'} text-left`}>
@@ -867,10 +930,10 @@ function SignInPageContent() {
                 <button
                   type="button"
                   onClick={handleUseDifferentAccount}
-                  className={`cursor-pointer font-normal underline underline-offset-2 decoration-gray-500/40 transition-colors ${
+                  className={`cursor-pointer font-bold underline underline-offset-2 transition-colors ${
                     isDark
-                      ? 'text-gray-400 hover:text-gray-300 hover:decoration-gray-400'
-                      : 'text-gray-600 hover:text-gray-800 hover:decoration-gray-500'
+                      ? 'text-red-400 decoration-red-400/45 hover:text-red-300 hover:decoration-red-300/60'
+                      : 'text-red-900 decoration-red-900/40 hover:text-red-800 hover:decoration-red-800/50'
                   }`}
                   aria-label="Log out and use a different account"
                 >
@@ -884,14 +947,16 @@ function SignInPageContent() {
               <div className="flex items-center gap-3 w-full">
                 <div className={`flex-1 h-px ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
                 <span className={`text-xs font-medium shrink-0 ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
-                  Or continue with
+                  Continue with
                 </span>
                 <div className={`flex-1 h-px ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
               </div>
               <div
-                className={`w-full min-h-[48px] rounded-xl flex items-center justify-center overflow-hidden shadow-md transition-all hover:shadow-lg hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 ${
-                  isDark ? 'bg-white/[0.06] border border-white/[0.1]' : 'bg-white border border-gray-200'
+                ref={googleRowRef}
+                className={`w-full rounded-[4px] overflow-hidden ${
+                  isDark ? 'border border-white/[0.12]' : ''
                 } ${googleLoading ? 'pointer-events-none opacity-70' : ''}`}
+                aria-busy={googleLoading}
               >
                 <GoogleLogin
                   onSuccess={handleGoogleSuccess}
@@ -901,7 +966,9 @@ function SignInPageContent() {
                   size="large"
                   text="signin_with"
                   shape="rectangular"
-                  width="384"
+                  width={googleButtonWidth}
+                  logo_alignment="left"
+                  containerProps={{ className: 'w-full' }}
                 />
               </div>
               {googleError && (
