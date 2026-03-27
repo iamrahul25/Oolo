@@ -58,7 +58,7 @@ export async function fetchBackendHealth(): Promise<BackendHealthResult> {
       ok: false,
       message: aborted
         ? 'The server did not respond in time. It may be offline or unreachable.'
-        : 'Cannot reach the Oolo server. It may be offline — check your network or start the backend. We’ll keep retrying.',
+        : 'Cannot reach the Oolo server. It may be offline — check your network or start the backend.',
     }
   }
 }

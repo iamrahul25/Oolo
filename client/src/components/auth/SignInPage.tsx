@@ -17,6 +17,10 @@ import { useTheme } from '../../context/ThemeContext'
 import { useApp } from '../../context/AppContext'
 import { ROUTES } from '../../routes'
 import SettingsModal from '../settings/SettingsModal'
+
+/** Stored-session branch: first GET /health on load; if it fails, up to this many tries total (initial + timed retries). */
+const SIGN_IN_HEALTH_MAX_ATTEMPTS = 8
+const SIGN_IN_HEALTH_RETRY_MS = 5000
 // import LiveCountryStatsColumn from './LiveCountryStatsColumn'
 
 /**
@@ -512,9 +516,12 @@ function SignInPageContent() {
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
-  /** null = still checking; only enable “Continue as” when true */
+  /** null = first health check in flight; only enable “Continue as” when true */
   const [backendReachable, setBackendReachable] = useState<boolean | null>(null)
   const [backendHealthMessage, setBackendHealthMessage] = useState('')
+  /** Current attempt index during the sign-in health sequence; 0 when idle / no session */
+  const [backendHealthAttempt, setBackendHealthAttempt] = useState(0)
+  const [backendHealthRetrying, setBackendHealthRetrying] = useState(false)
 
   const storedUser = getStoredUser()
   const continueAsName = displayNameFromUser(storedUser)
@@ -538,29 +545,55 @@ function SignInPageContent() {
 
   const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
 
+  /** One /health on load when continuing a session; if offline, same route retries every 5s (8 attempts total) then stops — no polling while healthy. */
   useEffect(() => {
     if (!hasStoredSession) {
       setBackendReachable(null)
       setBackendHealthMessage('')
+      setBackendHealthAttempt(0)
+      setBackendHealthRetrying(false)
       return
     }
+
+    const RETRY_MS = SIGN_IN_HEALTH_RETRY_MS
+    const MAX_ATTEMPTS = SIGN_IN_HEALTH_MAX_ATTEMPTS
+
     let cancelled = false
-    async function ping() {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    let attempt = 0
+
+    const runAttempt = async () => {
+      attempt += 1
+      if (!cancelled) {
+        setBackendHealthAttempt(attempt)
+      }
       const r = await fetchBackendHealth()
       if (cancelled) return
-      setBackendReachable(r.ok)
-      setBackendHealthMessage(r.ok ? '' : r.message)
+      if (r.ok) {
+        setBackendReachable(true)
+        setBackendHealthMessage('')
+        setBackendHealthRetrying(false)
+        return
+      }
+      setBackendReachable(false)
+      setBackendHealthMessage(r.message)
+      if (attempt < MAX_ATTEMPTS) {
+        if (!cancelled) setBackendHealthRetrying(true)
+        timeoutId = window.setTimeout(() => void runAttempt(), RETRY_MS)
+      } else {
+        setBackendHealthRetrying(false)
+      }
     }
-    void ping()
-    const interval = window.setInterval(() => void ping(), 12000)
-    const onVis = () => {
-      if (document.visibilityState === 'visible') void ping()
-    }
-    document.addEventListener('visibilitychange', onVis)
+
+    setBackendReachable(null)
+    setBackendHealthMessage('')
+    setBackendHealthAttempt(0)
+    setBackendHealthRetrying(false)
+    void runAttempt()
+
     return () => {
       cancelled = true
-      window.clearInterval(interval)
-      document.removeEventListener('visibilitychange', onVis)
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
     }
   }, [hasStoredSession])
 
@@ -848,14 +881,27 @@ function SignInPageContent() {
                 </p>
               )}
               {backendReachable === false && (
-                <p
-                  className={`text-sm text-left leading-relaxed ${isDark ? 'text-amber-200/90' : 'text-amber-800'}`}
+                <div
+                  className={`text-sm text-left leading-relaxed space-y-1.5 ${isDark ? 'text-amber-200/90' : 'text-amber-800'}`}
                   role="alert"
                 >
-                  <span className="font-semibold block mb-1">Server unavailable</span>
-                  {backendHealthMessage ||
-                    'Waiting for the Oolo backend. Start the server or check your network — we retry automatically every few seconds.'}
-                </p>
+                  <p className="font-semibold">Server unavailable</p>
+                  <p>
+                    {backendHealthMessage ||
+                      'Could not reach the Oolo backend. Start the server or check your network.'}
+                  </p>
+                  {backendHealthRetrying && backendHealthAttempt > 0 && (
+                    <p className={`text-xs ${isDark ? 'text-amber-200/75' : 'text-amber-900/85'}`}>
+                      Retrying… attempt {backendHealthAttempt} of {SIGN_IN_HEALTH_MAX_ATTEMPTS} (next in{' '}
+                      {Math.round(SIGN_IN_HEALTH_RETRY_MS / 1000)}s)
+                    </p>
+                  )}
+                  {!backendHealthRetrying && backendHealthAttempt >= SIGN_IN_HEALTH_MAX_ATTEMPTS && (
+                    <p className={`text-xs ${isDark ? 'text-amber-200/75' : 'text-amber-900/85'}`}>
+                      Automatic retries stopped. Start the backend and refresh this page to try again.
+                    </p>
+                  )}
+                </div>
               )}
               {reportBlockError && (
                 <p className={`mt-2 text-sm ${isDark ? 'text-red-300' : 'text-red-600'} text-left`}>
