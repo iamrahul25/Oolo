@@ -1,4 +1,8 @@
-const { prisma, withDbRetry } = require('../db/prisma')
+const {
+  prisma,
+  withDbRetry,
+  defaultInteractiveTransactionOptions,
+} = require('../db/prisma')
 const { ensureUserIdFromDb } = require('../services/auth.service')
 
 const UUID_RE =
@@ -212,7 +216,7 @@ async function postRatePeer(req, res) {
           select: { ratedSum: true, noOfUserRated: true },
         })
         return { user: updated }
-      })
+      }, defaultInteractiveTransactionOptions)
     )
 
     if (result.notFound) {
