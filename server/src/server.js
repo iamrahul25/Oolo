@@ -6,6 +6,7 @@ const webpush = require('web-push')
 const { prisma, withDbRetry } = require('./db/prisma')
 const { log } = require('./lib/log')
 const { createApp } = require('./app')
+const { setupKeypressToggle } = require('./middleware/requestLogger')
 const { attachWebSocketServer } = require('./realtime/ws')
 
 const PORT = process.env.PORT || 4001
@@ -91,6 +92,8 @@ async function start() {
     log(`   REST: GET /health  GET /api/health  POST /auth/google  GET /api/me (Bearer JWT)`, 'info')
     log(`   WS:   ws://0.0.0.0:${PORT}`, 'info')
     log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`, 'info')
+    setupKeypressToggle()
+    log(`   Request log JSON: F=full expanded, L=summary only (stdin)`, 'info')
   })
 
   async function shutdown(signal) {

@@ -1,5 +1,6 @@
 const express = require('express')
 const cors = require('cors')
+const requestLogger = require('./middleware/requestLogger')
 const { mountRoutes } = require('./routes')
 
 function createApp({ allowedOrigins, verifyOrigin, log, notifyDbUserById }) {
@@ -16,6 +17,14 @@ function createApp({ allowedOrigins, verifyOrigin, log, notifyDbUserById }) {
   )
 
   app.use(express.json({ limit: '256kb' }))
+
+  app.use(
+    requestLogger({
+      includeQuery: true,
+      includeBody: true,
+      includeResponse: true,
+    })
+  )
 
   mountRoutes(app, { log, notifyDbUserById })
 
