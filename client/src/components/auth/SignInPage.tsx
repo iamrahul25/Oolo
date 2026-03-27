@@ -1,4 +1,4 @@
-import React, { useEffect, useReducer, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Lock, ArrowRight, ZoomIn, ZoomOut } from 'lucide-react'
 import { GoogleOAuthProvider, GoogleLogin, type CredentialResponse } from '@react-oauth/google'
@@ -512,6 +512,9 @@ function SignInPageContent() {
   /** When true, user chose to sign in with a different account — show Google button again */
   const [forceGoogleChooser, setForceGoogleChooser] = useState(false)
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string) || ''
+  /** Full-width GSI button: width is set in px (GSI API); measured from this row. */
+  const googleRowRef = useRef<HTMLDivElement>(null)
+  const [googleButtonWidth, setGoogleButtonWidth] = useState(400)
   const REPORT_BLOCKED_MESSAGE_KEY = 'oolo_report_blocked_message'
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
@@ -544,6 +547,20 @@ function SignInPageContent() {
   }, [])
 
   const hasStoredSession = Boolean(getStoredToken() && storedUser && !forceGoogleChooser)
+
+  useLayoutEffect(() => {
+    if (hasStoredSession || !googleClientId) return
+    const el = googleRowRef.current
+    if (!el) return
+    const measure = () => {
+      const w = el.getBoundingClientRect().width
+      if (w >= 200) setGoogleButtonWidth(Math.floor(w))
+    }
+    measure()
+    const ro = new ResizeObserver(() => measure())
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [hasStoredSession, googleClientId])
 
   /** One /health on load when continuing a session; if offline, same route retries every 5s (8 attempts total) then stops — no polling while healthy. */
   useEffect(() => {
@@ -913,10 +930,10 @@ function SignInPageContent() {
                 <button
                   type="button"
                   onClick={handleUseDifferentAccount}
-                  className={`cursor-pointer font-normal underline underline-offset-2 decoration-gray-500/40 transition-colors ${
+                  className={`cursor-pointer font-bold underline underline-offset-2 transition-colors ${
                     isDark
-                      ? 'text-gray-400 hover:text-gray-300 hover:decoration-gray-400'
-                      : 'text-gray-600 hover:text-gray-800 hover:decoration-gray-500'
+                      ? 'text-red-400 decoration-red-400/45 hover:text-red-300 hover:decoration-red-300/60'
+                      : 'text-red-900 decoration-red-900/40 hover:text-red-800 hover:decoration-red-800/50'
                   }`}
                   aria-label="Log out and use a different account"
                 >
@@ -930,14 +947,16 @@ function SignInPageContent() {
               <div className="flex items-center gap-3 w-full">
                 <div className={`flex-1 h-px ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
                 <span className={`text-xs font-medium shrink-0 ${isDark ? 'text-gray-500' : 'text-gray-500'}`}>
-                  Or continue with
+                  Continue with
                 </span>
                 <div className={`flex-1 h-px ${isDark ? 'bg-white/10' : 'bg-gray-200'}`} />
               </div>
               <div
-                className={`w-full min-h-[48px] rounded-xl flex items-center justify-center overflow-hidden shadow-md transition-all hover:shadow-lg hover:shadow-indigo-500/25 hover:-translate-y-0.5 active:translate-y-0 ${
-                  isDark ? 'bg-white/[0.06] border border-white/[0.1]' : 'bg-white border border-gray-200'
+                ref={googleRowRef}
+                className={`w-full rounded-[4px] overflow-hidden ${
+                  isDark ? 'border border-white/[0.12]' : ''
                 } ${googleLoading ? 'pointer-events-none opacity-70' : ''}`}
+                aria-busy={googleLoading}
               >
                 <GoogleLogin
                   onSuccess={handleGoogleSuccess}
@@ -947,7 +966,9 @@ function SignInPageContent() {
                   size="large"
                   text="signin_with"
                   shape="rectangular"
-                  width="384"
+                  width={googleButtonWidth}
+                  logo_alignment="left"
+                  containerProps={{ className: 'w-full' }}
                 />
               </div>
               {googleError && (
