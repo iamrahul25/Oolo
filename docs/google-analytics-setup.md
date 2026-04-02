@@ -1,6 +1,6 @@
 # Google Analytics 4 (GA4) setup
 
-This project sends page views to **Google Analytics 4** from the Vite/React client using the official `gtag.js` integration. Analytics only runs when a measurement ID is configured; if it is omitted, no requests are made to Google.
+This project loads **Google Analytics 4** from `client/index.html` using the official `gtag.js` snippet. Vite substitutes `%VITE_GA_MEASUREMENT_ID%` from your env at dev and build time. If the variable is missing or empty, the inline script skips loading GA. **Localhost** (`localhost`, `127.0.0.1`, `[::1]`) never loads GA so local development does not send hits to your property.
 
 ## Prerequisites
 
@@ -39,13 +39,14 @@ The client reads the public env variable `VITE_GA_MEASUREMENT_ID`.
 
 ## 4. How it behaves in this codebase
 
-- **SPA page views**: `GoogleAnalyticsRoot` (in `client/src/main.tsx`) loads `gtag.js` when `VITE_GA_MEASUREMENT_ID` is set and sends a virtual page view on each route change (`pathname` + `search`), including the first load.
+- **Initial load**: The snippet in `client/index.html` registers your measurement ID and fires a page view for the first URL the user opens.
+- **Client-side (React Router) navigations**: HTML-only GA does **not** automatically record route changes as separate page views. If you need per-route reporting, add `gtag` calls on navigation (e.g. in a small React effect) or rely on other analytics (PostHog already captures `$pageview` in this app).
 - **Privacy / overlap**: This does not remove or replace other analytics (e.g. PostHog). Adjust your privacy policy and consent strategy if you serve users in regions with strict tracking rules.
 
 ## 5. Verify it works
 
 1. In GA4, open **Reports** → **Realtime**.
-2. Visit your site locally or in production with the env var set.
+2. Visit your **deployed** site (or a non-localhost preview URL); localhost is excluded from GA by design.
 3. You should see at least one active user and page views within a short delay.
 
 You can also use browser **Network** tab and filter for `google-analytics.com` or `googletagmanager.com` to confirm requests.
@@ -56,7 +57,7 @@ You can also use browser **Network** tab and filter for `google-analytics.com` o
 |--------|----------------|
 | No data in Realtime | Measurement ID correct; env var name exactly `VITE_GA_MEASUREMENT_ID`; rebuild after env changes; ad blockers disabled for testing |
 | Works locally but not in production | Variable set on the hosting provider and a new deployment after adding it |
-| Duplicate page views | Usually caused by double-mounting the root or calling `config` twice; this app sends one view per route change from `GoogleAnalyticsRoot` |
+| Route changes missing in GA | Expected with HTML-only setup; only the first load is a GA page view unless you add SPA virtual page views in code |
 
 ## References
 
