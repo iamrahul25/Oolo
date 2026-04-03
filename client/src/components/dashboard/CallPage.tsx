@@ -201,7 +201,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const wsRef = useRef(ws)
   const pendingCandidatesRef = useRef<unknown[]>([])
   const isProcessingNextRef = useRef(false)
-  /** When true, data channel `onclose` must not auto–Next (intentional cleanup / new call). */
+  /** When true, data channel `onclose` must not auto–Next (intentional cleanup / full startCall in progress). */
   const intentionalPeerCleanupRef = useRef(false)
   const handleNextRef = useRef<() => void>(() => {})
   const peerUsernameRef = useRef<string | null>(null)
@@ -840,7 +840,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       throw new MatchSetupCancelledError()
     }
 
-    // Clean up any existing connection first (suppress data-channel onclose → auto-next)
+    // Clean up any existing connection first (suppress data-channel onclose → auto-next).
+    // Keep intentionalPeerCleanupRef true until this entire async startCall finishes. If we clear it
+    // in a microtask after sync teardown only, getUserMedia can take seconds and the old channel's
+    // onclose may fire while isMatchedRef is still true → spurious handleNext / flaky auto-next.
     intentionalPeerCleanupRef.current = true
     try {
       if (dataChannelRef.current) {
@@ -866,11 +869,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       pendingSignalsRef.current = []
       pendingCandidatesRef.current = []
       receivedPartnerChatIdsRef.current.clear()
-    } finally {
-      queueMicrotask(() => {
-        intentionalPeerCleanupRef.current = false
-      })
-    }
+    } catch (_e) { /* ignore */ }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -1000,6 +999,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       appendSystem('Failed to access camera/microphone')
       cleanupPeer()
       throw err
+    } finally {
+      intentionalPeerCleanupRef.current = false
     }
   }
 
@@ -1172,6 +1173,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     dc.onclose = () => {
       console.log('Data channel closed')
+      // Ignore closes from a channel we already replaced or cleared (intentional teardown nulls ref
+      // before onclose runs; new match can assign a new channel before the old one's onclose fires).
+      if (dataChannelRef.current !== dc) {
+        return
+      }
       setPeerAudioMuted(false) // Reset mute status when channel closes
       setPeerVideoEnabled(true) // Reset video status when channel closes
       setPeerIsTyping(false)
@@ -1191,6 +1197,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       appendSystem('Partner disconnected — finding someone new.')
       queueMicrotask(() => {
         if (intentionalPeerCleanupRef.current || !isMatchedRef.current || isProcessingNextRef.current) {
+          return
+        }
+        if (dataChannelRef.current !== dc) {
           return
         }
         handleNextRef.current()
