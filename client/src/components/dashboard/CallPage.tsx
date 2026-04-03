@@ -10,19 +10,19 @@ import ReportModal from './ReportModal'
 import MainGameContainer from './MainGameContainer'
 import { getStoredUser } from '../../lib/authApi'
 import { getMatchFilters } from '../../lib/matchFilters'
-
-const ICE_SERVERS = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' }
-]
-
-/** Thrown when `partner_left` or cancel invalidates an in-flight `startCall`. */
-class MatchSetupCancelledError extends Error {
-  constructor() {
-    super('Match setup cancelled')
-    this.name = 'MatchSetupCancelledError'
-  }
-}
+import {
+  MatchSetupCancelledError,
+  getCallUserMediaStream,
+  createCallPeerConnection,
+  attachRemoteTrackHandler,
+  stopMediaStreamTracks,
+  closePeerConnectionAndSenders,
+  applyPendingIceCandidates,
+  applyWebRtcSignal,
+  isWebRtcSignalPayload,
+  sumRtpBytesFromStats,
+  applyVideoSenderEncoding,
+} from './callWebRTC'
 
 type MediaAccessModalKind = 'in_use' | 'permission' | 'generic'
 
@@ -869,7 +869,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
       // Stop any existing stream
       if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        stopMediaStreamTracks(localStreamRef.current)
         localStreamRef.current = null
       }
 
@@ -880,14 +880,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     } catch (_e) { /* ignore */ }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        // 720p initialises in ~1-3 s on virtually all cameras (1080p was 12-15 s).
-        // scaleResolutionDownBy in applyLocalVideoQuality reads the real track height
-        // at apply-time, so all quality presets stay accurate regardless of what the
-        // camera actually delivers.
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-        audio: true
-      })
+      const stream = await getCallUserMediaStream()
       if (endCallRequestedRef.current) {
         // User ended the call while getUserMedia was still pending.
         // Stop tracks immediately so the browser camera light turns off.
@@ -912,7 +905,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
       throwIfMatchStale(remotePeerId)
 
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
+      const pc = createCallPeerConnection()
       pcRef.current = pc
 
       // Add local tracks
@@ -922,21 +915,12 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
       throwIfMatchStale(remotePeerId)
 
-      // Handle remote stream
-      pc.ontrack = (e) => {
-        // Prefer low-latency: cap jitter buffer so delay doesn't grow over time
-        try {
-          if (e.receiver && 'jitterBufferTarget' in e.receiver) {
-            e.receiver.jitterBufferTarget = 150 // ms; lower = less delay
-          }
-        } catch (_err) {
-          // Some browsers may not support jitterBufferTarget
-        }
-        remoteStreamRef.current = e.streams[0]
+      attachRemoteTrackHandler(pc, (remoteStream) => {
+        remoteStreamRef.current = remoteStream
         if (remoteVideoRef.current) {
-          remoteVideoRef.current.srcObject = e.streams[0]
+          remoteVideoRef.current.srcObject = remoteStream
         }
-      }
+      })
 
       // Handle ICE candidates
       let candidateCount = 0
@@ -1249,46 +1233,18 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }
 
-  async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
-    let timeoutId: ReturnType<typeof setTimeout> | undefined
-    const timeoutPromise = new Promise<T>((_resolve, reject) => {
-      timeoutId = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs)
-    })
-
-    try {
-      return await Promise.race([promise, timeoutPromise])
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId)
-    }
-  }
-
   async function applyPendingCandidates() {
     const pc = pcRef.current
-    if (!pc || pendingCandidatesRef.current.length === 0) return
-
-    // Only apply if remote description is set
-    if (pc.remoteDescription) {
-      while (pendingCandidatesRef.current.length > 0) {
-        const candidate = pendingCandidatesRef.current.shift()
-        try {
-          await withTimeout(
-            pc.addIceCandidate(new RTCIceCandidate(candidate)),
-            3000,
-            'addIceCandidate'
-          )
-        } catch (e) {
-          console.warn('addIceCandidate failed for pending candidate', e)
-        }
-      }
-    }
+    if (!pc) return
+    await applyPendingIceCandidates(pc, pendingCandidatesRef.current)
   }
 
   async function handleSignal(from, data) {
     if (!data) return
+    if (!isWebRtcSignalPayload(data)) return
 
     const pc = pcRef.current
 
-    // If peer connection is not ready yet, queue the signal
     if (!pc) {
       console.log('Peer connection not ready, queueing signal:', data.type)
       pendingSignalsRef.current.push({ from, data })
@@ -1296,20 +1252,21 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
 
     try {
-      if (data.type === 'offer') {
-        // stable: initial offer (no remote yet) or renegotiation (remote already set).
-        // Duplicate/replayed offers (same SDP) are skipped — common when the server or network delivers twice.
-        if (pc.signalingState === 'stable') {
-          const incoming = data.sdp as RTCSessionDescriptionInit
-          if (
-            pc.remoteDescription?.type === 'offer' &&
-            typeof incoming?.sdp === 'string' &&
-            pc.remoteDescription.sdp === incoming.sdp
-          ) {
-            return
+      await applyWebRtcSignal(pc, data, {
+        applyPendingCandidates,
+        queueIceCandidate: (candidate) => {
+          if (pendingCandidatesRef.current.length < 200) {
+            pendingCandidatesRef.current.push(candidate)
           }
-          // Ensure data channel handler is set up before processing offer
-          // This is critical - if the handler isn't set, we'll miss the data channel
+        },
+        sendAnswer: (answer) => {
+          sendWs({
+            type: 'signal',
+            to: from,
+            data: { type: 'answer', sdp: answer },
+          })
+        },
+        ensureIncomingDataChannelHandler: () => {
           if (!pc.ondatachannel) {
             pc.ondatachannel = (e) => {
               console.log('Data channel received in handleSignal:', e.channel.label)
@@ -1317,55 +1274,12 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
               setupDataChannel(e.channel)
             }
           }
-
-          await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
-          // Apply any pending candidates after setting remote description
-          await applyPendingCandidates()
-          const answer = await pc.createAnswer()
-          await pc.setLocalDescription(answer)
-          sendWs({
-            type: 'signal',
-            to: from,
-            data: { type: 'answer', sdp: answer }
-          })
-        } else {
-          console.warn('Ignoring offer - signaling state:', pc.signalingState, 'remoteDescription:', !!pc.remoteDescription)
-        }
-      } else if (data.type === 'answer') {
-        // Only set answer if we're in the correct state (have-local-offer)
-        // and haven't already set a remote description
-        if (pc.signalingState === 'have-local-offer' && !pc.remoteDescription) {
-          await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
-          // Apply any pending candidates after setting remote description
-          await applyPendingCandidates()
-        } else {
-          console.warn('Ignoring answer - signaling state:', pc.signalingState, 'remoteDescription:', !!pc.remoteDescription)
-        }
-      } else if (data.type === 'candidate') {
-        // Check if remote description is set before adding candidate
-        if (pc.remoteDescription) {
-          try {
-            await withTimeout(
-              pc.addIceCandidate(new RTCIceCandidate(data.candidate)),
-              3000,
-              'addIceCandidate'
-            )
-          } catch (e) {
-            // Important: never let candidate processing block the whole startCall loop.
-            // If this fails (invalid/too-early candidate or transport not ready yet),
-            // drop it so the connection attempt can continue.
-            console.warn('addIceCandidate failed', e)
-          }
-        } else {
-          // Queue the candidate if remote description is not set yet
-          if (pendingCandidatesRef.current.length < 200) {
-            pendingCandidatesRef.current.push(data.candidate)
-          }
-        }
-      }
+        },
+      })
     } catch (err) {
       console.error('Error handling signal:', err)
-      appendSystem(`Error processing signal: ${err.message}`)
+      const message = err instanceof Error ? err.message : String(err)
+      appendSystem(`Error processing signal: ${message}`)
     }
   }
 
@@ -1390,20 +1304,12 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
 
       if (pcRef.current) {
-        try {
-          // Remove all tracks before closing
-          pcRef.current.getSenders().forEach(sender => {
-            if (sender.track) {
-              sender.track.stop()
-            }
-          })
-          pcRef.current.close()
-        } catch (_e) { /* ignore */ }
+        closePeerConnectionAndSenders(pcRef.current)
         pcRef.current = null
       }
 
       if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        stopMediaStreamTracks(localStreamRef.current)
         localStreamRef.current = null
       }
 
@@ -1444,14 +1350,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         dataChannelRef.current = null
       }
       if (pcRef.current) {
-        try {
-          pcRef.current.getSenders().forEach(sender => { if (sender.track) sender.track.stop() })
-          pcRef.current.close()
-        } catch (_e) { /* ignore */ }
+        closePeerConnectionAndSenders(pcRef.current)
         pcRef.current = null
       }
       if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        stopMediaStreamTracks(localStreamRef.current)
         localStreamRef.current = null
       }
       if (localVideoRef.current) localVideoRef.current.srcObject = null
@@ -1666,17 +1569,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     const sender = pcRef.current.getSenders().find((s) => s.track?.kind === 'video')
     if (!sender) return
     try {
-      const params = sender.getParameters()
-      if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
-
-      // Read the actual capture height from the live track so the scale factor is
-      // always correct regardless of what resolution getUserMedia negotiated.
-      const actualCaptureHeight = (sender.track as MediaStreamTrack)?.getSettings()?.height ?? 720
-      params.encodings[0].scaleResolutionDownBy = Math.max(1, actualCaptureHeight / preset.height)
-      params.encodings[0].maxBitrate = preset.maxBitrate
-      params.encodings[0].maxFramerate = preset.frameRate
-
-      await sender.setParameters(params)
+      await applyVideoSenderEncoding(sender, {
+        height: preset.height,
+        frameRate: preset.frameRate,
+        maxBitrate: preset.maxBitrate,
+      })
     } catch (err) {
       console.error('Error applying local video quality:', err)
     }
@@ -1710,13 +1607,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       if (!pcRef.current) return
       try {
         const stats = await pcRef.current.getStats()
-        let bytesSent = 0
-        let bytesReceived = 0
-
-        stats.forEach((report) => {
-          if (report.type === 'outbound-rtp') bytesSent += report.bytesSent ?? 0
-          if (report.type === 'inbound-rtp') bytesReceived += report.bytesReceived ?? 0
-        })
+        const { bytesSent, bytesReceived } = sumRtpBytesFromStats(stats)
 
         const now = Date.now()
         if (prevStatsRef.current) {
