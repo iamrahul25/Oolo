@@ -197,19 +197,24 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const pcRef = useRef<RTCPeerConnection | null>(null)
   const localStreamRef = useRef<MediaStream | null>(null)
   const dataChannelRef = useRef<RTCDataChannel | null>(null)
-  const peerTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const peerTypingTimeoutRef = useRef<number | null>(null)
   const wsRef = useRef(ws)
   const pendingCandidatesRef = useRef<unknown[]>([])
   const isProcessingNextRef = useRef(false)
   /** When true, data channel `onclose` must not auto–Next (intentional cleanup / full startCall in progress). */
   const intentionalPeerCleanupRef = useRef(false)
+  /** When true, we are ending the call; stop any in-flight getUserMedia and suppress auto-next. */
+  const endCallRequestedRef = useRef(false)
   const handleNextRef = useRef<() => void>(() => {})
   const peerUsernameRef = useRef<string | null>(null)
   const isMatchedRef = useRef(false)
   const pendingSignalsRef = useRef<{ from: string; data: unknown }[]>([])
+  /** Serializes handleSignal so offers/answers/candidates never run in parallel (avoids races and bogus "Ignoring offer"). */
+  const signalProcessingRef = useRef<Promise<void>>(Promise.resolve())
   /** Server match id while camera/WebRTC is still starting; cleared when call is live or aborted. */
   const pendingMatchPeerIdRef = useRef<string | null>(null)
   const gameMessageHandlerRef = useRef<((msg: unknown) => void) | null>(null)
+  const handleSignalRef = useRef<((from: string, data: unknown) => Promise<void>) | null>(null)
 
   const [mediaAccessModalKind, setMediaAccessModalKind] = useState<MediaAccessModalKind | null>(null)
   const [gameInvitePending, setGameInvitePending] = useState<GameInvitePending | null>(null)
@@ -669,7 +674,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
 
       if (msg.type === 'signal') {
-        handleSignal(msg.from, msg.data)
+        void enqueueSignal(msg.from, msg.data)
       }
 
       if (msg.type === 'partner_left') {
@@ -840,6 +845,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       throw new MatchSetupCancelledError()
     }
 
+    // New match/call attempt: allow camera usage again.
+    endCallRequestedRef.current = false
+
     // Clean up any existing connection first (suppress data-channel onclose → auto-next).
     // Keep intentionalPeerCleanupRef true until this entire async startCall finishes. If we clear it
     // in a microtask after sync teardown only, getUserMedia can take seconds and the old channel's
@@ -880,6 +888,12 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
         audio: true
       })
+      if (endCallRequestedRef.current) {
+        // User ended the call while getUserMedia was still pending.
+        // Stop tracks immediately so the browser camera light turns off.
+        stream.getTracks().forEach((track) => track.stop())
+        throw new MatchSetupCancelledError()
+      }
       localStreamRef.current = stream
 
       // Ensure tracks are enabled based on current state
@@ -951,6 +965,26 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       pc.onconnectionstatechange = () => {
         const state = pc.connectionState
         console.log('WebRTC connection state:', state)
+
+        // If ICE/DTLS fails, we can get stuck with pending ICE candidates.
+        // Recover by forcing a re-match (same behavior as data-channel disconnect).
+        if (state !== 'failed') return
+        if (endCallRequestedRef.current) return
+        if (intentionalPeerCleanupRef.current) return
+        // During the initial handshake we haven't flipped `isMatchedRef` yet,
+        // but `pendingMatchPeerIdRef` still points to the partner we are negotiating with.
+        const isRelevantAttempt = isMatchedRef.current || pendingMatchPeerIdRef.current === remotePeerId
+        if (!isRelevantAttempt) return
+        if (isProcessingNextRef.current) return
+
+        console.warn('WebRTC connectionState failed — requeuing partner match')
+        appendSystem('Connection failed. Reconnecting...')
+        queueMicrotask(() => {
+          // Re-check guards because this fires asynchronously.
+          if (endCallRequestedRef.current || intentionalPeerCleanupRef.current) return
+          if (!isMatchedRef.current || isProcessingNextRef.current) return
+          handleNextRef.current()
+        })
       }
 
       // Setup data channel for chat - IMPORTANT: Set up handler BEFORE creating/processing offer
@@ -987,7 +1021,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         throwIfMatchStale(remotePeerId)
         const data = pendingSignal.data as { type?: string }
         console.log('Processing pending signal:', data.type)
-        await handleSignal(pendingSignal.from, pendingSignal.data)
+        await enqueueSignal(pendingSignal.from, pendingSignal.data)
       }
 
       throwIfMatchStale(remotePeerId)
@@ -1178,6 +1212,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       if (dataChannelRef.current !== dc) {
         return
       }
+      if (endCallRequestedRef.current) {
+        return
+      }
       setPeerAudioMuted(false) // Reset mute status when channel closes
       setPeerVideoEnabled(true) // Reset video status when channel closes
       setPeerIsTyping(false)
@@ -1196,7 +1233,12 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
       appendSystem('Partner disconnected — finding someone new.')
       queueMicrotask(() => {
-        if (intentionalPeerCleanupRef.current || !isMatchedRef.current || isProcessingNextRef.current) {
+        if (
+          endCallRequestedRef.current ||
+          intentionalPeerCleanupRef.current ||
+          !isMatchedRef.current ||
+          isProcessingNextRef.current
+        ) {
           return
         }
         if (dataChannelRef.current !== dc) {
@@ -1204,6 +1246,19 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         }
         handleNextRef.current()
       })
+    }
+  }
+
+  async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    const timeoutPromise = new Promise<T>((_resolve, reject) => {
+      timeoutId = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs)
+    })
+
+    try {
+      return await Promise.race([promise, timeoutPromise])
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId)
     }
   }
 
@@ -1216,7 +1271,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       while (pendingCandidatesRef.current.length > 0) {
         const candidate = pendingCandidatesRef.current.shift()
         try {
-          await pc.addIceCandidate(new RTCIceCandidate(candidate))
+          await withTimeout(
+            pc.addIceCandidate(new RTCIceCandidate(candidate)),
+            3000,
+            'addIceCandidate'
+          )
         } catch (e) {
           console.warn('addIceCandidate failed for pending candidate', e)
         }
@@ -1238,9 +1297,17 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     try {
       if (data.type === 'offer') {
-        // Only process offer if we're in stable state and don't have a remote description
-        // This prevents processing duplicate offers
-        if (pc.signalingState === 'stable' && !pc.remoteDescription) {
+        // stable: initial offer (no remote yet) or renegotiation (remote already set).
+        // Duplicate/replayed offers (same SDP) are skipped — common when the server or network delivers twice.
+        if (pc.signalingState === 'stable') {
+          const incoming = data.sdp as RTCSessionDescriptionInit
+          if (
+            pc.remoteDescription?.type === 'offer' &&
+            typeof incoming?.sdp === 'string' &&
+            pc.remoteDescription.sdp === incoming.sdp
+          ) {
+            return
+          }
           // Ensure data channel handler is set up before processing offer
           // This is critical - if the handler isn't set, we'll miss the data channel
           if (!pc.ondatachannel) {
@@ -1278,19 +1345,38 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         // Check if remote description is set before adding candidate
         if (pc.remoteDescription) {
           try {
-            await pc.addIceCandidate(new RTCIceCandidate(data.candidate))
+            await withTimeout(
+              pc.addIceCandidate(new RTCIceCandidate(data.candidate)),
+              3000,
+              'addIceCandidate'
+            )
           } catch (e) {
+            // Important: never let candidate processing block the whole startCall loop.
+            // If this fails (invalid/too-early candidate or transport not ready yet),
+            // drop it so the connection attempt can continue.
             console.warn('addIceCandidate failed', e)
           }
         } else {
           // Queue the candidate if remote description is not set yet
-          pendingCandidatesRef.current.push(data.candidate)
+          if (pendingCandidatesRef.current.length < 200) {
+            pendingCandidatesRef.current.push(data.candidate)
+          }
         }
       }
     } catch (err) {
       console.error('Error handling signal:', err)
       appendSystem(`Error processing signal: ${err.message}`)
     }
+  }
+
+  handleSignalRef.current = handleSignal
+
+  function enqueueSignal(from: string, data: unknown): Promise<void> {
+    const p = signalProcessingRef.current.then(() => handleSignalRef.current!(from, data))
+    signalProcessingRef.current = p.catch((err) => {
+      console.error('Signal handling error:', err)
+    })
+    return p
   }
 
   function cleanupPeer() {
@@ -1332,6 +1418,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       // Clear pending candidates and signals
       pendingCandidatesRef.current = []
       pendingSignalsRef.current = []
+      signalProcessingRef.current = Promise.resolve()
       receivedPartnerChatIdsRef.current.clear()
 
       // Note: State reset is handled by the caller (handleNext or partner_left handler)
@@ -1348,6 +1435,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   useEffect(() => {
     return () => {
       intentionalPeerCleanupRef.current = true
+      endCallRequestedRef.current = true
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({ type: 'leave' }))
       }
@@ -1388,7 +1476,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     // Store peer info before cleanup for disconnect message
     const previousPeerName = peerUsername || 'Partner'
     const previousPeerId = peerId
-    const previousPeerDbId = peerDbId
 
     // Reset state immediately to show "Connecting to someone..."
     isMatchedRef.current = false
@@ -1428,9 +1515,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     // Don't reset messages - keep chat history persistent
     // setMessages([]) - REMOVED to persist chat
 
-    // Optionally log disconnect to console, but avoid noisy chat messages
+    // Optionally log disconnect to console, but avoid noisy chat messages (no peer/db IDs)
     if (previousPeerId) {
-      console.log('Peer disconnected:', previousPeerName, previousPeerId, previousPeerDbId ? `(db: ${previousPeerDbId})` : '')
+      console.log('Peer disconnected:', previousPeerName || 'Peer')
     }
 
     // Send next request to server
@@ -1564,6 +1651,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   }
 
   function handleEndCall() {
+    // Mark ending first so any in-flight getUserMedia / datachannel close handlers
+    // cannot keep the camera stream alive or auto-navigate to the next user.
+    endCallRequestedRef.current = true
     sendWs({ type: 'leave' })
     cleanupPeer()
     onEndCall()
