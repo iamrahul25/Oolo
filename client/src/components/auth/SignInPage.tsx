@@ -186,7 +186,6 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
     let phi = 0
     let theta = 0.24
     let animationFrameId = 0
-    let globe: Globe | undefined
 
     // Drag math aligned with COBE site showcases: phi += deltaX/300, theta += deltaY/1000
     // https://cobe.vercel.app/
@@ -242,7 +241,7 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
 
     const { width: initW, height: initH, responsiveScale: initScale } = measureLayout()
     baseScaleRef.current = initScale
-    globe = createGlobe(canvas, buildGlobeOpts(initW, initH, initScale))
+    const globe = createGlobe(canvas, buildGlobeOpts(initW, initH, initScale))
     globeRef.current = globe
 
     const animate = () => {
