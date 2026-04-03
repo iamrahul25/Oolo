@@ -16,6 +16,7 @@ import {
   createCallPeerConnection,
   attachRemoteTrackHandler,
   stopMediaStreamTracks,
+  exitPictureInPictureIfActive,
   closePeerConnectionAndSenders,
   applyPendingIceCandidates,
   applyWebRtcSignal,
@@ -616,10 +617,14 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       const msg = JSON.parse(ev.data)
 
       if (msg.type === 'matched') {
+        // If the user explicitly ended the call, discard any incoming match.
+        if (endCallRequestedRef.current) return
+
         // Only process match if we're not processing a next request
         if (isProcessingNextRef.current) {
           // If we're processing next, ignore this match and requeue ourselves
           setTimeout(() => {
+            if (endCallRequestedRef.current) return
             if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
               sendReadyRequest()
             }
@@ -705,6 +710,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
         // Requeue ourselves by sending 'ready' (not 'next' since we didn't initiate the disconnect)
         setTimeout(() => {
+          if (endCallRequestedRef.current) return
           if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
             sendReadyRequest()
           }
@@ -794,6 +800,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     setAudioEnabled(true)
     setVideoEnabled(true)
     setTimeout(() => {
+      if (endCallRequestedRef.current) return
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
         sendReadyRequest()
       }
@@ -845,6 +852,13 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       throw new MatchSetupCancelledError()
     }
 
+    // If the user explicitly ended the call, do not acquire the camera for a new match.
+    // This guards against the race where a `matched` WS message arrives in the brief window
+    // between handleEndCall() running and React unmounting the component (removing the listener).
+    if (endCallRequestedRef.current) {
+      throw new MatchSetupCancelledError()
+    }
+
     // New match/call attempt: allow camera usage again.
     endCallRequestedRef.current = false
 
@@ -861,9 +875,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         dataChannelRef.current = null
       }
       if (pcRef.current) {
-        try {
-          pcRef.current.close()
-        } catch (_e) { /* ignore */ }
+        closePeerConnectionAndSenders(pcRef.current)
         pcRef.current = null
       }
 
@@ -1296,11 +1308,20 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   function cleanupPeer() {
     intentionalPeerCleanupRef.current = true
     try {
+      exitPictureInPictureIfActive()
+
       if (dataChannelRef.current) {
         try {
           dataChannelRef.current.close()
         } catch (_e) { /* ignore */ }
         dataChannelRef.current = null
+      }
+
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = null
+      }
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = null
       }
 
       if (pcRef.current) {
@@ -1313,12 +1334,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         localStreamRef.current = null
       }
 
-      if (localVideoRef.current) {
-        localVideoRef.current.srcObject = null
-      }
-      if (remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = null
-      }
       remoteStreamRef.current = null
 
       // Clear pending candidates and signals
@@ -1345,10 +1360,13 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({ type: 'leave' }))
       }
+      exitPictureInPictureIfActive()
       if (dataChannelRef.current) {
         try { dataChannelRef.current.close() } catch (_e) { /* ignore */ }
         dataChannelRef.current = null
       }
+      if (localVideoRef.current) localVideoRef.current.srcObject = null
+      if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null
       if (pcRef.current) {
         closePeerConnectionAndSenders(pcRef.current)
         pcRef.current = null
@@ -1357,8 +1375,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         stopMediaStreamTracks(localStreamRef.current)
         localStreamRef.current = null
       }
-      if (localVideoRef.current) localVideoRef.current.srcObject = null
-      if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null
       remoteStreamRef.current = null
       pendingCandidatesRef.current = []
       pendingSignalsRef.current = []
@@ -1429,6 +1445,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     // Request new match after a short delay to ensure cleanup is complete
     setTimeout(() => {
       isProcessingNextRef.current = false
+      if (endCallRequestedRef.current) return
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
         console.log('handleNext: Sending ready request')
         sendReadyRequest()
@@ -1557,6 +1574,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     // Mark ending first so any in-flight getUserMedia / datachannel close handlers
     // cannot keep the camera stream alive or auto-navigate to the next user.
     endCallRequestedRef.current = true
+    // Nulling pendingMatchPeerIdRef ensures any in-flight startCall hits throwIfMatchStale
+    // and aborts immediately without re-acquiring the camera.
+    pendingMatchPeerIdRef.current = null
     sendWs({ type: 'leave' })
     cleanupPeer()
     onEndCall()

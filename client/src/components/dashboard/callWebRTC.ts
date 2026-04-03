@@ -56,9 +56,38 @@ export function stopMediaStreamTracks(stream: MediaStream | null): void {
   stream.getTracks().forEach((track) => track.stop())
 }
 
+/**
+ * Exit Picture-in-Picture if any element is in PiP — otherwise some browsers keep the capture
+ * session active until the PiP window closes.
+ */
+export function exitPictureInPictureIfActive(): void {
+  if (typeof document === 'undefined') return
+  if (!document.pictureInPictureElement) return
+  const p = document.exitPictureInPicture?.()
+  if (p && typeof (p as Promise<void>).catch === 'function') {
+    void (p as Promise<void>).catch(() => undefined)
+  }
+}
+
 export function closePeerConnectionAndSenders(pc: RTCPeerConnection | null): void {
   if (!pc) return
   try {
+    for (const t of pc.getTransceivers()) {
+      if (typeof t.stop === 'function') {
+        try {
+          t.stop()
+        } catch {
+          /* ignore */
+        }
+      } else {
+        try {
+          if (t.sender?.track) t.sender.track.stop()
+          if (t.receiver?.track) t.receiver.track.stop()
+        } catch {
+          /* ignore */
+        }
+      }
+    }
     pc.getSenders().forEach((sender) => {
       if (sender.track) sender.track.stop()
     })

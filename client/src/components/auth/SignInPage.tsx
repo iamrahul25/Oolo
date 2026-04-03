@@ -204,7 +204,8 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
     /** Stacked sign-in (below Tailwind `lg`): enlarge globe ~20% vs desktop column. */
     const MOBILE_GLOBE_SCALE_BOOST = 1.2
 
-    const render = () => {
+    /** CSS box size + responsive scale. COBE `update({ width, height, scale })` handles resize — avoid destroy+recreate (fixes WebGL drawArrays / buffer warnings). */
+    const measureLayout = () => {
       const width = Math.max(1, hero.clientWidth)
       const height = Math.max(1, hero.clientHeight)
       const shortSide = Math.min(width, height)
@@ -213,42 +214,46 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
       const layoutScale = isStackedGlobeLayout ? MOBILE_GLOBE_SCALE_BOOST : 1
       const responsiveScale =
         Math.max(0.68, Math.min(1, (shortSide / longSide) * 1.42)) * GLOBE_SCALE * layoutScale
-      baseScaleRef.current = responsiveScale
-      const nextGlobe = createGlobe(canvas, {
-        devicePixelRatio: 2,
-        width: width * 2,
-        height: height * 2,
-        phi,
-        theta,
-        dark: 1,
-        diffuse: 1.25,
-        mapSamples: 18000,
-        mapBrightness: 4.6,
-        mapBaseBrightness: 0.18,
-        baseColor: OOLO_GLOBE_BASE,
-        markerColor: OOLO_GLOBE_BASE,
-        glowColor: [0.46, 0.43, 0.95],
-        /* Lower = anchor sits nearer the surface so flag badges hug the globe */
-        markerElevation: 0.008,
-        arcColor: [0.45, 0.72, 0.98],
-        /* arcHeight: higher = taller “sky” arc (COBE range ~0.1–0.5) */
-        arcWidth: 0.44,
-        arcHeight: 0.3,
-        scale: responsiveScale * userZoomRef.current,
-        markers,
-        arcs,
-      })
-      globeRef.current = nextGlobe
-      const animate = () => {
-        if (!isDragging) {
-          phi += 0.0035
-        }
-        nextGlobe.update({ phi, theta })
-        animationFrameId = window.requestAnimationFrame(animate)
-      }
-      animate()
-      return nextGlobe
+      return { width, height, responsiveScale }
     }
+
+    const buildGlobeOpts = (width: number, height: number, responsiveScale: number) => ({
+      devicePixelRatio: 2,
+      width: width * 2,
+      height: height * 2,
+      phi,
+      theta,
+      dark: 1,
+      diffuse: 1.25,
+      mapSamples: 18000,
+      mapBrightness: 4.6,
+      mapBaseBrightness: 0.18,
+      baseColor: OOLO_GLOBE_BASE,
+      markerColor: OOLO_GLOBE_BASE,
+      glowColor: [0.46, 0.43, 0.95] as [number, number, number],
+      markerElevation: 0.008,
+      arcColor: [0.45, 0.72, 0.98] as [number, number, number],
+      arcWidth: 0.44,
+      arcHeight: 0.3,
+      scale: responsiveScale * userZoomRef.current,
+      markers,
+      arcs,
+    })
+
+    const { width: initW, height: initH, responsiveScale: initScale } = measureLayout()
+    baseScaleRef.current = initScale
+    globe = createGlobe(canvas, buildGlobeOpts(initW, initH, initScale))
+    globeRef.current = globe
+
+    const animate = () => {
+      if (!globe) return
+      if (!isDragging) {
+        phi += 0.0035
+      }
+      globe.update({ phi, theta })
+      animationFrameId = window.requestAnimationFrame(animate)
+    }
+    animate()
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return
@@ -319,13 +324,17 @@ const SignInAnimatedHero = React.memo(function SignInAnimatedHero() {
     const onSizeChange = () => {
       if (resizeRaf) window.cancelAnimationFrame(resizeRaf)
       resizeRaf = window.requestAnimationFrame(() => {
-        window.cancelAnimationFrame(animationFrameId)
-        globe?.destroy()
-        globe = render()
+        const g = globe
+        if (!g) return
+        const { width, height, responsiveScale } = measureLayout()
+        baseScaleRef.current = responsiveScale
+        g.update({
+          width: width * 2,
+          height: height * 2,
+          scale: responsiveScale * userZoomRef.current,
+        })
       })
     }
-
-    globe = render()
 
     canvas.addEventListener('pointerdown', onPointerDown)
     canvas.addEventListener('pointermove', onPointerMove)
