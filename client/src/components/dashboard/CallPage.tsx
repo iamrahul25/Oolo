@@ -11,10 +11,30 @@ import MainGameContainer from './MainGameContainer'
 import { getStoredUser } from '../../lib/authApi'
 import { getMatchFilters } from '../../lib/matchFilters'
 
-const ICE_SERVERS = [
+const STUN_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' }
+  { urls: 'stun:stun1.l.google.com:19302' },
 ]
+
+/**
+ * Build the full ICE server list. When VITE_TURN_URL / VITE_TURN_USERNAME /
+ * VITE_TURN_CREDENTIAL are set the TURN (and TURNS/TLS) relay is included,
+ * which is required to connect through symmetric NATs and strict firewalls.
+ */
+function buildIceServers(): RTCIceServer[] {
+  const servers: RTCIceServer[] = [...STUN_SERVERS]
+  const turnUrl      = import.meta.env.VITE_TURN_URL       as string | undefined
+  const turnUsername = import.meta.env.VITE_TURN_USERNAME  as string | undefined
+  const turnCredential = import.meta.env.VITE_TURN_CREDENTIAL as string | undefined
+  if (turnUrl && turnUsername && turnCredential) {
+    servers.push({ urls: turnUrl, username: turnUsername, credential: turnCredential })
+    // Also add a TURNS (TLS) variant for networks that block UDP
+    if (turnUrl.startsWith('turn:')) {
+      servers.push({ urls: turnUrl.replace('turn:', 'turns:'), username: turnUsername, credential: turnCredential })
+    }
+  }
+  return servers
+}
 
 /** Thrown when `partner_left` or cancel invalidates an in-flight `startCall`. */
 class MatchSetupCancelledError extends Error {
@@ -210,6 +230,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   /** Server match id while camera/WebRTC is still starting; cleared when call is live or aborted. */
   const pendingMatchPeerIdRef = useRef<string | null>(null)
   const gameMessageHandlerRef = useRef<((msg: unknown) => void) | null>(null)
+  /** Timer to auto-next after a transient 'disconnected' ICE state with no recovery. */
+  const connectionDisconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Timeout that fires if the connection never reaches 'connected' during setup. */
+  const connectionTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [mediaAccessModalKind, setMediaAccessModalKind] = useState<MediaAccessModalKind | null>(null)
   const [gameInvitePending, setGameInvitePending] = useState<GameInvitePending | null>(null)
@@ -899,8 +923,18 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
       throwIfMatchStale(remotePeerId)
 
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
+      const pc = new RTCPeerConnection({ iceServers: buildIceServers() })
       pcRef.current = pc
+
+      // Clear any leftover timers from a previous connection
+      if (connectionDisconnectTimerRef.current) {
+        clearTimeout(connectionDisconnectTimerRef.current)
+        connectionDisconnectTimerRef.current = null
+      }
+      if (connectionTimeoutRef.current) {
+        clearTimeout(connectionTimeoutRef.current)
+        connectionTimeoutRef.current = null
+      }
 
       // Add local tracks
       stream.getTracks().forEach((track) => {
@@ -945,13 +979,69 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
 
       pc.oniceconnectionstatechange = () => {
-        // Keep this hook for potential future UX, but avoid spamming chat with ICE logs
+        console.log('ICE connection state:', pc.iceConnectionState)
       }
 
-      // Track connection state changes (internal only; no chat logs)
+      // Handle WebRTC connection state transitions
       pc.onconnectionstatechange = () => {
         const state = pc.connectionState
         console.log('WebRTC connection state:', state)
+
+        if (state === 'connected') {
+          // Clear both timers — connection is healthy
+          if (connectionDisconnectTimerRef.current) {
+            clearTimeout(connectionDisconnectTimerRef.current)
+            connectionDisconnectTimerRef.current = null
+          }
+          if (connectionTimeoutRef.current) {
+            clearTimeout(connectionTimeoutRef.current)
+            connectionTimeoutRef.current = null
+          }
+        } else if (state === 'disconnected') {
+          // Transient drop: give 5 s for the browser to recover on its own
+          if (connectionDisconnectTimerRef.current) {
+            clearTimeout(connectionDisconnectTimerRef.current)
+          }
+          connectionDisconnectTimerRef.current = setTimeout(() => {
+            connectionDisconnectTimerRef.current = null
+            if (
+              pcRef.current === pc &&
+              pc.connectionState === 'disconnected' &&
+              !intentionalPeerCleanupRef.current &&
+              isMatchedRef.current &&
+              !isProcessingNextRef.current
+            ) {
+              appendSystem('Connection lost — finding someone new.')
+              handleNextRef.current()
+            }
+          }, 5000)
+        } else if (state === 'failed') {
+          // Unrecoverable — clear timers and move to the next person
+          if (connectionDisconnectTimerRef.current) {
+            clearTimeout(connectionDisconnectTimerRef.current)
+            connectionDisconnectTimerRef.current = null
+          }
+          if (connectionTimeoutRef.current) {
+            clearTimeout(connectionTimeoutRef.current)
+            connectionTimeoutRef.current = null
+          }
+          if (
+            !intentionalPeerCleanupRef.current &&
+            (isMatchedRef.current || pendingMatchPeerIdRef.current !== null) &&
+            !isProcessingNextRef.current
+          ) {
+            appendSystem('Connection failed — finding someone new.')
+            queueMicrotask(() => {
+              if (
+                !intentionalPeerCleanupRef.current &&
+                (isMatchedRef.current || pendingMatchPeerIdRef.current !== null) &&
+                !isProcessingNextRef.current
+              ) {
+                handleNextRef.current()
+              }
+            })
+          }
+        }
       }
 
       // Setup data channel for chat - IMPORTANT: Set up handler BEFORE creating/processing offer
@@ -992,6 +1082,25 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
 
       throwIfMatchStale(remotePeerId)
+
+      // Safety net: if the connection never reaches 'connected' within 15 s,
+      // bail and requeue. This catches NAT/firewall failures when STUN is not
+      // enough and no TURN server is configured.
+      connectionTimeoutRef.current = setTimeout(() => {
+        connectionTimeoutRef.current = null
+        if (
+          pcRef.current === pc &&
+          pc.connectionState !== 'connected' &&
+          pc.connectionState !== 'closed' &&
+          !intentionalPeerCleanupRef.current &&
+          (isMatchedRef.current || pendingMatchPeerIdRef.current !== null) &&
+          !isProcessingNextRef.current
+        ) {
+          console.warn('WebRTC connection timed out in state:', pc.connectionState)
+          appendSystem('Connection timed out — finding someone new.')
+          handleNextRef.current()
+        }
+      }, 15_000)
     } catch (err) {
       if (err instanceof MatchSetupCancelledError) {
         throw err
@@ -1286,6 +1395,17 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
   function cleanupPeer() {
     intentionalPeerCleanupRef.current = true
+
+    // Always cancel pending connection timers so they don't fire after cleanup
+    if (connectionDisconnectTimerRef.current) {
+      clearTimeout(connectionDisconnectTimerRef.current)
+      connectionDisconnectTimerRef.current = null
+    }
+    if (connectionTimeoutRef.current) {
+      clearTimeout(connectionTimeoutRef.current)
+      connectionTimeoutRef.current = null
+    }
+
     try {
       if (dataChannelRef.current) {
         try {
