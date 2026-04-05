@@ -10,19 +10,24 @@ import ReportModal from './ReportModal'
 import MainGameContainer from './MainGameContainer'
 import { getStoredUser } from '../../lib/authApi'
 import { getMatchFilters } from '../../lib/matchFilters'
-
-const ICE_SERVERS = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' }
-]
-
-/** Thrown when `partner_left` or cancel invalidates an in-flight `startCall`. */
-class MatchSetupCancelledError extends Error {
-  constructor() {
-    super('Match setup cancelled')
-    this.name = 'MatchSetupCancelledError'
-  }
-}
+import {
+  MatchSetupCancelledError,
+  getCallUserMediaStream,
+  createCallPeerConnection,
+  attachRemoteTrackHandler,
+  stopMediaStreamTracks,
+  exitPictureInPictureIfActive,
+  closePeerConnectionAndSenders,
+  applyPendingIceCandidates,
+  applyWebRtcSignal,
+  isWebRtcSignalPayload,
+  sumRtpBytesFromStats,
+  applyVideoSenderEncoding,
+  wrtcLog,
+  wrtcWarn,
+  wrtcError,
+  ICE_SERVERS,
+} from './callWebRTC'
 
 type MediaAccessModalKind = 'in_use' | 'permission' | 'generic'
 
@@ -197,19 +202,24 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const pcRef = useRef<RTCPeerConnection | null>(null)
   const localStreamRef = useRef<MediaStream | null>(null)
   const dataChannelRef = useRef<RTCDataChannel | null>(null)
-  const peerTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const peerTypingTimeoutRef = useRef<number | null>(null)
   const wsRef = useRef(ws)
   const pendingCandidatesRef = useRef<unknown[]>([])
   const isProcessingNextRef = useRef(false)
-  /** When true, data channel `onclose` must not auto–Next (intentional cleanup / new call). */
+  /** When true, data channel `onclose` must not auto–Next (intentional cleanup / full startCall in progress). */
   const intentionalPeerCleanupRef = useRef(false)
+  /** When true, we are ending the call; stop any in-flight getUserMedia and suppress auto-next. */
+  const endCallRequestedRef = useRef(false)
   const handleNextRef = useRef<() => void>(() => {})
   const peerUsernameRef = useRef<string | null>(null)
   const isMatchedRef = useRef(false)
   const pendingSignalsRef = useRef<{ from: string; data: unknown }[]>([])
+  /** Serializes handleSignal so offers/answers/candidates never run in parallel (avoids races and bogus "Ignoring offer"). */
+  const signalProcessingRef = useRef<Promise<void>>(Promise.resolve())
   /** Server match id while camera/WebRTC is still starting; cleared when call is live or aborted. */
   const pendingMatchPeerIdRef = useRef<string | null>(null)
   const gameMessageHandlerRef = useRef<((msg: unknown) => void) | null>(null)
+  const handleSignalRef = useRef<((from: string, data: unknown) => Promise<void>) | null>(null)
 
   const [mediaAccessModalKind, setMediaAccessModalKind] = useState<MediaAccessModalKind | null>(null)
   const [gameInvitePending, setGameInvitePending] = useState<GameInvitePending | null>(null)
@@ -611,14 +621,27 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       const msg = JSON.parse(ev.data)
 
       if (msg.type === 'matched') {
-        // Only process match if we're not processing a next request
+        // Guard 1: user explicitly ended the call — discard any incoming match.
+        if (endCallRequestedRef.current) return
+
+        // Guard 2: Next is in-flight (500ms window).
+        // Drop this match silently; handleNext's own 500ms timer will re-queue us.
+        // IMPORTANT: do NOT send another 'ready' here — that creates a feedback loop
+        // where each 'matched' during the window re-queues us 100ms later, generating
+        // 3-4 more 'matched' messages that all fire after the window closes, triggering
+        // 3-4 concurrent startCall invocations.
         if (isProcessingNextRef.current) {
-          // If we're processing next, ignore this match and requeue ourselves
-          setTimeout(() => {
-            if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
-              sendReadyRequest()
-            }
-          }, 100)
+          wrtcLog('matched', `Dropped — Next is in-flight; handleNext timeout will re-queue`)
+          return
+        }
+
+        // Guard 3: another call setup is already in progress (pendingMatchPeerIdRef is
+        // non-null between 'matched' arrival and startCall completing / failing).
+        // Without this guard, two 'matched' messages that arrive within milliseconds of
+        // each other (e.g. from two simultaneous 'ready' sends) both proceed into
+        // startCall concurrently, causing double getUserMedia + double RTCPeerConnection.
+        if (pendingMatchPeerIdRef.current !== null) {
+          wrtcLog('matched', `Dropped — call setup already in progress for peer: ${pendingMatchPeerIdRef.current}`)
           return
         }
 
@@ -669,10 +692,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
 
       if (msg.type === 'signal') {
-        handleSignal(msg.from, msg.data)
+        void enqueueSignal(msg.from, msg.data)
       }
 
       if (msg.type === 'partner_left') {
+        console.log('%c👋 🚪 [PARTNER → NEXT] Partner skipped to the next user', 'color: #818cf8; font-size: 13px; font-weight: bold')
         pendingMatchPeerIdRef.current = null
         // Reset state immediately to show "Connecting to someone..."
         isMatchedRef.current = false
@@ -695,11 +719,21 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         setAudioEnabled(true)
         setVideoEnabled(true)
 
-        // Clean up the peer connection
-        cleanupPeer()
+        // Only clean up the peer connection if handleNext isn't already doing it.
+        // When handleNext fires, it calls cleanupPeer synchronously; if partner_left
+        // then arrives (because the other side processed our 'next' and sent 'next' back),
+        // we'd call cleanupPeer a second time — redundant and noisy in the logs.
+        if (!isProcessingNextRef.current) {
+          cleanupPeer()
+        }
 
-        // Requeue ourselves by sending 'ready' (not 'next' since we didn't initiate the disconnect)
+        // Requeue ourselves by sending 'ready' (not 'next' since we didn't initiate the disconnect).
+        // Skip if handleNext is still in its 500ms cooldown — handleNext's own timer will
+        // send 'ready', and sending it here too would produce a double-ready → double-matched
+        // → concurrent startCall race.
         setTimeout(() => {
+          if (endCallRequestedRef.current) return
+          if (isProcessingNextRef.current) return  // handleNext will re-queue at its own timer
           if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
             sendReadyRequest()
           }
@@ -723,13 +757,28 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }, [])
 
-  function sendWs(obj) {
+  /**
+   * sendWs — Serialises `obj` to JSON and sends it on the signaling WebSocket.
+   *
+   * All WebRTC signaling (offer, answer, candidate) and server control messages
+   * (ready, next, leave, signal) flow through this single helper so we always
+   * check `readyState` before writing.  Drops the message silently if the
+   * socket is not OPEN (closed, connecting, or closing).
+   */
+  function sendWs(obj: Record<string, unknown>) {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(obj))
     }
   }
 
-  function appendSystem(text) {
+  /**
+   * appendSystem — Appends a system-generated chat message to the message list.
+   *
+   * System messages are rendered differently in the chat panel (no avatar, italic,
+   * etc.).  Used for connection lifecycle events: "Chat is enabled",
+   * "Partner disconnected", "Connection failed", etc.
+   */
+  function appendSystem(text: string) {
     setMessages((m) => [...m, { from: 'system', text, timestamp: new Date() }])
   }
 
@@ -756,6 +805,16 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     )
   }
 
+  /**
+   * throwIfMatchStale — Guards async steps inside `startCall` against stale matches.
+   *
+   * Called at every async await point in `startCall`.  If `pendingMatchPeerIdRef`
+   * no longer matches `remotePeerId` it means a newer match has arrived (or the
+   * user pressed Next), and the current setup should be aborted immediately.
+   *
+   * Throws `MatchSetupCancelledError` — caught by `startCall`'s try/catch which
+   * re-throws it so the caller (WS matched handler) can ignore it gracefully.
+   */
   function throwIfMatchStale(remotePeerId: string) {
     if (pendingMatchPeerIdRef.current === remotePeerId) return
     cleanupPeer()
@@ -764,6 +823,13 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     throw new MatchSetupCancelledError()
   }
 
+  /**
+   * releaseFailedMatchAndRequeue — Resets all match state and re-enters the queue.
+   *
+   * Called when a call setup fails for a recoverable reason (STUN unreachable,
+   * media error on a retry, etc.).  Unlike `cleanupPeer`, this also resets all
+   * React state and sends a new `ready` message after a short delay.
+   */
   function releaseFailedMatchAndRequeue() {
     pendingMatchPeerIdRef.current = null
     cleanupPeer()
@@ -789,13 +855,21 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     setAudioEnabled(true)
     setVideoEnabled(true)
     setTimeout(() => {
+      if (endCallRequestedRef.current) return
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
         sendReadyRequest()
       }
     }, 500)
   }
 
-  /** End match + leave queue without re-`ready` (avoids getUserMedia loop when camera is stuck busy). */
+  /**
+   * releaseDeviceInUseStopCall — Ends the match and leaves the queue without re-queueing.
+   *
+   * Used specifically when the camera/microphone is already in use by another
+   * application (`NotReadableError`).  We cannot retry `getUserMedia`, so we do
+   * NOT send a `ready` message — that would immediately trigger another failed
+   * `getUserMedia` in a tight loop.  The user must grant device access manually.
+   */
   function releaseDeviceInUseStopCall() {
     pendingMatchPeerIdRef.current = null
     sendWs({ type: 'leave' })
@@ -833,195 +907,442 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     window.location.reload()
   }
 
-  async function startCall(isInitiator, remotePeerId) {
-    // Prevent starting a new call if we're processing a next request
+  /**
+   * startCall — Orchestrates the full WebRTC connection setup for a single match.
+   *
+   * This is the heart of the call flow.  It runs sequentially through all 15
+   * signaling steps and wires up the ICE, DTLS, SRTP, and data-channel layers.
+   *
+   * @param isInitiator  - true if this peer creates the SDP Offer (matched first)
+   * @param remotePeerId - WS peer ID of the matched partner
+   *
+   * Throws `MatchSetupCancelledError` when the match becomes stale mid-setup
+   * (partner left, user pressed Next, or call was ended).  Any other error
+   * indicates a hard failure (e.g. camera denied) and is re-thrown after cleanup.
+   */
+  async function startCall(isInitiator: boolean, remotePeerId: string) {
+    wrtcLog(
+      'startCall',
+      `role: ${isInitiator ? 'Initiator' : 'Responder'}, remotePeerId: ${remotePeerId}`,
+    )
+
+    // Guard: skip if a Next request is already being processed.
     if (isProcessingNextRef.current) {
-      console.log('Skipping startCall - processing next request')
+      wrtcWarn('startCall', 'Skipping — Next request is in-flight')
       throw new MatchSetupCancelledError()
     }
 
-    // Clean up any existing connection first (suppress data-channel onclose → auto-next)
+    // Guard: the user explicitly ended the call before this async match arrived.
+    // Protects the race window between handleEndCall() and React unmount.
+    if (endCallRequestedRef.current) {
+      wrtcWarn('startCall', 'Skipping — end-call was already requested')
+      throw new MatchSetupCancelledError()
+    }
+
+    // Reset the end-call flag so the camera can be acquired for this new match.
+    endCallRequestedRef.current = false
+
+    // ── Pre-flight Teardown ─────────────────────────────────────────────────
+    // Keep intentionalPeerCleanupRef=true for the entire async duration of
+    // startCall.  Without this, getUserMedia can take several seconds and the
+    // old data-channel's onclose may fire while isMatchedRef is still true,
+    // causing a spurious auto-next before the new call is established.
     intentionalPeerCleanupRef.current = true
+    wrtcLog('Pre-flight Teardown', 'Closing any existing peer connection / data channel / stream')
     try {
       if (dataChannelRef.current) {
-        try {
-          dataChannelRef.current.close()
-        } catch (_e) { /* ignore */ }
+        try { dataChannelRef.current.close() } catch (_e) { /* ignore */ }
         dataChannelRef.current = null
       }
       if (pcRef.current) {
-        try {
-          pcRef.current.close()
-        } catch (_e) { /* ignore */ }
+        closePeerConnectionAndSenders(pcRef.current)
         pcRef.current = null
       }
-
-      // Stop any existing stream
       if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        stopMediaStreamTracks(localStreamRef.current)
         localStreamRef.current = null
       }
-
-      // Clear pending signals and candidates
+      // Flush any stale signals / ICE candidates from the previous match.
       pendingSignalsRef.current = []
       pendingCandidatesRef.current = []
       receivedPartnerChatIdsRef.current.clear()
-    } finally {
-      queueMicrotask(() => {
-        intentionalPeerCleanupRef.current = false
-      })
-    }
+      wrtcLog('Pre-flight Teardown', 'Previous session cleared', 'PASS')
+    } catch (_e) { /* ignore teardown errors — old state is best-effort */ }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        // 720p initialises in ~1-3 s on virtually all cameras (1080p was 12-15 s).
-        // scaleResolutionDownBy in applyLocalVideoQuality reads the real track height
-        // at apply-time, so all quality presets stay accurate regardless of what the
-        // camera actually delivers.
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-        audio: true
-      })
+      // ── Step 01: Media Acquisition ───────────────────────────────────────
+      // getCallUserMediaStream() emits its own wrtcLog entries (PASS/FAIL).
+      const stream = await getCallUserMediaStream()
+
+      // Race condition: user pressed End/Next while getUserMedia was pending.
+      // This is the safety-net for the window where localStreamRef was null
+      // (pre-flight teardown) and handleEndCall couldn't directly stop tracks.
+      if (endCallRequestedRef.current) {
+        const raceTracks = stream.getTracks()
+        raceTracks.forEach((t) => {
+          try { t.stop() } catch { /* ignore */ }
+        })
+        wrtcWarn(
+          'Step 01: Media Acquisition',
+          `End-call in-flight race — stopped ${raceTracks.length} track(s) from newly-acquired stream (camera/mic now released)`,
+        )
+        console.warn(
+          '[EndCall Race] getUserMedia resolved AFTER End Call was clicked — ' +
+          `stopped ${raceTracks.length} track(s) from the new stream. Camera/mic released.`,
+        )
+        throw new MatchSetupCancelledError()
+      }
       localStreamRef.current = stream
 
-      // Ensure tracks are enabled based on current state
+      // Apply the current mute/video state to the freshly acquired tracks so
+      // the UI toggle state is honoured before the remote peer sees any media.
       const videoTrack = stream.getVideoTracks()[0]
       const audioTrack = stream.getAudioTracks()[0]
       if (videoTrack) {
         videoTrack.enabled = videoEnabled
+        wrtcLog('Step 01: Media Acquisition', `Video track enabled: ${videoEnabled}`)
       }
       if (audioTrack) {
         audioTrack.enabled = audioEnabled
+        wrtcLog('Step 01: Media Acquisition', `Audio track enabled: ${audioEnabled}`)
       }
 
+      // Attach local preview immediately so the user sees themselves.
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = stream
       }
 
       throwIfMatchStale(remotePeerId)
 
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
+      // ── Step 02: RTCPeerConnection Initialization ─────────────────────────
+      // createCallPeerConnection() emits its own wrtcLog entries (PASS/FAIL).
+      const pc = createCallPeerConnection()
       pcRef.current = pc
 
-      // Add local tracks
+      // ── Step 03: Add Local Media Tracks ──────────────────────────────────
+      wrtcLog('Step 03: Add Local Tracks', `Adding ${stream.getTracks().length} track(s) to RTCPeerConnection`)
+      let trackIndex = 0
       stream.getTracks().forEach((track) => {
         pc.addTrack(track, stream)
+        trackIndex++
+        wrtcLog('Step 03: Add Local Tracks', `  [${trackIndex}] kind: ${track.kind}, label: ${track.label}, enabled: ${track.enabled}`, 'PASS')
       })
 
       throwIfMatchStale(remotePeerId)
 
-      // Handle remote stream
-      pc.ontrack = (e) => {
-        // Prefer low-latency: cap jitter buffer so delay doesn't grow over time
-        try {
-          if (e.receiver && 'jitterBufferTarget' in e.receiver) {
-            e.receiver.jitterBufferTarget = 150 // ms; lower = less delay
-          }
-        } catch (_err) {
-          // Some browsers may not support jitterBufferTarget
-        }
-        remoteStreamRef.current = e.streams[0]
+      // ── Step 04: Remote Track Handler (SRTP media receiver) ─────────────────
+      // attachRemoteTrackHandler() emits its own "Remote track arrived" log per track.
+      // pc.ontrack fires once per remote track (audio, then video).  Both tracks belong
+      // to the same MediaStream, so we only log the video-element attachment the FIRST
+      // time a genuinely new stream arrives — subsequent calls with the same stream ID
+      // are the second track being added and are logged at INFO level to avoid confusion.
+      attachRemoteTrackHandler(pc, (remoteStream) => {
+        const isNewStream = remoteStreamRef.current?.id !== remoteStream.id
+        remoteStreamRef.current = remoteStream
         if (remoteVideoRef.current) {
-          remoteVideoRef.current.srcObject = e.streams[0]
+          remoteVideoRef.current.srcObject = remoteStream
         }
-      }
+        if (isNewStream) {
+          wrtcLog('Step 26: SRTP Media', `Remote stream attached to <video> element — id: ${remoteStream.id.slice(0, 8)}…`, 'PASS')
+        } else {
+          wrtcLog('Step 26: SRTP Media', `Additional remote track added to existing stream — id: ${remoteStream.id.slice(0, 8)}…`)
+        }
+      })
 
-      // Handle ICE candidates
+      // ── Step 05: ICE/STUN Handler Setup ──────────────────────────────────
+      // The browser contacts each STUN server to discover the public IP:port.
+      // Each discovered candidate fires onicecandidate; we forward it to the
+      // peer via the signaling server (Step 20 — Send ICE Candidate).
+      wrtcLog('Step 05: ICE/STUN Handler Setup', `Contacting ${ICE_SERVERS.length} STUN server(s): ${ICE_SERVERS.map(s => Array.isArray(s.urls) ? s.urls[0] : s.urls).join(', ')}`)
       let candidateCount = 0
       pc.onicecandidate = (e) => {
         if (e.candidate) {
           candidateCount++
+          const cType = e.candidate.type ?? 'unknown'   // host | srflx | relay
+          const protocol = e.candidate.protocol ?? '?'
+          const addr = e.candidate.address ?? '?'
+          const port = e.candidate.port ?? '?'
+
+          if (cType === 'srflx') {
+            // Server-reflexive: public IP discovered via STUN Binding Response.
+            wrtcLog(
+              'Step 18: STUN Binding Response',
+              `Public address discovered — ${protocol}:${addr}:${port} (srflx candidate #${candidateCount})`,
+              'PASS',
+            )
+          } else if (cType === 'relay') {
+            // Relay: traffic will route through a TURN server (symmetric NAT).
+            wrtcLog(
+              'Step 18: TURN Relay Candidate',
+              `TURN relay allocated — ${protocol}:${addr}:${port} (relay candidate #${candidateCount})`,
+              'PASS',
+            )
+          } else {
+            // Host candidate: local network interface address.
+            wrtcLog(
+              'Step 19: ICE Candidate Gathered',
+              `#${candidateCount} type: ${cType}, ${protocol}:${addr}:${port}`,
+            )
+          }
+
+          // Step 20 — Send ICE Candidate to peer via signaling server.
+          wrtcLog('Step 20: Send ICE Candidate', `Sending candidate #${candidateCount} via signaling server → ${remotePeerId}`)
           sendWs({
             type: 'signal',
             to: remotePeerId,
-            data: { type: 'candidate', candidate: e.candidate }
+            data: { type: 'candidate', candidate: e.candidate },
           })
-          if (candidateCount === 1) {
-            // first candidate; no user-facing log
-          }
         } else {
-          // No more candidates
-          // gathered all candidates; no user-facing log
+          // null candidate = ICE gathering complete (all candidates sent).
+          wrtcLog(
+            'Step 19: ICE Gathering Complete',
+            `All local candidates gathered and sent — total: ${candidateCount}`,
+            'PASS',
+          )
         }
       }
 
+      // ICE connection state machine — maps browser states to Steps 23–24.
       pc.oniceconnectionstatechange = () => {
-        // Keep this hook for potential future UX, but avoid spamming chat with ICE logs
+        const state = pc.iceConnectionState
+        switch (state) {
+          case 'checking':
+            wrtcLog('Step 23: ICE Connectivity Checks', 'STUN Binding Requests exchanged between peers — checking reachability…')
+            break
+          case 'connected':
+            wrtcLog('Step 24: ICE Connected', 'Valid network path found and nominated', 'PASS')
+            break
+          case 'completed':
+            wrtcLog('Step 24: ICE Completed', 'All candidate pairs checked — best path selected', 'PASS')
+            break
+          case 'failed':
+            wrtcError('Step 24: ICE Failed', 'No valid network path found — all candidate pairs failed')
+            break
+          case 'disconnected':
+            wrtcWarn('Step 24: ICE Disconnected', 'Network path lost — may recover if temporary')
+            break
+          case 'closed':
+            wrtcLog('Step 24: ICE Closed', 'ICE agent shut down (connection closed)')
+            break
+          default:
+            wrtcLog('Step 24: ICE State', `iceConnectionState → ${state}`)
+        }
       }
 
-      // Track connection state changes (internal only; no chat logs)
+      // Overall PeerConnection state machine — maps to Steps 25–28.
+      // 'connected' means ICE + DTLS both succeeded; media is flowing over SRTP.
       pc.onconnectionstatechange = () => {
         const state = pc.connectionState
-        console.log('WebRTC connection state:', state)
+        switch (state) {
+          case 'connecting':
+            wrtcLog('Step 25: DTLS Handshake', 'DTLS handshake in progress — exchanging encryption keys…')
+            break
+          case 'connected':
+            wrtcLog(
+              'Step 28 FINAL: WebRTC Connection',
+              '✓ DTLS handshake complete — SRTP media is flowing peer-to-peer. WebRTC Connection Completed Successfully.',
+              'PASS',
+            )
+            break
+          case 'failed': {
+            wrtcError(
+              'Step 25: DTLS/ICE FAILED',
+              'ICE/DTLS failed — no media path. Triggering re-match.',
+            )
+            // Recover: force re-match (same behaviour as data-channel disconnect).
+            if (endCallRequestedRef.current) return
+            if (intentionalPeerCleanupRef.current) return
+            // Guard: only react to the current match attempt.
+            const isRelevantAttempt = isMatchedRef.current || pendingMatchPeerIdRef.current === remotePeerId
+            if (!isRelevantAttempt) return
+            if (isProcessingNextRef.current) return
+
+            appendSystem('Connection failed. Reconnecting...')
+            queueMicrotask(() => {
+              if (endCallRequestedRef.current || intentionalPeerCleanupRef.current) return
+              if (!isMatchedRef.current || isProcessingNextRef.current) return
+              handleNextRef.current()
+            })
+            break
+          }
+          case 'disconnected':
+            wrtcWarn('Step 25: Connection State', 'Peer connection disconnected — waiting for ICE to recover')
+            break
+          case 'closed':
+            wrtcLog('Step 25: Connection State', 'RTCPeerConnection closed')
+            break
+          default:
+            wrtcLog('Step 25: Connection State', `connectionState → ${state}`)
+        }
       }
 
-      // Setup data channel for chat - IMPORTANT: Set up handler BEFORE creating/processing offer
+      // ── SDP Offer/Answer Exchange ─────────────────────────────────────────
       if (isInitiator) {
-        // Initiator creates the data channel
+        // ── Initiator path ────────────────────────────────────────────────
+        // Step 06 [I]: Create Data Channel BEFORE the offer so the
+        // data channel negotiation is included in the SDP Offer.
+        wrtcLog('Step 06 [I]: Create Data Channel', 'Creating ordered "chat" data channel (SCTP over DTLS)')
         const dc = pc.createDataChannel('chat', { ordered: true })
         setupDataChannel(dc)
         dataChannelRef.current = dc
+        wrtcLog('Step 06 [I]: Create Data Channel', `Data channel created — label: ${dc.label}, readyState: ${dc.readyState}`, 'PASS')
 
-        const offer = await pc.createOffer()
-        await pc.setLocalDescription(offer)
+        // Step 07 [I]: Create SDP Offer
+        wrtcLog('Step 07 [I]: Create SDP Offer', 'Calling pc.createOffer()…')
+        let offer: RTCSessionDescriptionInit
+        try {
+          offer = await pc.createOffer()
+          wrtcLog('Step 07 [I]: Create SDP Offer', `SDP type: ${offer.type}, sdp length: ${offer.sdp?.length ?? 0} chars`, 'PASS')
+        } catch (err) {
+          wrtcError('Step 07 [I]: Create SDP Offer', err instanceof Error ? err.message : String(err))
+          throw err
+        }
+
+        // Step 08 [I]: Set Local Description (Offer)
+        wrtcLog('Step 08 [I]: Set Local Description', 'Calling pc.setLocalDescription(offer)…')
+        try {
+          await pc.setLocalDescription(offer)
+          wrtcLog('Step 08 [I]: Set Local Description', `signalingState: ${pc.signalingState}`, 'PASS')
+        } catch (err) {
+          wrtcError('Step 08 [I]: Set Local Description', err instanceof Error ? err.message : String(err))
+          throw err
+        }
+
         throwIfMatchStale(remotePeerId)
+
+        // Step 09 [I]: Send SDP Offer via signaling server
+        wrtcLog('Step 09 [I]: Send SDP Offer', `Sending SDP Offer via signaling server → ${remotePeerId}`)
         sendWs({
           type: 'signal',
           to: remotePeerId,
-          data: { type: 'offer', sdp: offer }
+          data: { type: 'offer', sdp: offer },
         })
+        wrtcLog('Step 09 [I]: Send SDP Offer', 'SDP Offer dispatched to signaling server', 'PASS')
       } else {
-        // Non-initiator sets up handler to receive data channel
-        // This MUST be set up before processing the offer
+        // ── Responder path ────────────────────────────────────────────────
+        // Steps 10–14 [R] are handled inside applyWebRtcSignal() when
+        // the 'offer' signal arrives.  We must attach ondatachannel NOW,
+        // before processing any pending signals, so the event is not missed.
+        wrtcLog('Step 06 [R]: DC Handler Setup', 'Attaching pc.ondatachannel — waiting for initiator\'s data channel')
         pc.ondatachannel = (e) => {
-          console.log('Data channel received:', e.channel.label)
+          wrtcLog('Step 06 [R]: Data Channel Received', `label: ${e.channel.label}, readyState: ${e.channel.readyState}`, 'PASS')
           dataChannelRef.current = e.channel
           setupDataChannel(e.channel)
+        }
+
+        // ── Offer-wait safety timeout ─────────────────────────────────────
+        // If the Initiator disappears before sending the SDP Offer (e.g. they
+        // clicked Next while their own startCall was still in-flight), the server
+        // may not send 'partner_left' for a pending match.  This timer detects
+        // the silent stall: if signalingState is still 'stable' after 12 s,
+        // no offer has arrived and we re-queue rather than waiting indefinitely.
+        const OFFER_WAIT_MS = 12_000
+        const offerWaitTimer = setTimeout(() => {
+          // Bail out if this match is already superseded or connection progressed.
+          if (pendingMatchPeerIdRef.current !== remotePeerId) return
+          if (pcRef.current !== pc) return
+          if (pc.signalingState !== 'stable') return
+          if (pc.connectionState === 'connected') return
+          wrtcWarn(
+            'Step 06 [R]: Offer-Wait Timeout',
+            `No SDP offer received within ${OFFER_WAIT_MS / 1000}s — Initiator likely bailed. Re-queuing.`,
+          )
+          releaseFailedMatchAndRequeue()
+        }, OFFER_WAIT_MS)
+
+        // Cancel the timer the moment the signaling state leaves 'stable' —
+        // either because an offer arrived (→ have-remote-offer) or because
+        // cleanupPeer called pc.close() (→ closed).
+        pc.onsignalingstatechange = () => {
+          if (pc.signalingState !== 'stable') clearTimeout(offerWaitTimer)
         }
       }
 
       throwIfMatchStale(remotePeerId)
 
-      // Process any pending signals that arrived before peer connection was created
+      // ── Drain Pending Signals ─────────────────────────────────────────────
+      // WS messages (offer/candidates) can arrive before RTCPeerConnection is
+      // created.  They are buffered in pendingSignalsRef and replayed here.
+      if (pendingSignalsRef.current.length > 0) {
+        wrtcLog('Pending Signals', `Replaying ${pendingSignalsRef.current.length} buffered signal(s)…`)
+      }
       while (pendingSignalsRef.current.length > 0) {
         const pendingSignal = pendingSignalsRef.current.shift()
         if (!pendingSignal) break
         throwIfMatchStale(remotePeerId)
-        const data = pendingSignal.data as { type?: string }
-        console.log('Processing pending signal:', data.type)
-        await handleSignal(pendingSignal.from, pendingSignal.data)
+        const sigData = pendingSignal.data as { type?: string }
+        wrtcLog('Pending Signals', `Processing buffered signal — type: ${sigData.type}`)
+        await enqueueSignal(pendingSignal.from, pendingSignal.data)
       }
 
       throwIfMatchStale(remotePeerId)
+      wrtcLog('startCall', `Setup complete — role: ${isInitiator ? 'Initiator' : 'Responder'}, waiting for ICE/DTLS to finalise`, 'PASS')
     } catch (err) {
       if (err instanceof MatchSetupCancelledError) {
+        // Not an error — match became stale (partner left / user pressed Next).
         throw err
       }
-      console.error('Error starting call:', err)
+      wrtcError('startCall', `Unexpected error — ${err instanceof Error ? err.message : String(err)}`)
       appendSystem('Failed to access camera/microphone')
       cleanupPeer()
       throw err
+    } finally {
+      // Always clear the cleanup guard so data-channel onclose can fire normally
+      // after the new connection is live.
+      intentionalPeerCleanupRef.current = false
     }
   }
 
+  /**
+   * setupDataChannel — Wires all event handlers onto an `RTCDataChannel`.
+   *
+   * Called for both sides of the connection:
+   *  - Initiator: after `pc.createDataChannel()` (before offer)
+   *  - Responder: inside `pc.ondatachannel` callback
+   *
+   * Idempotent: uses a WeakSet to ensure a channel is only set up once, even
+   * if the function is called multiple times for the same channel instance.
+   *
+   * Events handled:
+   *  - onopen    : SCTP/DTLS handshake complete — chat is live
+   *  - onmessage : Dispatch incoming control + chat messages
+   *  - onclose   : Detect partner disconnect and trigger re-match
+   *  - onerror   : Surface data channel errors to the chat system log
+   */
   function setupDataChannel(dc: RTCDataChannel) {
     if (!dc) return
+    // Idempotency guard — prevents double-binding if ondatachannel fires twice.
     if (setupDataChannelsRef.current.has(dc)) return
     setupDataChannelsRef.current.add(dc)
 
+    // ── Step 27: Data Channel Open (SCTP/DTLS) ──────────────────────────────
+    // This fires when the SCTP association (carried over DTLS) is established.
+    // At this point the DTLS handshake is complete and encryption keys are live.
     dc.onopen = () => {
-      console.log('Data channel opened, readyState:', dc.readyState)
+      wrtcLog(
+        'Step 27: Data Channel Open',
+        `label: "${dc.label}", readyState: ${dc.readyState} — DTLS handshake complete, encrypted data channel is live`,
+        'PASS',
+      )
       appendSystem('Chat is enabled')
-      // Send current mute and video status when data channel opens
+
+      // Immediately sync local mute/video state to the peer so their UI
+      // reflects reality from the first frame.
+      wrtcLog('Data Channel', 'Sending initial muteStatus + videoStatus sync to peer')
       sendMuteStatus()
       sendVideoStatus()
-      // Tell the peer what quality we want to receive from them
+
+      // Negotiate video quality: tell the peer what resolution we want to
+      // receive from them (peer will apply encoding constraints on their sender).
       try {
         dc.send(JSON.stringify({ type: 'videoQualityRequest', quality: videoQualityRef.current }))
-      } catch { /* ignore */ }
+        wrtcLog('Data Channel', `Sent videoQualityRequest: ${videoQualityRef.current}`)
+      } catch { /* ignore — channel may close before send completes */ }
     }
 
+    // ── Incoming Message Dispatcher ───────────────────────────────────────────
     dc.onmessage = (e) => {
-      console.log('Received message:', e.data)
+      wrtcLog('Data Channel', `Received message (${(e.data as string).length} bytes): ${(e.data as string).slice(0, 120)}`)
 
       try {
         const msg = JSON.parse(e.data)
@@ -1165,15 +1486,33 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
     }
 
+    // ── Data Channel Error ────────────────────────────────────────────────────
     dc.onerror = (e) => {
-      console.error('Data channel error:', e)
+      wrtcError('Data Channel Error', String(e))
       appendSystem('Chat error occurred')
     }
 
+    // ── Data Channel Closed ───────────────────────────────────────────────────
+    // Fires when the SCTP association is torn down.  Distinguishes between:
+    //  a) Intentional cleanup (we closed it) — ignore, no auto-next.
+    //  b) Partner disconnected unexpectedly — trigger auto-next.
     dc.onclose = () => {
-      console.log('Data channel closed')
-      setPeerAudioMuted(false) // Reset mute status when channel closes
-      setPeerVideoEnabled(true) // Reset video status when channel closes
+      wrtcLog('Data Channel', `onclose fired — readyState: ${dc.readyState}, label: "${dc.label}"`)
+
+      // Ignore if we already replaced this channel (new match started) or
+      // if intentional cleanup nulled the ref before this event fired.
+      if (dataChannelRef.current !== dc) {
+        wrtcLog('Data Channel', 'Ignoring onclose — channel was already replaced by a new match')
+        return
+      }
+      if (endCallRequestedRef.current) {
+        wrtcLog('Data Channel', 'Ignoring onclose — end-call was requested by local user')
+        return
+      }
+
+      // Reset peer state so the UI shows defaults for the next partner.
+      setPeerAudioMuted(false)
+      setPeerVideoEnabled(true)
       setPeerIsTyping(false)
       if (peerTypingTimeoutRef.current) {
         clearTimeout(peerTypingTimeoutRef.current)
@@ -1181,16 +1520,29 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
 
       if (intentionalPeerCleanupRef.current) {
+        wrtcLog('Data Channel', 'Ignoring onclose — intentional peer cleanup in progress')
         return
       }
 
       if (!isMatchedRef.current || isProcessingNextRef.current) {
+        wrtcLog('Data Channel', `Ignoring onclose — isMatched: ${isMatchedRef.current}, processingNext: ${isProcessingNextRef.current}`)
         return
       }
 
+      wrtcWarn('Data Channel', 'Unexpected close — partner likely disconnected. Triggering re-match.')
       appendSystem('Partner disconnected — finding someone new.')
       queueMicrotask(() => {
-        if (intentionalPeerCleanupRef.current || !isMatchedRef.current || isProcessingNextRef.current) {
+        // Re-check all guards asynchronously because state can change between
+        // the synchronous onclose and the microtask running.
+        if (
+          endCallRequestedRef.current ||
+          intentionalPeerCleanupRef.current ||
+          !isMatchedRef.current ||
+          isProcessingNextRef.current
+        ) {
+          return
+        }
+        if (dataChannelRef.current !== dc) {
           return
         }
         handleNextRef.current()
@@ -1198,136 +1550,209 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }
 
+  /**
+   * applyPendingCandidates — Convenience wrapper for `applyPendingIceCandidates`.
+   *
+   * Reads the current `RTCPeerConnection` from the ref and drains all queued
+   * ICE candidates.  Must be called after `pc.setRemoteDescription` succeeds
+   * so the browser can validate candidates against the remote SDP fingerprint.
+   */
   async function applyPendingCandidates() {
     const pc = pcRef.current
-    if (!pc || pendingCandidatesRef.current.length === 0) return
-
-    // Only apply if remote description is set
-    if (pc.remoteDescription) {
-      while (pendingCandidatesRef.current.length > 0) {
-        const candidate = pendingCandidatesRef.current.shift()
-        try {
-          await pc.addIceCandidate(new RTCIceCandidate(candidate))
-        } catch (e) {
-          console.warn('addIceCandidate failed for pending candidate', e)
-        }
-      }
-    }
+    if (!pc) return
+    await applyPendingIceCandidates(pc, pendingCandidatesRef.current)
   }
 
-  async function handleSignal(from, data) {
+  /**
+   * handleSignal — Dispatches a single incoming WebRTC signal to the peer connection.
+   *
+   * Called via the serialised `enqueueSignal` wrapper so that concurrent signals
+   * (e.g. offer + immediate candidates) are always processed in FIFO order,
+   * preventing "Ignoring offer — signalingState: have-local-offer" races.
+   *
+   * If `pcRef.current` is null (RTCPeerConnection not yet created), the signal
+   * is buffered in `pendingSignalsRef` and replayed inside `startCall` once the
+   * peer connection is ready.
+   *
+   * Signal types:
+   *  - 'offer'     → Steps 10–14 [R] handled in applyWebRtcSignal
+   *  - 'answer'    → Steps 15–16 [I] handled in applyWebRtcSignal
+   *  - 'candidate' → Steps 21–22 handled in applyWebRtcSignal
+   */
+  async function handleSignal(from: string, data: unknown) {
     if (!data) return
+    if (!isWebRtcSignalPayload(data)) return
 
     const pc = pcRef.current
 
-    // If peer connection is not ready yet, queue the signal
+    // RTCPeerConnection not yet created — buffer for replay in startCall.
     if (!pc) {
-      console.log('Peer connection not ready, queueing signal:', data.type)
+      wrtcLog('handleSignal', `RTCPeerConnection not ready — buffering signal type: "${data.type}"`)
       pendingSignalsRef.current.push({ from, data })
       return
     }
 
+    wrtcLog('handleSignal', `Dispatching signal type: "${data.type}", signalingState: ${pc.signalingState}`)
+
     try {
-      if (data.type === 'offer') {
-        // Only process offer if we're in stable state and don't have a remote description
-        // This prevents processing duplicate offers
-        if (pc.signalingState === 'stable' && !pc.remoteDescription) {
-          // Ensure data channel handler is set up before processing offer
-          // This is critical - if the handler isn't set, we'll miss the data channel
+      await applyWebRtcSignal(pc, data, {
+        // Drain queued ICE candidates after setRemoteDescription succeeds.
+        applyPendingCandidates,
+
+        // Queue an incoming ICE candidate when remoteDescription is not yet set.
+        // Cap at 200 to prevent memory leaks from a misbehaving peer.
+        queueIceCandidate: (candidate) => {
+          if (pendingCandidatesRef.current.length < 200) {
+            wrtcLog('Step 21: Receive ICE Candidate', `Queued (remoteDescription not set yet) — queue size: ${pendingCandidatesRef.current.length + 1}`)
+            pendingCandidatesRef.current.push(candidate)
+          } else {
+            wrtcWarn('Step 21: Receive ICE Candidate', 'Candidate queue full (>200) — dropping candidate')
+          }
+        },
+
+        // Step 14 [R]: Send SDP Answer back to the initiator.
+        // Note: applyWebRtcSignal already emits the Step 14 INFO + PASS logs
+        // around this call — no extra wrtcLog here to avoid duplicates.
+        sendAnswer: (answer) => {
+          sendWs({
+            type: 'signal',
+            to: from,
+            data: { type: 'answer', sdp: answer },
+          })
+        },
+
+        // Ensure pc.ondatachannel is set before processing an incoming offer.
+        // This is a safety fallback for the case where the responder's
+        // ondatachannel was not attached in startCall (e.g. signal arrived before pc was created).
+        ensureIncomingDataChannelHandler: () => {
           if (!pc.ondatachannel) {
+            wrtcLog('Step 06 [R]: DC Handler Setup', 'Attaching pc.ondatachannel fallback in handleSignal')
             pc.ondatachannel = (e) => {
-              console.log('Data channel received in handleSignal:', e.channel.label)
+              wrtcLog('Step 06 [R]: Data Channel Received', `(via handleSignal fallback) — label: "${e.channel.label}"`, 'PASS')
               dataChannelRef.current = e.channel
               setupDataChannel(e.channel)
             }
           }
-
-          await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
-          // Apply any pending candidates after setting remote description
-          await applyPendingCandidates()
-          const answer = await pc.createAnswer()
-          await pc.setLocalDescription(answer)
-          sendWs({
-            type: 'signal',
-            to: from,
-            data: { type: 'answer', sdp: answer }
-          })
-        } else {
-          console.warn('Ignoring offer - signaling state:', pc.signalingState, 'remoteDescription:', !!pc.remoteDescription)
-        }
-      } else if (data.type === 'answer') {
-        // Only set answer if we're in the correct state (have-local-offer)
-        // and haven't already set a remote description
-        if (pc.signalingState === 'have-local-offer' && !pc.remoteDescription) {
-          await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
-          // Apply any pending candidates after setting remote description
-          await applyPendingCandidates()
-        } else {
-          console.warn('Ignoring answer - signaling state:', pc.signalingState, 'remoteDescription:', !!pc.remoteDescription)
-        }
-      } else if (data.type === 'candidate') {
-        // Check if remote description is set before adding candidate
-        if (pc.remoteDescription) {
-          try {
-            await pc.addIceCandidate(new RTCIceCandidate(data.candidate))
-          } catch (e) {
-            console.warn('addIceCandidate failed', e)
-          }
-        } else {
-          // Queue the candidate if remote description is not set yet
-          pendingCandidatesRef.current.push(data.candidate)
-        }
-      }
+        },
+      })
     } catch (err) {
-      console.error('Error handling signal:', err)
-      appendSystem(`Error processing signal: ${err.message}`)
+      wrtcError('handleSignal', err instanceof Error ? err.message : String(err))
+      const message = err instanceof Error ? err.message : String(err)
+      appendSystem(`Error processing signal: ${message}`)
     }
   }
 
+  // Keep the ref current so stale closures (e.g. enqueueSignal's .then chain)
+  // always call the latest version of handleSignal with up-to-date React state.
+  handleSignalRef.current = handleSignal
+
+  /**
+   * enqueueSignal — Serialises handleSignal calls via a promise chain.
+   *
+   * WebRTC signals must be processed strictly in order: the SDP Answer must
+   * be processed only after the Offer's setRemoteDescription resolves, and
+   * ICE candidates must not be added before the remote description is set.
+   *
+   * By chaining each call onto the previous promise, we guarantee FIFO
+   * processing even when multiple signals arrive within the same event-loop tick.
+   *
+   * @param from - The WS peer ID that sent the signal
+   * @param data - The raw signal payload (validated inside handleSignal)
+   */
+  function enqueueSignal(from: string, data: unknown): Promise<void> {
+    const p = signalProcessingRef.current.then(() => handleSignalRef.current!(from, data))
+    signalProcessingRef.current = p.catch((err) => {
+      wrtcError('enqueueSignal', `Signal chain error — ${err instanceof Error ? err.message : String(err)}`)
+    })
+    return p
+  }
+
+  /**
+   * cleanupPeer — Tears down all WebRTC resources for the current call.
+   *
+   * Teardown order:
+   *  1. Set `intentionalPeerCleanupRef = true` — suppresses data-channel
+   *     `onclose` → auto-next during the cleanup window.
+   *  2. Exit PiP — releases camera capture session if in PiP mode.
+   *  3. Close data channel — terminates SCTP association.
+   *  4. Detach video streams from <video> elements — prevents frozen frames.
+   *  5. Close RTCPeerConnection — releases ICE, DTLS, and SRTP resources.
+   *  6. Stop local media tracks — turns off camera indicator light.
+   *  7. Flush pending signals and ICE candidate queues.
+   *
+   * Note: React state (matched, peerId, etc.) is intentionally NOT reset here.
+   * The caller (handleNext / partner_left handler) must reset state separately
+   * to ensure the UI updates happen in the correct render cycle.
+   *
+   * `intentionalPeerCleanupRef` is cleared in a microtask AFTER the synchronous
+   * cleanup, so any data-channel `onclose` that fires during this call is still
+   * suppressed even if it runs in the same task.
+   */
   function cleanupPeer() {
+    wrtcLog('cleanupPeer', 'Tearing down peer connection, tracks, data channel, and stream refs')
     intentionalPeerCleanupRef.current = true
     try {
+      // Exit PiP — some browsers keep the camera alive while PiP is active.
+      exitPictureInPictureIfActive()
+
+      // Close data channel (SCTP association teardown).
       if (dataChannelRef.current) {
+        wrtcLog('cleanupPeer', 'Closing data channel')
         try {
           dataChannelRef.current.close()
-        } catch (_e) { /* ignore */ }
+          wrtcLog('cleanupPeer', 'Data channel closed', 'PASS')
+        } catch (_e) { wrtcWarn('cleanupPeer', 'Data channel already closed') }
         dataChannelRef.current = null
+      } else {
+        wrtcLog('cleanupPeer', 'Data channel ref is null — already cleaned up or never opened')
       }
 
-      if (pcRef.current) {
-        try {
-          // Remove all tracks before closing
-          pcRef.current.getSenders().forEach(sender => {
-            if (sender.track) {
-              sender.track.stop()
-            }
-          })
-          pcRef.current.close()
-        } catch (_e) { /* ignore */ }
-        pcRef.current = null
-      }
-
-      if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => track.stop())
-        localStreamRef.current = null
-      }
-
+      // Detach srcObject before closing the peer connection to avoid a brief
+      // "frozen last frame" artifact on the video elements.
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = null
+        wrtcLog('cleanupPeer', 'Local video srcObject detached')
       }
       if (remoteVideoRef.current) {
         remoteVideoRef.current.srcObject = null
+        wrtcLog('cleanupPeer', 'Remote video srcObject detached')
       }
+
+      // Close RTCPeerConnection (stops ICE/DTLS/SRTP resources).
+      if (pcRef.current) {
+        wrtcLog('cleanupPeer', `Closing RTCPeerConnection — connectionState: ${pcRef.current.connectionState}`)
+        closePeerConnectionAndSenders(pcRef.current)
+        pcRef.current = null
+      } else {
+        wrtcLog('cleanupPeer', 'RTCPeerConnection ref is null — already cleaned up or never created')
+      }
+
+      // Stop local media tracks — safety-net for any track not caught by the
+      // early stop in handleEndCall (e.g. if cleanupPeer is called directly from
+      // the unmount effect or partner_left handler without going through handleEndCall).
+      if (localStreamRef.current) {
+        wrtcLog('cleanupPeer', `Safety-net: stopping any live tracks in localStreamRef`)
+        stopMediaStreamTracks(localStreamRef.current)
+        localStreamRef.current = null
+      } else {
+        // Expected when handleEndCall already stopped tracks and cleanupPeer is
+        // the safety-net — or during the startCall pre-flight window.
+        wrtcLog('cleanupPeer', 'localStreamRef is null — camera/mic tracks already released or startCall pre-flight window')
+      }
+
       remoteStreamRef.current = null
 
-      // Clear pending candidates and signals
+      // Flush all buffered signals and ICE candidates so the next call starts
+      // from a clean state and does not accidentally process stale messages.
       pendingCandidatesRef.current = []
       pendingSignalsRef.current = []
+      signalProcessingRef.current = Promise.resolve()
       receivedPartnerChatIdsRef.current.clear()
 
-      // Note: State reset is handled by the caller (handleNext or partner_left handler)
-      // to ensure proper UI updates
+      wrtcLog('cleanupPeer', 'Peer teardown complete — all WebRTC resources released', 'PASS')
     } finally {
+      // Clear the guard asynchronously so any onclose events that fire
+      // synchronously during the cleanup above are still suppressed.
       queueMicrotask(() => {
         intentionalPeerCleanupRef.current = false
       })
@@ -1339,26 +1764,25 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   useEffect(() => {
     return () => {
       intentionalPeerCleanupRef.current = true
+      endCallRequestedRef.current = true
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
         wsRef.current.send(JSON.stringify({ type: 'leave' }))
       }
+      exitPictureInPictureIfActive()
       if (dataChannelRef.current) {
         try { dataChannelRef.current.close() } catch (_e) { /* ignore */ }
         dataChannelRef.current = null
       }
+      if (localVideoRef.current) localVideoRef.current.srcObject = null
+      if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null
       if (pcRef.current) {
-        try {
-          pcRef.current.getSenders().forEach(sender => { if (sender.track) sender.track.stop() })
-          pcRef.current.close()
-        } catch (_e) { /* ignore */ }
+        closePeerConnectionAndSenders(pcRef.current)
         pcRef.current = null
       }
       if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        stopMediaStreamTracks(localStreamRef.current)
         localStreamRef.current = null
       }
-      if (localVideoRef.current) localVideoRef.current.srcObject = null
-      if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null
       remoteStreamRef.current = null
       pendingCandidatesRef.current = []
       pendingSignalsRef.current = []
@@ -1372,14 +1796,19 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       return
     }
 
+    console.log('%c🔄 ⏩ [YOU → NEXT] You clicked Next — skipping to the next user...', 'color: #f59e0b; font-size: 13px; font-weight: bold')
     console.log('handleNext: Starting next request')
     isProcessingNextRef.current = true
+    // Capture the pending peer BEFORE nulling — if startCall was in-progress (as
+    // Initiator), this is the Responder who is currently stranded waiting for an offer
+    // that will never arrive.  We include this ID in the 'next' message so the server
+    // can send 'partner_left' to that peer and un-strand them.
+    const pendingPeerBeforeNext = pendingMatchPeerIdRef.current
     pendingMatchPeerIdRef.current = null
 
     // Store peer info before cleanup for disconnect message
     const previousPeerName = peerUsername || 'Partner'
     const previousPeerId = peerId
-    const previousPeerDbId = peerDbId
 
     // Reset state immediately to show "Connecting to someone..."
     isMatchedRef.current = false
@@ -1419,17 +1848,24 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     // Don't reset messages - keep chat history persistent
     // setMessages([]) - REMOVED to persist chat
 
-    // Optionally log disconnect to console, but avoid noisy chat messages
+    // Optionally log disconnect to console, but avoid noisy chat messages (no peer/db IDs)
     if (previousPeerId) {
-      console.log('Peer disconnected:', previousPeerName, previousPeerId, previousPeerDbId ? `(db: ${previousPeerDbId})` : '')
+      console.log('Peer disconnected:', previousPeerName || 'Peer')
     }
 
-    // Send next request to server
-    sendWs({ type: 'next' })
+    // Send next request to server.
+    // pendingPeerBeforeNext is the peer we were mid-setup with (Initiator had not yet
+    // sent an offer, or Responder was waiting for one).  Sending it lets the server
+    // dispatch 'partner_left' to that peer so they are not stranded indefinitely.
+    sendWs({
+      type: 'next',
+      ...(pendingPeerBeforeNext ? { pendingPeerId: pendingPeerBeforeNext } : {}),
+    })
 
     // Request new match after a short delay to ensure cleanup is complete
     setTimeout(() => {
       isProcessingNextRef.current = false
+      if (endCallRequestedRef.current) return
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
         console.log('handleNext: Sending ready request')
         sendReadyRequest()
@@ -1555,8 +1991,70 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   }
 
   function handleEndCall() {
+    console.group('%c📴 END CALL — Teardown Sequence', 'color:#ef4444;font-size:14px;font-weight:bold')
+
+    // ── Step 1: Mark call as ending ──────────────────────────────────────────
+    // Must happen first so every async guard (startCall, datachannel onclose,
+    // matched-message handler) sees the flag immediately and aborts.
+    console.log('[EndCall 1/5] Marking endCallRequested=true, clearing pendingMatch')
+    endCallRequestedRef.current = true
+    // Nulling pendingMatchPeerIdRef ensures any in-flight startCall hits
+    // throwIfMatchStale and aborts immediately without re-acquiring the camera.
+    pendingMatchPeerIdRef.current = null
+
+    // ── Step 2: Stop hardware tracks DIRECTLY & IMMEDIATELY ──────────────────
+    // Root-cause fix: we stop every track from the live stream ref BEFORE any
+    // other cleanup can null out localStreamRef or race with an async startCall.
+    // This is the definitive hardware release — cleanupPeer → stopMediaStreamTracks
+    // is a safety-net for any residual tracks, but this is the primary action.
+    const activeStream = localStreamRef.current
+    if (activeStream) {
+      const videoTracks = activeStream.getVideoTracks()
+      const audioTracks = activeStream.getAudioTracks()
+      console.log(
+        `[EndCall 2/5] Stopping ${videoTracks.length} video + ${audioTracks.length} audio track(s) — releasing camera & mic hardware`,
+      )
+      videoTracks.forEach((t) => {
+        const before = t.readyState
+        try {
+          t.stop()
+          console.log(`%c[EndCall]   ✅ VIDEO stopped — label: "${t.label}", ${before} → ${t.readyState}`, 'color:#22c55e')
+        } catch (err) {
+          console.error(`[EndCall]   ❌ VIDEO stop FAILED — label: "${t.label}":`, err)
+        }
+      })
+      audioTracks.forEach((t) => {
+        const before = t.readyState
+        try {
+          t.stop()
+          console.log(`%c[EndCall]   ✅ AUDIO stopped — label: "${t.label}", ${before} → ${t.readyState}`, 'color:#22c55e')
+        } catch (err) {
+          console.error(`[EndCall]   ❌ AUDIO stop FAILED — label: "${t.label}":`, err)
+        }
+      })
+    } else {
+      // This happens when End Call is pressed during the pre-flight teardown
+      // window inside startCall (getUserMedia not yet resolved).  The race check
+      // at line ~978 inside startCall will stop any newly-acquired tracks.
+      console.warn(
+        '[EndCall 2/5] localStreamRef is null — no active stream to stop directly. ' +
+        'If getUserMedia is in-flight, the startCall race-guard will stop those tracks.',
+      )
+    }
+
+    // ── Step 3: Detach video elements immediately ─────────────────────────────
+    console.log('[EndCall 3/5] Detaching video elements (srcObject → null)')
+    if (localVideoRef.current) localVideoRef.current.srcObject = null
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null
+
+    // ── Step 4: Signal server + full WebRTC teardown ──────────────────────────
+    console.log('[EndCall 4/5] Sending "leave" signal + tearing down peer connection')
     sendWs({ type: 'leave' })
     cleanupPeer()
+
+    // ── Step 5: Navigate away ─────────────────────────────────────────────────
+    console.log('[EndCall 5/5] Teardown complete → calling onEndCall (navigate to home)')
+    console.groupEnd()
     onEndCall()
   }
 
@@ -1567,17 +2065,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     const sender = pcRef.current.getSenders().find((s) => s.track?.kind === 'video')
     if (!sender) return
     try {
-      const params = sender.getParameters()
-      if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
-
-      // Read the actual capture height from the live track so the scale factor is
-      // always correct regardless of what resolution getUserMedia negotiated.
-      const actualCaptureHeight = (sender.track as MediaStreamTrack)?.getSettings()?.height ?? 720
-      params.encodings[0].scaleResolutionDownBy = Math.max(1, actualCaptureHeight / preset.height)
-      params.encodings[0].maxBitrate = preset.maxBitrate
-      params.encodings[0].maxFramerate = preset.frameRate
-
-      await sender.setParameters(params)
+      await applyVideoSenderEncoding(sender, {
+        height: preset.height,
+        frameRate: preset.frameRate,
+        maxBitrate: preset.maxBitrate,
+      })
     } catch (err) {
       console.error('Error applying local video quality:', err)
     }
@@ -1611,13 +2103,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       if (!pcRef.current) return
       try {
         const stats = await pcRef.current.getStats()
-        let bytesSent = 0
-        let bytesReceived = 0
-
-        stats.forEach((report) => {
-          if (report.type === 'outbound-rtp') bytesSent += report.bytesSent ?? 0
-          if (report.type === 'inbound-rtp') bytesReceived += report.bytesReceived ?? 0
-        })
+        const { bytesSent, bytesReceived } = sumRtpBytesFromStats(stats)
 
         const now = Date.now()
         if (prevStatsRef.current) {
