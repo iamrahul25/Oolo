@@ -1216,6 +1216,33 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           dataChannelRef.current = e.channel
           setupDataChannel(e.channel)
         }
+
+        // ── Offer-wait safety timeout ─────────────────────────────────────
+        // If the Initiator disappears before sending the SDP Offer (e.g. they
+        // clicked Next while their own startCall was still in-flight), the server
+        // may not send 'partner_left' for a pending match.  This timer detects
+        // the silent stall: if signalingState is still 'stable' after 12 s,
+        // no offer has arrived and we re-queue rather than waiting indefinitely.
+        const OFFER_WAIT_MS = 12_000
+        const offerWaitTimer = setTimeout(() => {
+          // Bail out if this match is already superseded or connection progressed.
+          if (pendingMatchPeerIdRef.current !== remotePeerId) return
+          if (pcRef.current !== pc) return
+          if (pc.signalingState !== 'stable') return
+          if (pc.connectionState === 'connected') return
+          wrtcWarn(
+            'Step 06 [R]: Offer-Wait Timeout',
+            `No SDP offer received within ${OFFER_WAIT_MS / 1000}s — Initiator likely bailed. Re-queuing.`,
+          )
+          releaseFailedMatchAndRequeue()
+        }, OFFER_WAIT_MS)
+
+        // Cancel the timer the moment the signaling state leaves 'stable' —
+        // either because an offer arrived (→ have-remote-offer) or because
+        // cleanupPeer called pc.close() (→ closed).
+        pc.onsignalingstatechange = () => {
+          if (pc.signalingState !== 'stable') clearTimeout(offerWaitTimer)
+        }
       }
 
       throwIfMatchStale(remotePeerId)
@@ -1739,6 +1766,11 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     console.log('%c🔄 ⏩ [YOU → NEXT] You clicked Next — skipping to the next user...', 'color: #f59e0b; font-size: 13px; font-weight: bold')
     console.log('handleNext: Starting next request')
     isProcessingNextRef.current = true
+    // Capture the pending peer BEFORE nulling — if startCall was in-progress (as
+    // Initiator), this is the Responder who is currently stranded waiting for an offer
+    // that will never arrive.  We include this ID in the 'next' message so the server
+    // can send 'partner_left' to that peer and un-strand them.
+    const pendingPeerBeforeNext = pendingMatchPeerIdRef.current
     pendingMatchPeerIdRef.current = null
 
     // Store peer info before cleanup for disconnect message
@@ -1788,8 +1820,14 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       console.log('Peer disconnected:', previousPeerName || 'Peer')
     }
 
-    // Send next request to server
-    sendWs({ type: 'next' })
+    // Send next request to server.
+    // pendingPeerBeforeNext is the peer we were mid-setup with (Initiator had not yet
+    // sent an offer, or Responder was waiting for one).  Sending it lets the server
+    // dispatch 'partner_left' to that peer so they are not stranded indefinitely.
+    sendWs({
+      type: 'next',
+      ...(pendingPeerBeforeNext ? { pendingPeerId: pendingPeerBeforeNext } : {}),
+    })
 
     // Request new match after a short delay to ensure cleanup is complete
     setTimeout(() => {
