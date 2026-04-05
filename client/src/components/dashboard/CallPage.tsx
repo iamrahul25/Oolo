@@ -1144,7 +1144,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
               'PASS',
             )
             break
-          case 'failed':
+          case 'failed': {
             wrtcError(
               'Step 25: DTLS/ICE FAILED',
               'ICE/DTLS failed — no media path. Triggering re-match.',
@@ -1164,6 +1164,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
               handleNextRef.current()
             })
             break
+          }
           case 'disconnected':
             wrtcWarn('Step 25: Connection State', 'Peer connection disconnected — waiting for ICE to recover')
             break
