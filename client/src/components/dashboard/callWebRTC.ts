@@ -257,16 +257,51 @@ export function createCallPeerConnection(): RTCPeerConnection {
 
 /**
  * Stops all tracks in a MediaStream, turning off the camera/mic indicator.
- * Safe to call with `null` (no-op).
+ * Safe to call with `null` (logs a warning and returns).
+ *
+ * Logs each track individually (kind, label, readyState before/after) so
+ * any failure to release hardware is immediately visible in the console.
  *
  * Call this whenever a stream is no longer needed to release the hardware
  * device as quickly as possible.
  */
 export function stopMediaStreamTracks(stream: MediaStream | null): void {
-  if (!stream) return
+  if (!stream) {
+    wrtcWarn('Media Cleanup', 'stopMediaStreamTracks called with null — no stream to release (camera/mic may already be free)')
+    return
+  }
   const tracks = stream.getTracks()
-  tracks.forEach((track) => track.stop())
-  wrtcLog('Media Cleanup', `Stopped ${tracks.length} track(s) and released hardware device`)
+  if (tracks.length === 0) {
+    wrtcWarn('Media Cleanup', 'Stream has 0 tracks — nothing to stop (stream was already empty)')
+    return
+  }
+  let videoStopped = 0
+  let audioStopped = 0
+  let errors = 0
+  tracks.forEach((track) => {
+    const before = track.readyState
+    try {
+      track.stop()
+      wrtcLog(
+        'Media Cleanup',
+        `${track.kind} track stopped — label: "${track.label}", ${before} → ${track.readyState}`,
+        'PASS',
+      )
+      if (track.kind === 'video') videoStopped++
+      else audioStopped++
+    } catch (err) {
+      wrtcError(
+        'Media Cleanup',
+        `Failed to stop ${track.kind} track "${track.label}": ${err instanceof Error ? err.message : String(err)}`,
+      )
+      errors++
+    }
+  })
+  if (errors > 0) {
+    wrtcError('Media Cleanup', `Hardware release PARTIAL — video stopped: ${videoStopped}, audio stopped: ${audioStopped}, errors: ${errors}`)
+  } else {
+    wrtcLog('Media Cleanup', `Hardware fully released — video: ${videoStopped} track(s), audio: ${audioStopped} track(s)`, 'PASS')
+  }
 }
 
 // ─── Picture-in-Picture ───────────────────────────────────────────────────────
@@ -289,12 +324,22 @@ export function exitPictureInPictureIfActive(): void {
 // ─── PeerConnection Teardown ──────────────────────────────────────────────────
 
 /**
- * Gracefully closes an `RTCPeerConnection` and all associated tracks.
+ * Gracefully closes an `RTCPeerConnection` and all associated sender tracks.
  *
  * Teardown order:
- *  1. Stop all transceivers (preferred — handles both sender and receiver tracks)
- *  2. Fallback: stop individual sender tracks for older browsers
- *  3. `pc.close()` — releases all ICE, DTLS, and SRTP resources
+ *  1. Capture all sender track references BEFORE stopping transceivers.
+ *     ⚠️  Critical: in modern Chrome, RTCRtpTransceiver.stop() clears
+ *     sender.track to null. Capturing refs first prevents losing them.
+ *  2. Stop transceivers (preferred — halts RTP flow on sender + receiver side).
+ *     Fallback for older browsers: stop sender/receiver tracks directly.
+ *  3. Explicitly stop the captured sender tracks (belt-and-suspenders — the
+ *     transceiver stop does NOT stop the underlying MediaStreamTrack in all
+ *     browser implementations).
+ *  4. `pc.close()` — releases all ICE, DTLS, and SRTP resources.
+ *
+ * NOTE: This function stops *sender* tracks only. Always call
+ * `stopMediaStreamTracks(localStream)` afterward to release all hardware
+ * tracks (including any not added to the peer connection).
  *
  * All errors are silently swallowed because the connection may already be in
  * a closed/failed state when this is called.
@@ -303,23 +348,51 @@ export function closePeerConnectionAndSenders(pc: RTCPeerConnection | null): voi
   if (!pc) return
   wrtcLog('PeerConnection Teardown', `connectionState: ${pc.connectionState}, signalingState: ${pc.signalingState}`)
   try {
-    // Stop all transceivers first — this cleanly halts media flow on both
-    // the sender and receiver side before closing the connection itself.
+    // ── Step 1: Capture sender track references BEFORE t.stop() clears them ──
+    // In modern Chrome, RTCRtpTransceiver.stop() sets sender.track = null,
+    // so the later "stop each sender" loop would find nothing to stop.
+    // Capturing track refs here makes the explicit stop in Step 3 reliable.
+    const capturedSenderTracks: MediaStreamTrack[] = []
+    for (const s of pc.getSenders()) {
+      if (s.track) capturedSenderTracks.push(s.track)
+    }
+    wrtcLog('PeerConnection Teardown', `Captured ${capturedSenderTracks.length} sender track(s) before transceiver shutdown`)
+
+    // ── Step 2: Stop transceivers — halts RTP/RTCP flow ──────────────────────
     for (const t of pc.getTransceivers()) {
       if (typeof t.stop === 'function') {
         try { t.stop() } catch { /* ignore per-transceiver errors */ }
       } else {
+        // Older browsers without transceiver.stop() — stop tracks directly.
         try {
           if (t.sender?.track) t.sender.track.stop()
           if (t.receiver?.track) t.receiver.track.stop()
         } catch { /* ignore */ }
       }
     }
-    pc.getSenders().forEach((sender) => {
-      if (sender.track) sender.track.stop()
+
+    // ── Step 3: Explicitly stop captured sender tracks ────────────────────────
+    // t.stop() in Step 2 may NOT stop the underlying MediaStreamTrack.
+    // Stopping the captured refs here guarantees hardware release at the
+    // RTCPeerConnection level (the caller should ALSO call stopMediaStreamTracks
+    // on the full local stream as a final safety net).
+    capturedSenderTracks.forEach((track) => {
+      if (track.readyState === 'ended') return // already stopped
+      try {
+        track.stop()
+        wrtcLog('PeerConnection Teardown', `Sender ${track.kind} track stopped — "${track.label}"`, 'PASS')
+      } catch (err) {
+        wrtcWarn('PeerConnection Teardown', `sender track.stop() failed: ${err instanceof Error ? err.message : String(err)}`)
+      }
     })
+
+    // ── Step 4: Close the RTCPeerConnection ───────────────────────────────────
     pc.close()
-    wrtcLog('PeerConnection Teardown', 'RTCPeerConnection closed and all senders stopped', 'PASS')
+    wrtcLog(
+      'PeerConnection Teardown',
+      `RTCPeerConnection closed — ${capturedSenderTracks.length} sender track(s) stopped`,
+      'PASS',
+    )
   } catch (err) {
     wrtcWarn('PeerConnection Teardown', err instanceof Error ? err.message : String(err))
   }

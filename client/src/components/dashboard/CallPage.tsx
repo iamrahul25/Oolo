@@ -975,9 +975,21 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       const stream = await getCallUserMediaStream()
 
       // Race condition: user pressed End/Next while getUserMedia was pending.
+      // This is the safety-net for the window where localStreamRef was null
+      // (pre-flight teardown) and handleEndCall couldn't directly stop tracks.
       if (endCallRequestedRef.current) {
-        stream.getTracks().forEach((t) => t.stop())
-        wrtcWarn('Step 01: Media Acquisition', 'End-call requested while getUserMedia was in-flight — releasing tracks')
+        const raceTracks = stream.getTracks()
+        raceTracks.forEach((t) => {
+          try { t.stop() } catch { /* ignore */ }
+        })
+        wrtcWarn(
+          'Step 01: Media Acquisition',
+          `End-call in-flight race — stopped ${raceTracks.length} track(s) from newly-acquired stream (camera/mic now released)`,
+        )
+        console.warn(
+          '[EndCall Race] getUserMedia resolved AFTER End Call was clicked — ' +
+          `stopped ${raceTracks.length} track(s) from the new stream. Camera/mic released.`,
+        )
         throw new MatchSetupCancelledError()
       }
       localStreamRef.current = stream
@@ -1676,35 +1688,55 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
    * suppressed even if it runs in the same task.
    */
   function cleanupPeer() {
-    wrtcLog('cleanupPeer', 'Tearing down peer connection, tracks, and data channel')
+    wrtcLog('cleanupPeer', 'Tearing down peer connection, tracks, data channel, and stream refs')
     intentionalPeerCleanupRef.current = true
     try {
+      // Exit PiP — some browsers keep the camera alive while PiP is active.
       exitPictureInPictureIfActive()
 
+      // Close data channel (SCTP association teardown).
       if (dataChannelRef.current) {
+        wrtcLog('cleanupPeer', 'Closing data channel')
         try {
           dataChannelRef.current.close()
-        } catch (_e) { /* ignore — channel may already be closed */ }
+          wrtcLog('cleanupPeer', 'Data channel closed', 'PASS')
+        } catch (_e) { wrtcWarn('cleanupPeer', 'Data channel already closed') }
         dataChannelRef.current = null
+      } else {
+        wrtcLog('cleanupPeer', 'Data channel ref is null — already cleaned up or never opened')
       }
 
       // Detach srcObject before closing the peer connection to avoid a brief
       // "frozen last frame" artifact on the video elements.
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = null
+        wrtcLog('cleanupPeer', 'Local video srcObject detached')
       }
       if (remoteVideoRef.current) {
         remoteVideoRef.current.srcObject = null
+        wrtcLog('cleanupPeer', 'Remote video srcObject detached')
       }
 
+      // Close RTCPeerConnection (stops ICE/DTLS/SRTP resources).
       if (pcRef.current) {
+        wrtcLog('cleanupPeer', `Closing RTCPeerConnection — connectionState: ${pcRef.current.connectionState}`)
         closePeerConnectionAndSenders(pcRef.current)
         pcRef.current = null
+      } else {
+        wrtcLog('cleanupPeer', 'RTCPeerConnection ref is null — already cleaned up or never created')
       }
 
+      // Stop local media tracks — safety-net for any track not caught by the
+      // early stop in handleEndCall (e.g. if cleanupPeer is called directly from
+      // the unmount effect or partner_left handler without going through handleEndCall).
       if (localStreamRef.current) {
+        wrtcLog('cleanupPeer', `Safety-net: stopping any live tracks in localStreamRef`)
         stopMediaStreamTracks(localStreamRef.current)
         localStreamRef.current = null
+      } else {
+        // Expected when handleEndCall already stopped tracks and cleanupPeer is
+        // the safety-net — or during the startCall pre-flight window.
+        wrtcLog('cleanupPeer', 'localStreamRef is null — camera/mic tracks already released or startCall pre-flight window')
       }
 
       remoteStreamRef.current = null
@@ -1716,7 +1748,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       signalProcessingRef.current = Promise.resolve()
       receivedPartnerChatIdsRef.current.clear()
 
-      wrtcLog('cleanupPeer', 'Peer teardown complete', 'PASS')
+      wrtcLog('cleanupPeer', 'Peer teardown complete — all WebRTC resources released', 'PASS')
     } finally {
       // Clear the guard asynchronously so any onclose events that fire
       // synchronously during the cleanup above are still suppressed.
@@ -1958,14 +1990,70 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   }
 
   function handleEndCall() {
-    // Mark ending first so any in-flight getUserMedia / datachannel close handlers
-    // cannot keep the camera stream alive or auto-navigate to the next user.
+    console.group('%c📴 END CALL — Teardown Sequence', 'color:#ef4444;font-size:14px;font-weight:bold')
+
+    // ── Step 1: Mark call as ending ──────────────────────────────────────────
+    // Must happen first so every async guard (startCall, datachannel onclose,
+    // matched-message handler) sees the flag immediately and aborts.
+    console.log('[EndCall 1/5] Marking endCallRequested=true, clearing pendingMatch')
     endCallRequestedRef.current = true
-    // Nulling pendingMatchPeerIdRef ensures any in-flight startCall hits throwIfMatchStale
-    // and aborts immediately without re-acquiring the camera.
+    // Nulling pendingMatchPeerIdRef ensures any in-flight startCall hits
+    // throwIfMatchStale and aborts immediately without re-acquiring the camera.
     pendingMatchPeerIdRef.current = null
+
+    // ── Step 2: Stop hardware tracks DIRECTLY & IMMEDIATELY ──────────────────
+    // Root-cause fix: we stop every track from the live stream ref BEFORE any
+    // other cleanup can null out localStreamRef or race with an async startCall.
+    // This is the definitive hardware release — cleanupPeer → stopMediaStreamTracks
+    // is a safety-net for any residual tracks, but this is the primary action.
+    const activeStream = localStreamRef.current
+    if (activeStream) {
+      const videoTracks = activeStream.getVideoTracks()
+      const audioTracks = activeStream.getAudioTracks()
+      console.log(
+        `[EndCall 2/5] Stopping ${videoTracks.length} video + ${audioTracks.length} audio track(s) — releasing camera & mic hardware`,
+      )
+      videoTracks.forEach((t) => {
+        const before = t.readyState
+        try {
+          t.stop()
+          console.log(`%c[EndCall]   ✅ VIDEO stopped — label: "${t.label}", ${before} → ${t.readyState}`, 'color:#22c55e')
+        } catch (err) {
+          console.error(`[EndCall]   ❌ VIDEO stop FAILED — label: "${t.label}":`, err)
+        }
+      })
+      audioTracks.forEach((t) => {
+        const before = t.readyState
+        try {
+          t.stop()
+          console.log(`%c[EndCall]   ✅ AUDIO stopped — label: "${t.label}", ${before} → ${t.readyState}`, 'color:#22c55e')
+        } catch (err) {
+          console.error(`[EndCall]   ❌ AUDIO stop FAILED — label: "${t.label}":`, err)
+        }
+      })
+    } else {
+      // This happens when End Call is pressed during the pre-flight teardown
+      // window inside startCall (getUserMedia not yet resolved).  The race check
+      // at line ~978 inside startCall will stop any newly-acquired tracks.
+      console.warn(
+        '[EndCall 2/5] localStreamRef is null — no active stream to stop directly. ' +
+        'If getUserMedia is in-flight, the startCall race-guard will stop those tracks.',
+      )
+    }
+
+    // ── Step 3: Detach video elements immediately ─────────────────────────────
+    console.log('[EndCall 3/5] Detaching video elements (srcObject → null)')
+    if (localVideoRef.current) localVideoRef.current.srcObject = null
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null
+
+    // ── Step 4: Signal server + full WebRTC teardown ──────────────────────────
+    console.log('[EndCall 4/5] Sending "leave" signal + tearing down peer connection')
     sendWs({ type: 'leave' })
     cleanupPeer()
+
+    // ── Step 5: Navigate away ─────────────────────────────────────────────────
+    console.log('[EndCall 5/5] Teardown complete → calling onEndCall (navigate to home)')
+    console.groupEnd()
     onEndCall()
   }
 
