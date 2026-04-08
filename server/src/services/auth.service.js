@@ -67,7 +67,10 @@ async function upsertUserFromGooglePayload(payload) {
   }
 }
 
-function signAppJwt(userRow) {
+/**
+ * Sign a short-lived access token (e.g. 1 hour).
+ */
+function signAccessJwt(userRow) {
   return jwt.sign(
     {
       sub: userRow.google_id,
@@ -77,7 +80,45 @@ function signAppJwt(userRow) {
       picture: userRow.picture,
     },
     JWT_SECRET,
-    { expiresIn: '7d' }
+    { expiresIn: '3d' }
+  )
+}
+
+/**
+ * Sign a long-lived refresh token (e.g. 30 days).
+ */
+function signRefreshJwt(userRow) {
+  return jwt.sign(
+    {
+      sub: userRow.google_id,
+      userId: userRow.id,
+    },
+    JWT_SECRET,
+    { expiresIn: '30d' }
+  )
+}
+
+/**
+ * Verify a refresh token and return the payload.
+ */
+function verifyRefreshJwt(token) {
+  try {
+    return jwt.verify(token, JWT_SECRET)
+  } catch (_e) {
+    return null
+  }
+}
+
+/**
+ * Save the refresh token to the database for a user.
+ */
+async function saveRefreshToken(userId, refreshToken) {
+  if (!process.env.DATABASE_URL || !userId) return
+  await withDbRetry(() =>
+    prisma.user.update({
+      where: { id: userId },
+      data: { refreshToken },
+    })
   )
 }
 
@@ -118,7 +159,10 @@ module.exports = {
   assertAuthConfig,
   verifyGoogleIdToken,
   upsertUserFromGooglePayload,
-  signAppJwt,
+  signAccessJwt,
+  signRefreshJwt,
+  verifyRefreshJwt,
+  saveRefreshToken,
   ensureUserIdFromDb,
 }
 

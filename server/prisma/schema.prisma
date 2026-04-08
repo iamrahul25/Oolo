@@ -25,6 +25,7 @@ model User {
   noOfUserRated    Int       @default(0) @map("no_of_user_rated")
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  refreshToken     String?   @map("refresh_token") @db.Text
 
   reportsMade       Report[]          @relation("ReporterRelation")
   reportsAgainst    Report[]          @relation("ReportedRelation")

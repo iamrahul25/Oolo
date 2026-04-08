@@ -64,6 +64,7 @@ export async function fetchBackendHealth(): Promise<BackendHealthResult> {
 }
 
 const TOKEN_KEY = 'oolo_auth_token'
+const REFRESH_TOKEN_KEY = 'oolo_refresh_token'
 const USER_KEY = 'oolo_auth_user'
 
 export interface AuthUser {
@@ -87,6 +88,14 @@ export function getStoredToken(): string | null {
   }
 }
 
+export function getStoredRefreshToken(): string | null {
+  try {
+    return localStorage.getItem(REFRESH_TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
 export function getStoredUser(): AuthUser | null {
   try {
     const raw = localStorage.getItem(USER_KEY)
@@ -97,8 +106,9 @@ export function getStoredUser(): AuthUser | null {
   }
 }
 
-export function setAuthSession(token: string, user: AuthUser): void {
+export function setAuthSession(token: string, refreshToken: string, user: AuthUser): void {
   localStorage.setItem(TOKEN_KEY, token)
+  localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken)
   localStorage.setItem(USER_KEY, JSON.stringify(user))
 }
 
@@ -108,20 +118,22 @@ export function setAuthSession(token: string, user: AuthUser): void {
  */
 export function updateStoredUser(updates: Partial<AuthUser>): void {
   const token = getStoredToken()
+  const refreshToken = getStoredRefreshToken()
   const current = getStoredUser()
-  if (!token || !current) return
-  setAuthSession(token, { ...current, ...updates })
+  if (!token || !refreshToken || !current) return
+  setAuthSession(token, refreshToken, { ...current, ...updates })
 }
 
 export function clearAuthSession(): void {
   localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem(REFRESH_TOKEN_KEY)
   localStorage.removeItem(USER_KEY)
 }
 
 /**
  * Exchange Google ID token (credential) for app JWT + user profile.
  */
-export async function signInWithGoogleCredential(credential: string): Promise<{ token: string; user: AuthUser }> {
+export async function signInWithGoogleCredential(credential: string): Promise<{ token: string; refreshToken: string; user: AuthUser }> {
   const base = getApiBaseUrl()
   const res = await fetch(`${base}/auth/google`, {
     method: 'POST',
@@ -132,9 +144,54 @@ export async function signInWithGoogleCredential(credential: string): Promise<{ 
     const err = await res.json().catch(() => ({}))
     throw new Error((err as { message?: string }).message || res.statusText || 'Sign-in failed')
   }
-  const data = (await res.json()) as { token: string; user: AuthUser }
-  setAuthSession(data.token, data.user)
+  const data = (await res.json()) as { token: string; refreshToken: string; user: AuthUser }
+  setAuthSession(data.token, data.refreshToken, data.user)
   return data
+}
+
+let isRefreshing = false
+let refreshSubscribers: ((token: string) => void)[] = []
+
+function subscribeTokenRefresh(cb: (token: string) => void) {
+  refreshSubscribers.push(cb)
+}
+
+function onRefreshed(token: string) {
+  refreshSubscribers.map((cb) => cb(token))
+  refreshSubscribers = []
+}
+
+/**
+ * Call the refresh endpoint to get a new access token pair.
+ */
+export async function refreshAccessToken(): Promise<string | null> {
+  const refreshToken = getStoredRefreshToken()
+  if (!refreshToken) return null
+
+  try {
+    const base = getApiBaseUrl()
+    const res = await fetch(`${base}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    })
+
+    if (!res.ok) {
+      clearAuthSession()
+      return null
+    }
+
+    const data = (await res.json()) as { token: string; refreshToken: string }
+    const user = getStoredUser()
+    if (user) {
+      setAuthSession(data.token, data.refreshToken, user)
+    }
+    return data.token
+  } catch (e) {
+    console.error('Failed to refresh token:', e)
+    clearAuthSession()
+    return null
+  }
 }
 
 /**
@@ -171,11 +228,53 @@ export async function saveOnboardingData(gender: string, country: string): Promi
 
 /**
  * Call a protected route with Bearer token (after Google sign-in).
+ * Now includes automatic retry on 401 by attempting a token refresh.
  */
 export async function fetchWithAuth(path: string, init?: RequestInit): Promise<Response> {
-  const token = getStoredToken()
   const base = getApiBaseUrl()
-  const headers = new Headers(init?.headers)
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  return fetch(`${base}${path.startsWith('/') ? path : '/' + path}`, { ...init, headers })
+  const url = `${base}${path.startsWith('/') ? path : '/' + path}`
+  
+  const getHeaders = (token: string | null) => {
+    const headers = new Headers(init?.headers)
+    if (token) headers.set('Authorization', `Bearer ${token}`)
+    return headers
+  }
+
+  const token = getStoredToken()
+  const res = await fetch(url, { ...init, headers: getHeaders(token) })
+
+  // If unauthorized and we have a refresh token, try to refresh
+  if (res.status === 401 && getStoredRefreshToken()) {
+    if (!isRefreshing) {
+      isRefreshing = true
+      const newToken = await refreshAccessToken()
+      isRefreshing = false
+      if (newToken) {
+        onRefreshed(newToken)
+      } else {
+        // Refresh failed, clear session and return original 401
+        clearAuthSession()
+        return res
+      }
+    }
+
+    // Wait for the refresh to complete if another request is already refreshing
+    const retryRes = await new Promise<Response>((resolve) => {
+      subscribeTokenRefresh(async (newToken) => {
+        resolve(fetch(url, { ...init, headers: getHeaders(newToken) }))
+      })
+      
+      // If refresh fails while we are waiting
+      setTimeout(() => {
+        if (isRefreshing) return // still refreshing
+        if (!getStoredToken()) {
+          resolve(res) // just return the original 401
+        }
+      }, 10000)
+    })
+    
+    return retryRes
+  }
+
+  return res
 }

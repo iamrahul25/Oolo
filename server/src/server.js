@@ -17,8 +17,11 @@ if (!process.env.ALLOWED_ORIGINS) {
 const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim())
 
 function verifyOrigin(origin) {
-  if (!origin) return true
-  return ALLOWED_ORIGINS.some((allowedOrigin) => {
+  if (!origin) {
+    log('Accepting connection with no origin (e.g. same-server request or non-browser client)', 'info')
+    return true
+  }
+  const isAllowed = ALLOWED_ORIGINS.some((allowedOrigin) => {
     if (allowedOrigin.includes('*')) {
       const pattern = allowedOrigin.replace(/\*/g, '.*')
       const regex = new RegExp(`^${pattern}$`)
@@ -26,6 +29,14 @@ function verifyOrigin(origin) {
     }
     return origin === allowedOrigin
   })
+
+  if (!isAllowed) {
+    log(`🚫 Origin REJECTED: ${origin}. Not in ALLOWED_ORIGINS: ${ALLOWED_ORIGINS.join(', ')}`, 'warning')
+  } else {
+    log(`✅ Origin accepted: ${origin}`, 'info')
+  }
+
+  return isAllowed
 }
 
 // Web Push VAPID

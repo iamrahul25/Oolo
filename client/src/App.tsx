@@ -202,7 +202,7 @@ export default function App() {
 
     socket.onopen = () => {
       if (!active) return
-      console.log('Connected to signaling server')
+      console.log(`[WebSocket] Connected to signaling server: ${SIGNALING_SERVER}`)
       setWs(socket)
     }
 
@@ -304,14 +304,14 @@ export default function App() {
       }
     }
 
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (!active) return
-      console.log('Disconnected from signaling server')
+      console.log(`[WebSocket] Disconnected from signaling server: ${SIGNALING_SERVER}. Code: ${event.code}, Reason: ${event.reason}`)
       setWs(null)
     }
 
     socket.onerror = (error: Event) => {
-      console.error('WebSocket error:', error)
+      console.error(`[WebSocket] Connection error with ${SIGNALING_SERVER}:`, error)
     }
 
     return () => {

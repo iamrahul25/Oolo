@@ -28,9 +28,9 @@ type MediaAccessModalKind = 'in_use' | 'permission' | 'generic'
 
 // Video quality presets
 const VIDEO_QUALITY_PRESETS = {
-  '240p':  { width: 426,  height: 240,  frameRate: 30, maxBitrate: 300_000   },
-  '480p':  { width: 640,  height: 480,  frameRate: 30, maxBitrate: 800_000   },
-  '720p':  { width: 1280, height: 720,  frameRate: 30, maxBitrate: 2_000_000 },
+  '240p': { width: 426, height: 240, frameRate: 30, maxBitrate: 300_000 },
+  '480p': { width: 640, height: 480, frameRate: 30, maxBitrate: 800_000 },
+  '720p': { width: 1280, height: 720, frameRate: 30, maxBitrate: 2_000_000 },
   '1080p': { width: 1920, height: 1080, frameRate: 30, maxBitrate: 5_000_000 },
 }
 
@@ -203,7 +203,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const isProcessingNextRef = useRef(false)
   /** When true, data channel `onclose` must not auto–Next (intentional cleanup / new call). */
   const intentionalPeerCleanupRef = useRef(false)
-  const handleNextRef = useRef<() => void>(() => {})
+  const handleNextRef = useRef<() => void>(() => { })
   const peerUsernameRef = useRef<string | null>(null)
   const isMatchedRef = useRef(false)
   const pendingSignalsRef = useRef<{ from: string; data: unknown }[]>([])
@@ -2198,366 +2198,355 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                     )}
                     {!gameOnMainScreen && (
                       <>
-                      {videoLayout === 'overlap' ? (
-                      <div
-                        ref={remoteVideoContainerRef}
-                        className={`w-full flex-1 min-h-0 rounded-2xl md:rounded-3xl overflow-hidden relative ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-200' : 'bg-[#050816]')
-                          }`}
-                      >
-                        {/* Remote video / connecting state */}
-                        {isConnected ? (
-                          <>
-                            <video
-                              ref={remoteVideoCallbackRef}
-                              autoPlay
-                              playsInline
-                              className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} ${isRemoteFlipped ? '-scale-x-100' : ''}`}
-                            />
-                            {!peerVideoEnabled && (
-                              <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
+                        {videoLayout === 'overlap' ? (
+                          <div
+                            ref={remoteVideoContainerRef}
+                            className={`w-full flex-1 min-h-0 rounded-2xl md:rounded-3xl overflow-hidden relative ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-200' : 'bg-[#050816]')
+                              }`}
+                          >
+                            {/* Remote video / connecting state */}
+                            {isConnected ? (
+                              <>
+                                <video
+                                  ref={remoteVideoCallbackRef}
+                                  autoPlay
+                                  playsInline
+                                  className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} ${isRemoteFlipped ? '-scale-x-100' : ''}`}
+                                />
+                                {!peerVideoEnabled && (
+                                  <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
+                                    <div className="text-center">
+                                      <VideoOff className="w-14 h-14 text-gray-400 mx-auto mb-3" />
+                                      <p className="text-gray-400 text-sm">Video Off</p>
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center">
                                 <div className="text-center">
-                                  <VideoOff className="w-14 h-14 text-gray-400 mx-auto mb-3" />
-                                  <p className="text-gray-400 text-sm">Video Off</p>
+                                  <div
+                                    className={`w-12 h-12 border-4 rounded-full animate-spin mx-auto mb-5 ${isLight
+                                      ? 'border-gray-200 border-t-[#1337ec]'
+                                      : 'border-gray-700 border-t-blue-400'
+                                      }`}
+                                  />
+                                  <p
+                                    className={`text-xl font-semibold mb-2 ${isLight ? 'text-gray-700' : 'text-gray-200'
+                                      }`}
+                                  >
+                                    Connecting to someone…
+                                  </p>
+                                  <p className={`text-sm ${isLight ? 'text-gray-400' : 'text-gray-500'}`}>
+                                    Please wait
+                                  </p>
                                 </div>
                               </div>
                             )}
-                          </>
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center">
-                            <div className="text-center">
-                              <div
-                                className={`w-12 h-12 border-4 rounded-full animate-spin mx-auto mb-5 ${isLight
-                                    ? 'border-gray-200 border-t-[#1337ec]'
-                                    : 'border-gray-700 border-t-blue-400'
-                                  }`}
-                              />
-                              <p
-                                className={`text-xl font-semibold mb-2 ${isLight ? 'text-gray-700' : 'text-gray-200'
-                                  }`}
-                              >
-                                Connecting to someone…
-                              </p>
-                              <p className={`text-sm ${isLight ? 'text-gray-400' : 'text-gray-500'}`}>
-                                Please wait
-                              </p>
-                            </div>
-                          </div>
-                        )}
 
-                        {/* ── Peer badge + mobile network speed (bottom-left) ── */}
-                        {!hideUserInfo && (peerUsername || isConnected) && (
-                          <div className="absolute bottom-3 left-3 z-10 flex flex-col items-start gap-1">
-                            {peerUsername && (
-                              <div
-                                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 shadow-sm ${
-                                  isLight
-                                    ? 'bg-white/90 backdrop-blur-sm'
-                                    : 'bg-slate-800/95 backdrop-blur-sm border border-slate-700'
-                                }`}
-                              >
-                                <span
-                                  className={`text-sm font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}
-                                >
-                                  {formatUserVideoLabel(peerUsername ?? 'Guest', false, peerDbId)}
-                                </span>
+                            {/* ── Peer badge + mobile network speed (bottom-left) ── */}
+                            {!hideUserInfo && (peerUsername || isConnected) && (
+                              <div className="absolute bottom-3 left-3 z-10 flex flex-col items-start gap-1">
+                                {peerUsername && (
+                                  <div
+                                    className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 shadow-sm ${isLight
+                                        ? 'bg-white/90 backdrop-blur-sm'
+                                        : 'bg-slate-800/95 backdrop-blur-sm border border-slate-700'
+                                      }`}
+                                  >
+                                    <span
+                                      className={`text-sm font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}
+                                    >
+                                      {formatUserVideoLabel(peerUsername ?? 'Guest', false, peerDbId)}
+                                    </span>
+                                  </div>
+                                )}
+                                {/* network speed badges removed */}
                               </div>
                             )}
+
                             {/* network speed badges removed */}
-                          </div>
-                        )}
 
-                        {/* network speed badges removed */}
-
-                        {!hideUserInfo && (
-                          <>
-                            {/* ── Flip remote video – moved to top-right ── */}
-                            <button
-                              type="button"
-                              onClick={() => setIsRemoteFlipped((prev) => !prev)}
-                              className={`absolute top-3 right-3 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
-                                isLight
-                                  ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
-                                  : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
-                              }`}
-                              title={isRemoteFlipped ? 'Unflip other video' : 'Flip other video'}
-                            >
-                              <FlipHorizontal2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
-                            </button>
-
-                            {/* ── PiP button – remote video (overlap layout) ── */}
-                            {document.pictureInPictureEnabled && isConnected && (
-                              <button
-                                type="button"
-                                onClick={toggleRemotePip}
-                                className={`absolute top-3 right-14 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
-                                  remotePipActive
-                                    ? isLight
-                                      ? 'bg-blue-100 text-[#1337ec] hover:bg-blue-200'
-                                      : 'bg-indigo-900/70 text-indigo-300 hover:bg-indigo-900 border border-indigo-500/50'
-                                    : isLight
-                                      ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
-                                      : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
-                                }`}
-                                title={remotePipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (peer)'}
-                              >
-                                <PictureInPicture2 className={`w-4 h-4 ${remotePipActive ? '' : isLight ? 'text-gray-700' : 'text-gray-200'}`} />
-                              </button>
-                            )}
-                          </>
-                        )}
-
-                        {/* ── Peer muted indicator ── */}
-                        {peerAudioMuted && isConnected && (
-                          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-red-500/90 backdrop-blur-sm rounded-full px-3 py-1.5">
-                            <MicOff className="w-3.5 h-3.5 text-white" />
-                            <span className="text-xs text-white font-medium">Muted</span>
-                          </div>
-                        )}
-
-                        {/* Floating moveable/resizable self-view (only when not in game-on-main mode) */}
-                        {!gameOnMainScreen && (
-                          <div
-                            ref={localVideoContainerRef}
-                            className={`absolute rounded-xl overflow-hidden shadow-lg border-2 border-white/50 cursor-move select-none touch-none z-20 ${isLight ? 'bg-gray-200' : 'bg-[#050816]'}`}
-                            style={{
-                              ...(localVideoPosition.x != null && localVideoPosition.y != null
-                                ? { left: localVideoPosition.x, top: localVideoPosition.y }
-                                : { left: 16, top: 16 }),
-                              width: localVideoSize.width ?? 200,
-                              height: localVideoSize.height ?? 150,
-                            }}
-                            onMouseDown={_handleDragStart}
-                            onTouchStart={_handleDragStart}
-                          >
-                            <video
-                              ref={localVideoCallbackRef}
-                              autoPlay
-                              muted
-                              playsInline
-                              className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} pointer-events-none ${isLocalFlipped ? '-scale-x-100' : ''}`}
-                            />
-                            {!videoEnabled && (
-                              <div className={`absolute inset-0 flex items-center justify-center pointer-events-none ${isLight ? 'bg-gray-200' : 'bg-[#050816]'}`}>
-                                <VideoOff className="w-8 h-8 text-gray-500" />
-                              </div>
-                            )}
                             {!hideUserInfo && (
                               <>
-                                <div className="absolute bottom-1 left-1 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[80%] pointer-events-none">
-                                  {formatUserVideoLabel(userName, true, localDbId)}
-                                </div>
+                                {/* ── Flip remote video – moved to top-right ── */}
                                 <button
                                   type="button"
-                                  className="absolute top-1 right-1 w-6 h-6 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer pointer-events-auto"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setIsLocalFlipped((prev) => !prev)
-                                  }}
-                                  title={isLocalFlipped ? 'Unflip your video' : 'Flip your video'}
+                                  onClick={() => setIsRemoteFlipped((prev) => !prev)}
+                                  className={`absolute top-3 right-3 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${isLight
+                                      ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
+                                      : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
+                                    }`}
+                                  title={isRemoteFlipped ? 'Unflip other video' : 'Flip other video'}
                                 >
-                                  <FlipHorizontal2 className="w-3 h-3 text-white" />
+                                  <FlipHorizontal2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
                                 </button>
-                                {document.pictureInPictureEnabled && (
+
+                                {/* ── PiP button – remote video (overlap layout) ── */}
+                                {document.pictureInPictureEnabled && isConnected && (
                                   <button
                                     type="button"
-                                    className={`absolute top-1 right-8 w-6 h-6 rounded-full flex items-center justify-center transition-colors cursor-pointer pointer-events-auto ${
-                                      localPipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
-                                    }`}
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      toggleLocalPip()
-                                    }}
-                                    title={localPipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (you)'}
+                                    onClick={toggleRemotePip}
+                                    className={`absolute top-3 right-14 z-10 w-9 h-9 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${remotePipActive
+                                        ? isLight
+                                          ? 'bg-blue-100 text-[#1337ec] hover:bg-blue-200'
+                                          : 'bg-indigo-900/70 text-indigo-300 hover:bg-indigo-900 border border-indigo-500/50'
+                                        : isLight
+                                          ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
+                                          : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
+                                      }`}
+                                    title={remotePipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (peer)'}
                                   >
-                                    <PictureInPicture2 className="w-3 h-3 text-white" />
+                                    <PictureInPicture2 className={`w-4 h-4 ${remotePipActive ? '' : isLight ? 'text-gray-700' : 'text-gray-200'}`} />
                                   </button>
                                 )}
                               </>
                             )}
-                            <div
-                              className="resize-handle absolute top-0 left-0 w-5 h-5 cursor-nw-resize flex items-start justify-start p-0.5 bg-black/40 hover:bg-black/60 rounded-br"
-                              onMouseDown={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'nw') }}
-                              onTouchStart={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'nw') }}
-                              aria-label="Resize"
-                            >
-                              <svg className="w-3 h-3 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M2 2H4V4H2V2ZM2 6H4V8H2V6ZM6 2H8V4H6V2ZM6 6H8V8H6V6ZM10 2H12V4H10V2Z" /></svg>
-                            </div>
-                            <div
-                              className="resize-handle absolute bottom-0 right-0 w-5 h-5 cursor-se-resize flex items-end justify-end p-0.5 bg-black/40 hover:bg-black/60 rounded-tl"
-                              onMouseDown={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'se') }}
-                              onTouchStart={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'se') }}
-                              aria-label="Resize"
-                            >
-                              <svg className="w-3 h-3 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M22 22H20V20H22V22ZM22 18H20V16H22V18ZM18 22H16V20H18V22ZM18 18H16V16H18V18ZM14 22H12V20H14V22Z" /></svg>
-                            </div>
-                          </div>
-                        )}
 
-                      </div>
-                      ) : (
-                      /* ── Split layout: side-by-side or top-bottom ── */
-                      <div
-                        ref={remoteVideoContainerRef}
-                        className={`w-full flex-1 min-h-0 overflow-hidden flex ${videoLayout === 'side-by-side' ? 'flex-row' : 'flex-col'} rounded-2xl md:rounded-3xl p-1.5 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-200' : 'bg-[#0a0a1a]')} ${isDraggingSplitDivider ? (videoLayout === 'side-by-side' ? 'cursor-col-resize' : 'cursor-row-resize') : ''}`}
-                        style={{ userSelect: isDraggingSplitDivider ? 'none' : undefined }}
-                      >
-                        {/* Remote video pane */}
-                        <div
-                          className={`relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-300' : 'bg-[#050816]')}`}
-                          style={{ flexBasis: `${splitRatio}%`, flexShrink: 0, flexGrow: 0 }}
-                        >
-                          {isConnected ? (
-                            <>
-                              <video
-                                ref={remoteVideoCallbackRef}
-                                autoPlay
-                                playsInline
-                                className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} ${isRemoteFlipped ? '-scale-x-100' : ''}`}
-                              />
-                              {!peerVideoEnabled && (
-                                <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
+                            {/* ── Peer muted indicator ── */}
+                            {peerAudioMuted && isConnected && (
+                              <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-red-500/90 backdrop-blur-sm rounded-full px-3 py-1.5">
+                                <MicOff className="w-3.5 h-3.5 text-white" />
+                                <span className="text-xs text-white font-medium">Muted</span>
+                              </div>
+                            )}
+
+                            {/* Floating moveable/resizable self-view (only when not in game-on-main mode) */}
+                            {!gameOnMainScreen && (
+                              <div
+                                ref={localVideoContainerRef}
+                                className={`absolute rounded-xl overflow-hidden shadow-lg border-2 border-white/50 cursor-move select-none touch-none z-20 ${isLight ? 'bg-gray-200' : 'bg-[#050816]'}`}
+                                style={{
+                                  ...(localVideoPosition.x != null && localVideoPosition.y != null
+                                    ? { left: localVideoPosition.x, top: localVideoPosition.y }
+                                    : { left: 16, top: 16 }),
+                                  width: localVideoSize.width ?? 200,
+                                  height: localVideoSize.height ?? 150,
+                                }}
+                                onMouseDown={_handleDragStart}
+                                onTouchStart={_handleDragStart}
+                              >
+                                <video
+                                  ref={localVideoCallbackRef}
+                                  autoPlay
+                                  muted
+                                  playsInline
+                                  className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} pointer-events-none ${isLocalFlipped ? '-scale-x-100' : ''}`}
+                                />
+                                {!videoEnabled && (
+                                  <div className={`absolute inset-0 flex items-center justify-center pointer-events-none ${isLight ? 'bg-gray-200' : 'bg-[#050816]'}`}>
+                                    <VideoOff className="w-8 h-8 text-gray-500" />
+                                  </div>
+                                )}
+                                {!hideUserInfo && (
+                                  <>
+                                    <div className="absolute bottom-1 left-1 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[80%] pointer-events-none">
+                                      {formatUserVideoLabel(userName, true, localDbId)}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      className="absolute top-1 right-1 w-6 h-6 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer pointer-events-auto"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setIsLocalFlipped((prev) => !prev)
+                                      }}
+                                      title={isLocalFlipped ? 'Unflip your video' : 'Flip your video'}
+                                    >
+                                      <FlipHorizontal2 className="w-3 h-3 text-white" />
+                                    </button>
+                                    {document.pictureInPictureEnabled && (
+                                      <button
+                                        type="button"
+                                        className={`absolute top-1 right-8 w-6 h-6 rounded-full flex items-center justify-center transition-colors cursor-pointer pointer-events-auto ${localPipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
+                                          }`}
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          toggleLocalPip()
+                                        }}
+                                        title={localPipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (you)'}
+                                      >
+                                        <PictureInPicture2 className="w-3 h-3 text-white" />
+                                      </button>
+                                    )}
+                                  </>
+                                )}
+                                <div
+                                  className="resize-handle absolute top-0 left-0 w-5 h-5 cursor-nw-resize flex items-start justify-start p-0.5 bg-black/40 hover:bg-black/60 rounded-br"
+                                  onMouseDown={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'nw') }}
+                                  onTouchStart={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'nw') }}
+                                  aria-label="Resize"
+                                >
+                                  <svg className="w-3 h-3 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M2 2H4V4H2V2ZM2 6H4V8H2V6ZM6 2H8V4H6V2ZM6 6H8V8H6V6ZM10 2H12V4H10V2Z" /></svg>
+                                </div>
+                                <div
+                                  className="resize-handle absolute bottom-0 right-0 w-5 h-5 cursor-se-resize flex items-end justify-end p-0.5 bg-black/40 hover:bg-black/60 rounded-tl"
+                                  onMouseDown={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'se') }}
+                                  onTouchStart={(e) => { e.stopPropagation(); _handleLocalResizeStart(e, 'se') }}
+                                  aria-label="Resize"
+                                >
+                                  <svg className="w-3 h-3 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M22 22H20V20H22V22ZM22 18H20V16H22V18ZM18 22H16V20H18V22ZM18 18H16V16H18V18ZM14 22H12V20H14V22Z" /></svg>
+                                </div>
+                              </div>
+                            )}
+
+                          </div>
+                        ) : (
+                          /* ── Split layout: side-by-side or top-bottom ── */
+                          <div
+                            ref={remoteVideoContainerRef}
+                            className={`w-full flex-1 min-h-0 overflow-hidden flex ${videoLayout === 'side-by-side' ? 'flex-row' : 'flex-col'} rounded-2xl md:rounded-3xl p-1.5 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-200' : 'bg-[#0a0a1a]')} ${isDraggingSplitDivider ? (videoLayout === 'side-by-side' ? 'cursor-col-resize' : 'cursor-row-resize') : ''}`}
+                            style={{ userSelect: isDraggingSplitDivider ? 'none' : undefined }}
+                          >
+                            {/* Remote video pane */}
+                            <div
+                              className={`relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-300' : 'bg-[#050816]')}`}
+                              style={{ flexBasis: `${splitRatio}%`, flexShrink: 0, flexGrow: 0 }}
+                            >
+                              {isConnected ? (
+                                <>
+                                  <video
+                                    ref={remoteVideoCallbackRef}
+                                    autoPlay
+                                    playsInline
+                                    className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} ${isRemoteFlipped ? '-scale-x-100' : ''}`}
+                                  />
+                                  {!peerVideoEnabled && (
+                                    <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
+                                      <div className="text-center">
+                                        <VideoOff className="w-10 h-10 text-gray-400 mx-auto mb-2" />
+                                        <p className="text-gray-400 text-sm">Video Off</p>
+                                      </div>
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center">
                                   <div className="text-center">
-                                    <VideoOff className="w-10 h-10 text-gray-400 mx-auto mb-2" />
-                                    <p className="text-gray-400 text-sm">Video Off</p>
+                                    <div className={`w-10 h-10 border-4 rounded-full animate-spin mx-auto mb-3 ${isLight ? 'border-gray-200 border-t-[#1337ec]' : 'border-gray-700 border-t-blue-400'}`} />
+                                    <p className={`text-base font-semibold ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>Connecting…</p>
                                   </div>
                                 </div>
                               )}
-                            </>
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <div className="text-center">
-                                <div className={`w-10 h-10 border-4 rounded-full animate-spin mx-auto mb-3 ${isLight ? 'border-gray-200 border-t-[#1337ec]' : 'border-gray-700 border-t-blue-400'}`} />
-                                <p className={`text-base font-semibold ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>Connecting…</p>
-                              </div>
-                            </div>
-                          )}
-                          {!hideUserInfo && peerUsername && (
-                            <div
-                              className={`absolute bottom-2 left-2 z-10 flex items-center gap-1.5 rounded-full px-2.5 py-1 shadow-sm ${
-                                isLight
-                                  ? 'bg-white/90 backdrop-blur-sm'
-                                  : 'bg-slate-800/95 backdrop-blur-sm border border-slate-700'
-                              }`}
-                            >
-                              <span className={`text-xs font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}>
-                                {formatUserVideoLabel(peerUsername ?? 'Guest', false, peerDbId)}
-                              </span>
-                            </div>
-                          )}
-                          {/* network speed badges removed */}
-                          {!hideUserInfo && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => setIsRemoteFlipped((prev) => !prev)}
-                                className={`absolute top-2 right-2 z-10 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
-                                  isLight
-                                    ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
-                                    : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
-                                }`}
-                                title={isRemoteFlipped ? 'Unflip other video' : 'Flip other video'}
-                              >
-                                <FlipHorizontal2 className={`w-3.5 h-3.5 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
-                              </button>
-                              {document.pictureInPictureEnabled && isConnected && (
-                                <button
-                                  type="button"
-                                  onClick={toggleRemotePip}
-                                  className={`absolute top-2 right-12 z-10 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${
-                                    remotePipActive
-                                      ? isLight
-                                        ? 'bg-blue-100 text-[#1337ec] hover:bg-blue-200'
-                                        : 'bg-indigo-900/70 text-indigo-300 hover:bg-indigo-900 border border-indigo-500/50'
-                                      : isLight
+                              {!hideUserInfo && peerUsername && (
+                                <div
+                                  className={`absolute bottom-2 left-2 z-10 flex items-center gap-1.5 rounded-full px-2.5 py-1 shadow-sm ${isLight
+                                      ? 'bg-white/90 backdrop-blur-sm'
+                                      : 'bg-slate-800/95 backdrop-blur-sm border border-slate-700'
+                                    }`}
+                                >
+                                  <span className={`text-xs font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}>
+                                    {formatUserVideoLabel(peerUsername ?? 'Guest', false, peerDbId)}
+                                  </span>
+                                </div>
+                              )}
+                              {/* network speed badges removed */}
+                              {!hideUserInfo && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setIsRemoteFlipped((prev) => !prev)}
+                                    className={`absolute top-2 right-2 z-10 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${isLight
                                         ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
                                         : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
-                                  }`}
-                                  title={remotePipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (peer)'}
-                                >
-                                  <PictureInPicture2
-                                    className={`w-3.5 h-3.5 ${remotePipActive ? '' : isLight ? 'text-gray-700' : 'text-gray-200'}`}
-                                  />
-                                </button>
+                                      }`}
+                                    title={isRemoteFlipped ? 'Unflip other video' : 'Flip other video'}
+                                  >
+                                    <FlipHorizontal2 className={`w-3.5 h-3.5 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
+                                  </button>
+                                  {document.pictureInPictureEnabled && isConnected && (
+                                    <button
+                                      type="button"
+                                      onClick={toggleRemotePip}
+                                      className={`absolute top-2 right-12 z-10 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition-colors cursor-pointer ${remotePipActive
+                                          ? isLight
+                                            ? 'bg-blue-100 text-[#1337ec] hover:bg-blue-200'
+                                            : 'bg-indigo-900/70 text-indigo-300 hover:bg-indigo-900 border border-indigo-500/50'
+                                          : isLight
+                                            ? 'bg-white/90 backdrop-blur-sm hover:bg-white'
+                                            : 'bg-slate-700 hover:bg-slate-600 border border-slate-600'
+                                        }`}
+                                      title={remotePipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (peer)'}
+                                    >
+                                      <PictureInPicture2
+                                        className={`w-3.5 h-3.5 ${remotePipActive ? '' : isLight ? 'text-gray-700' : 'text-gray-200'}`}
+                                      />
+                                    </button>
+                                  )}
+                                </>
                               )}
-                            </>
-                          )}
-                          {peerAudioMuted && isConnected && (
-                            <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-red-500/90 backdrop-blur-sm rounded-full px-2.5 py-1">
-                              <MicOff className="w-3 h-3 text-white" />
-                              <span className="text-xs text-white font-medium">Muted</span>
+                              {peerAudioMuted && isConnected && (
+                                <div className="absolute top-2 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-red-500/90 backdrop-blur-sm rounded-full px-2.5 py-1">
+                                  <MicOff className="w-3 h-3 text-white" />
+                                  <span className="text-xs text-white font-medium">Muted</span>
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
 
-                        {/* ── Draggable split divider ── */}
-                        <div
-                          className={`flex-shrink-0 flex items-center justify-center group transition-colors select-none touch-none z-10 ${
-                            videoLayout === 'side-by-side'
-                              ? 'w-2.5 cursor-col-resize hover:bg-[#1337ec]/15 active:bg-[#1337ec]/25'
-                              : 'h-2.5 cursor-row-resize hover:bg-[#1337ec]/15 active:bg-[#1337ec]/25'
-                          }`}
-                          onMouseDown={() => setIsDraggingSplitDivider(true)}
-                          onTouchStart={() => setIsDraggingSplitDivider(true)}
-                          title="Drag to resize"
-                        >
-                          <div className={`rounded-full transition-colors ${
-                            isDraggingSplitDivider
-                              ? 'bg-[#1337ec]'
-                              : isLight
-                                ? 'bg-gray-400/60 group-hover:bg-[#1337ec]/70'
-                                : 'bg-white/25 group-hover:bg-[#1337ec]/70'
-                          } ${videoLayout === 'side-by-side' ? 'w-0.5 h-10' : 'h-0.5 w-10'}`} />
-                        </div>
-
-                        {/* Local video pane */}
-                        <div className={`flex-1 relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-300' : 'bg-[#050816]')}`}>
-                          <video
-                            ref={localVideoCallbackRef}
-                            autoPlay
-                            muted
-                            playsInline
-                            className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} ${isLocalFlipped ? '-scale-x-100' : ''}`}
-                          />
-                          {!videoEnabled && (
+                            {/* ── Draggable split divider ── */}
                             <div
-                              className={`absolute inset-0 flex items-center justify-center ${
-                                isLight ? 'bg-gray-300' : 'bg-[#050816]'
-                              }`}
+                              className={`flex-shrink-0 flex items-center justify-center group transition-colors select-none touch-none z-10 ${videoLayout === 'side-by-side'
+                                  ? 'w-2.5 cursor-col-resize hover:bg-[#1337ec]/15 active:bg-[#1337ec]/25'
+                                  : 'h-2.5 cursor-row-resize hover:bg-[#1337ec]/15 active:bg-[#1337ec]/25'
+                                }`}
+                              onMouseDown={() => setIsDraggingSplitDivider(true)}
+                              onTouchStart={() => setIsDraggingSplitDivider(true)}
+                              title="Drag to resize"
                             >
-                              <VideoOff className="w-10 h-10 text-gray-500" />
+                              <div className={`rounded-full transition-colors ${isDraggingSplitDivider
+                                  ? 'bg-[#1337ec]'
+                                  : isLight
+                                    ? 'bg-gray-400/60 group-hover:bg-[#1337ec]/70'
+                                    : 'bg-white/25 group-hover:bg-[#1337ec]/70'
+                                } ${videoLayout === 'side-by-side' ? 'w-0.5 h-10' : 'h-0.5 w-10'}`} />
                             </div>
-                          )}
-                          {!hideUserInfo && (
-                            <>
-                              <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[70%]">
-                                {formatUserVideoLabel(userName, true, localDbId)}
-                              </div>
-                              {/* network speed badges removed */}
-                              <button
-                                type="button"
-                                className="absolute top-2 right-2 w-7 h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer"
-                                onClick={() => setIsLocalFlipped((prev) => !prev)}
-                                title={isLocalFlipped ? 'Unflip your video' : 'Flip your video'}
-                              >
-                                <FlipHorizontal2 className="w-3.5 h-3.5 text-white" />
-                              </button>
-                              {document.pictureInPictureEnabled && (
-                                <button
-                                  type="button"
-                                  className={`absolute top-2 right-11 w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                                    localPipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
-                                  }`}
-                                  onClick={toggleLocalPip}
-                                  title={localPipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (you)'}
+
+                            {/* Local video pane */}
+                            <div className={`flex-1 relative overflow-hidden rounded-xl md:rounded-2xl min-h-0 min-w-0 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-300' : 'bg-[#050816]')}`}>
+                              <video
+                                ref={localVideoCallbackRef}
+                                autoPlay
+                                muted
+                                playsInline
+                                className={`w-full h-full ${maintainAspectRatio ? 'object-contain' : 'object-cover'} ${isLocalFlipped ? '-scale-x-100' : ''}`}
+                              />
+                              {!videoEnabled && (
+                                <div
+                                  className={`absolute inset-0 flex items-center justify-center ${isLight ? 'bg-gray-300' : 'bg-[#050816]'
+                                    }`}
                                 >
-                                  <PictureInPicture2 className="w-3.5 h-3.5 text-white" />
-                                </button>
+                                  <VideoOff className="w-10 h-10 text-gray-500" />
+                                </div>
                               )}
-                            </>
-                          )}
-                        </div>
-                      </div>
-                      )}
+                              {!hideUserInfo && (
+                                <>
+                                  <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[70%]">
+                                    {formatUserVideoLabel(userName, true, localDbId)}
+                                  </div>
+                                  {/* network speed badges removed */}
+                                  <button
+                                    type="button"
+                                    className="absolute top-2 right-2 w-7 h-7 bg-black/50 hover:bg-black/70 rounded-full flex items-center justify-center transition-colors cursor-pointer"
+                                    onClick={() => setIsLocalFlipped((prev) => !prev)}
+                                    title={isLocalFlipped ? 'Unflip your video' : 'Flip your video'}
+                                  >
+                                    <FlipHorizontal2 className="w-3.5 h-3.5 text-white" />
+                                  </button>
+                                  {document.pictureInPictureEnabled && (
+                                    <button
+                                      type="button"
+                                      className={`absolute top-2 right-11 w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${localPipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
+                                        }`}
+                                      onClick={toggleLocalPip}
+                                      title={localPipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (you)'}
+                                    >
+                                      <PictureInPicture2 className="w-3.5 h-3.5 text-white" />
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        )}
 
                         {/* ── Controls bar – below video (desktop only) ── */}
                         <div className="hidden md:flex justify-center items-center gap-2 flex-shrink-0 py-1 px-1">
@@ -2575,7 +2564,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                   className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!audioEnabled
                                     ? 'bg-red-500 text-white hover:bg-red-600'
                                     : pillOn
-                                  }`}
+                                    }`}
                                   title={audioEnabled ? 'Mute' : 'Unmute'}
                                 >
                                   {audioEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
@@ -2587,7 +2576,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                   className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${!videoEnabled
                                     ? 'bg-red-500 text-white hover:bg-red-600'
                                     : pillOn
-                                  }`}
+                                    }`}
                                   title={videoEnabled ? 'Turn off video' : 'Turn on video'}
                                 >
                                   {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
@@ -2643,13 +2632,12 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                   onTouchStart={() => setIsDraggingMobileDivider(true)}
                   title="Drag to resize"
                 >
-                  <div className={`h-0.5 w-8 rounded-full transition-colors ${
-                    isDraggingMobileDivider
+                  <div className={`h-0.5 w-8 rounded-full transition-colors ${isDraggingMobileDivider
                       ? 'bg-[#1337ec]'
                       : isLight
                         ? 'bg-gray-300 group-hover:bg-gray-400'
                         : 'bg-slate-600 group-hover:bg-slate-500'
-                  }`}
+                    }`}
                   />
                 </div>
               )}
@@ -2690,15 +2678,13 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                   (zero-size clip) so games, ChatPanel, and video refs are not torn down. ── */}
               <div
                 ref={sidePanelClipRef}
-                className={`flex w-full flex-col min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden ${
-                  !isDesktopLayout && !mobilePanelOpen
+                className={`flex w-full flex-col min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden ${!isDesktopLayout && !mobilePanelOpen
                     ? 'flex-none h-0 max-h-0 overflow-hidden opacity-0 pointer-events-none gap-0 p-0'
                     : 'flex-1 md:flex-none gap-3'
-                } ${
-                  isDesktopLayout && isPanelCollapsed
+                  } ${isDesktopLayout && isPanelCollapsed
                     ? 'w-0 min-w-0 max-w-0 overflow-hidden opacity-0 pointer-events-none'
                     : ''
-                }`}
+                  }`}
                 style={{
                   minWidth: 0,
                   ...(isDesktopLayout
@@ -2749,9 +2735,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           <button
                             type="button"
                             onClick={toggleRemotePip}
-                            className={`absolute top-1 right-1 md:top-2 md:right-2 w-5 h-5 md:w-7 md:h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer z-10 ${
-                              remotePipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
-                            }`}
+                            className={`absolute top-1 right-1 md:top-2 md:right-2 w-5 h-5 md:w-7 md:h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer z-10 ${remotePipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
+                              }`}
                             title={remotePipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (peer)'}
                           >
                             <PictureInPicture2 className="w-2.5 h-2.5 md:w-3.5 md:h-3.5 text-white" />
@@ -2771,9 +2756,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         />
                         {!videoEnabled && (
                           <div
-                            className={`absolute inset-0 flex items-center justify-center ${
-                              isLight ? 'bg-gray-200' : 'bg-[#050816]'
-                            }`}
+                            className={`absolute inset-0 flex items-center justify-center ${isLight ? 'bg-gray-200' : 'bg-[#050816]'
+                              }`}
                           >
                             <VideoOff className="w-8 h-8 text-gray-500" />
                           </div>
@@ -2787,9 +2771,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               <button
                                 type="button"
                                 onClick={toggleLocalPip}
-                                className={`absolute top-1 right-1 md:top-2 md:right-2 w-5 h-5 md:w-7 md:h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer z-10 ${
-                                  localPipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
-                                }`}
+                                className={`absolute top-1 right-1 md:top-2 md:right-2 w-5 h-5 md:w-7 md:h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer z-10 ${localPipActive ? 'bg-indigo-500/80 hover:bg-indigo-500' : 'bg-black/50 hover:bg-black/70'
+                                  }`}
                                 title={localPipActive ? 'Exit picture-in-picture' : 'Picture-in-picture (you)'}
                               >
                                 <PictureInPicture2 className="w-2.5 h-2.5 md:w-3.5 md:h-3.5 text-white" />
@@ -2851,8 +2834,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       onReportPeer={() => setIsReportOpen(true)}
                     />
                   </div>
-                  </div>
                 </div>
+              </div>
 
             </div>
             {/* ── Mobile: control bar at bottom (hidden when mobile video fullscreen) ── */}
@@ -2863,9 +2846,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                   <button
                     type="button"
                     onClick={() => setIsMobileControlsCollapsed(prev => !prev)}
-                    className={`w-6 h-4 flex items-center justify-center rounded-full text-[10px] transition-colors ${
-                      isLight ? 'text-gray-500 hover:text-gray-700' : 'text-slate-300 hover:text-white'
-                    }`}
+                    className={`w-6 h-4 flex items-center justify-center rounded-full text-[10px] transition-colors ${isLight ? 'text-gray-500 hover:text-gray-700' : 'text-slate-300 hover:text-white'
+                      }`}
                     title={isMobileControlsCollapsed ? 'Show controls' : 'Hide controls'}
                   >
                     <svg
@@ -2883,67 +2865,65 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </div>
                 {!isMobileControlsCollapsed && (
                   <div
-                    className={`flex flex-wrap items-center justify-center gap-2 py-3 px-2 ${
-                      isLight ? 'bg-gray-100' : 'bg-[#0f172a] border-t border-slate-800'
-                    }`}
+                    className={`flex flex-wrap items-center justify-center gap-2 py-3 px-2 ${isLight ? 'bg-gray-100' : 'bg-[#0f172a] border-t border-slate-800'
+                      }`}
                   >
                     {/* Mute toggle */}
                     <button
-                  onClick={toggleAudio}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!audioEnabled
-                      ? 'bg-red-500 text-white hover:bg-red-600'
-                      : isLight
-                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                        : 'bg-slate-700 text-gray-200 hover:bg-slate-600'
-                    }`}
-                  title={audioEnabled ? 'Mute' : 'Unmute'}
-                >
-                  {audioEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-                </button>
+                      onClick={toggleAudio}
+                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!audioEnabled
+                        ? 'bg-red-500 text-white hover:bg-red-600'
+                        : isLight
+                          ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                          : 'bg-slate-700 text-gray-200 hover:bg-slate-600'
+                        }`}
+                      title={audioEnabled ? 'Mute' : 'Unmute'}
+                    >
+                      {audioEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                    </button>
 
-                {/* Video toggle */}
-                <button
-                  onClick={toggleVideo}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!videoEnabled
-                      ? 'bg-red-500 text-white hover:bg-red-600'
-                      : isLight
-                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                        : 'bg-slate-700 text-gray-200 hover:bg-slate-600'
-                    }`}
-                  title={videoEnabled ? 'Turn off video' : 'Turn on video'}
-                >
-                  {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
-                </button>
+                    {/* Video toggle */}
+                    <button
+                      onClick={toggleVideo}
+                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!videoEnabled
+                        ? 'bg-red-500 text-white hover:bg-red-600'
+                        : isLight
+                          ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                          : 'bg-slate-700 text-gray-200 hover:bg-slate-600'
+                        }`}
+                      title={videoEnabled ? 'Turn off video' : 'Turn on video'}
+                    >
+                      {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    // Only open the sheet; keep last tab (from state / localStorage) — do not force Settings
-                    setMobilePanelOpen(true)
-                  }}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                    !isDesktopLayout && mobilePanelOpen && sidePanelTab === 'settings'
-                      ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5]'
-                      : isLight
-                        ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                        : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
-                  }`}
-                  title="Open panel (Chat, Game, Peer, Settings)"
-                >
-                  <Settings2 className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={handleEndCall}
-                  className="w-10 h-10 rounded-full flex items-center justify-center bg-red-500 text-white hover:bg-red-600 transition-colors cursor-pointer"
-                  title="End"
-                >
-                  <PhoneOff className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={handleNext}
-                  disabled={isConnecting && !matched}
-                  className="w-10 h-10 rounded-full flex items-center justify-center bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white transition-colors cursor-pointer"
-                  title="Next"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // Only open the sheet; keep last tab (from state / localStorage) — do not force Settings
+                        setMobilePanelOpen(true)
+                      }}
+                      className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'settings'
+                          ? 'bg-[#1337ec] text-white hover:bg-[#0f2bb5]'
+                          : isLight
+                            ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                            : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
+                        }`}
+                      title="Open panel (Chat, Game, Peer, Settings)"
+                    >
+                      <Settings2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={handleEndCall}
+                      className="w-10 h-10 rounded-full flex items-center justify-center bg-red-500 text-white hover:bg-red-600 transition-colors cursor-pointer"
+                      title="End"
+                    >
+                      <PhoneOff className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={handleNext}
+                      disabled={isConnecting && !matched}
+                      className="w-10 h-10 rounded-full flex items-center justify-center bg-[#1337ec] hover:bg-[#0f2bb5] active:bg-[#0c228a] disabled:opacity-50 disabled:cursor-not-allowed text-white transition-colors cursor-pointer"
+                      title="Next"
                     >
                       <SkipForward className="w-4 h-4" />
                     </button>
