@@ -183,7 +183,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const remoteVideoRef = useRef(null)
   const remoteStreamRef = useRef(null) // keep stream so we can reattach when video element moves (e.g. to right column)
 
-  // Stable callback refs — using useCallback so the function identity never changes between renders.
+  // Stable callback refs � using useCallback so the function identity never changes between renders.
   // If inline arrow functions were used instead, React would call the old ref with null and the new ref
   // with the element on every re-render, causing srcObject to be reassigned and the video to flicker.
   const remoteVideoCallbackRef = useCallback((el: HTMLVideoElement | null) => {
@@ -201,7 +201,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const wsRef = useRef(ws)
   const pendingCandidatesRef = useRef<unknown[]>([])
   const isProcessingNextRef = useRef(false)
-  /** When true, data channel `onclose` must not auto–Next (intentional cleanup / new call). */
+  /** When true, data channel `onclose` must not auto�Next (intentional cleanup / new call). */
   const intentionalPeerCleanupRef = useRef(false)
   const handleNextRef = useRef<() => void>(() => { })
   const peerUsernameRef = useRef<string | null>(null)
@@ -209,6 +209,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const pendingSignalsRef = useRef<{ from: string; data: unknown }[]>([])
   /** Server match id while camera/WebRTC is still starting; cleared when call is live or aborted. */
   const pendingMatchPeerIdRef = useRef<string | null>(null)
+  /** Bumped on next / partner_left / new match so stale requeue timers no-op. */
+  const matchGenerationRef = useRef(0)
+  const requeueTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const gameMessageHandlerRef = useRef<((msg: unknown) => void) | null>(null)
 
   const [mediaAccessModalKind, setMediaAccessModalKind] = useState<MediaAccessModalKind | null>(null)
@@ -231,6 +234,30 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       wsRef.current.send(JSON.stringify(getReadyPayload()))
     }
   }
+
+  function cancelPendingRequeue() {
+    if (requeueTimeoutRef.current !== null) {
+      clearTimeout(requeueTimeoutRef.current)
+      requeueTimeoutRef.current = null
+    }
+  }
+
+  /** Schedule a ready only if this generation is still current and no match setup is in flight. */
+  function scheduleRequeue(delayMs = 0) {
+    cancelPendingRequeue()
+    const generation = matchGenerationRef.current
+    requeueTimeoutRef.current = setTimeout(() => {
+      requeueTimeoutRef.current = null
+      if (generation !== matchGenerationRef.current) return
+      if (isMatchedRef.current) return
+      if (pendingMatchPeerIdRef.current) return
+      if (isProcessingNextRef.current) return
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        sendReadyRequest()
+      }
+    }, delayMs)
+  }
+
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
@@ -390,7 +417,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [activeGameDescriptor, setActiveGameDescriptor] = useState<ActiveGameDescriptor | null>(null)
   const leftColumnRef = useRef(null)
 
-  const emojis = ['😊', '😂', '❤️', '👍', '👋', '🎉', '😎', '🔥', '✨', '💯', '😍', '🤔', '😢', '😮', '👏', '🙌']
+  const emojis = ['??', '??', '??', '??', '??', '??', '??', '??', '?', '??', '??', '??', '??', '??', '??', '??']
 
   // Fallback: reattach streams after layout switch in case callback ref fired before stream was ready
   useEffect(() => {
@@ -610,18 +637,27 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     const handleMessage = (ev) => {
       const msg = JSON.parse(ev.data)
 
+      if (msg.type === 'next_ok') {
+        // Server finished unpairing; local cleanup already done in handleNext � join queue now.
+        isProcessingNextRef.current = false
+        cancelPendingRequeue()
+        if (!isMatchedRef.current && !pendingMatchPeerIdRef.current) {
+          console.log('handleNext: next_ok received, sending ready')
+          sendReadyRequest()
+        }
+        return
+      }
+
       if (msg.type === 'matched') {
-        // Only process match if we're not processing a next request
+        // Accept match only when we are eligible (not mid-Next before next_ok).
+        // After Fix A, matched should only arrive after we sent ready post-next_ok.
         if (isProcessingNextRef.current) {
-          // If we're processing next, ignore this match and requeue ourselves
-          setTimeout(() => {
-            if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
-              sendReadyRequest()
-            }
-          }, 100)
+          console.warn('Ignoring matched � still waiting for next_ok')
           return
         }
 
+        cancelPendingRequeue()
+        matchGenerationRef.current += 1
         pendingMatchPeerIdRef.current = msg.peerId
         setIsConnecting(true)
 
@@ -673,6 +709,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
 
       if (msg.type === 'partner_left') {
+        cancelPendingRequeue()
+        matchGenerationRef.current += 1
         pendingMatchPeerIdRef.current = null
         // Reset state immediately to show "Connecting to someone..."
         isMatchedRef.current = false
@@ -698,12 +736,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         // Clean up the peer connection
         cleanupPeer()
 
-        // Requeue ourselves by sending 'ready' (not 'next' since we didn't initiate the disconnect)
-        setTimeout(() => {
-          if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
-            sendReadyRequest()
-          }
-        }, 500)
+        // Requeue after local cleanup; generation guard prevents stale timers from
+        // sending ready while a newer match setup is already in progress.
+        scheduleRequeue(100)
       }
 
       if (msg.type === 'force_end_call') {
@@ -719,6 +754,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
   useEffect(() => {
     return () => {
+      cancelPendingRequeue()
       cleanupPeer()
     }
   }, [])
@@ -765,6 +801,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   }
 
   function releaseFailedMatchAndRequeue() {
+    cancelPendingRequeue()
+    matchGenerationRef.current += 1
     pendingMatchPeerIdRef.current = null
     cleanupPeer()
     pendingSignalsRef.current = []
@@ -788,11 +826,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     setPeerVideoEnabled(true)
     setAudioEnabled(true)
     setVideoEnabled(true)
-    setTimeout(() => {
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
-        sendReadyRequest()
-      }
-    }, 500)
+    scheduleRequeue(100)
   }
 
   /** End match + leave queue without re-`ready` (avoids getUserMedia loop when camera is stuck busy). */
@@ -840,7 +874,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       throw new MatchSetupCancelledError()
     }
 
-    // Clean up any existing connection first (suppress data-channel onclose → auto-next)
+    // Clean up any existing connection first (suppress data-channel onclose ? auto-next)
     intentionalPeerCleanupRef.current = true
     try {
       if (dataChannelRef.current) {
@@ -1156,7 +1190,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           }
           return
         }
-        // Parsed JSON but unknown type — do not append as chat (avoids duplicates / noise)
+        // Parsed JSON but unknown type � do not append as chat (avoids duplicates / noise)
         return
       } catch {
         const senderName = peerUsernameRef.current || 'Partner'
@@ -1188,7 +1222,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         return
       }
 
-      appendSystem('Partner disconnected — finding someone new.')
+      appendSystem('Partner disconnected � finding someone new.')
       queueMicrotask(() => {
         if (intentionalPeerCleanupRef.current || !isMatchedRef.current || isProcessingNextRef.current) {
           return
@@ -1373,6 +1407,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
 
     console.log('handleNext: Starting next request')
+    cancelPendingRequeue()
+    matchGenerationRef.current += 1
     isProcessingNextRef.current = true
     pendingMatchPeerIdRef.current = null
 
@@ -1424,17 +1460,21 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       console.log('Peer disconnected:', previousPeerName, previousPeerId, previousPeerDbId ? `(db: ${previousPeerDbId})` : '')
     }
 
-    // Send next request to server
+    // Ordered handshake: server unpairs + sends next_ok; only then do we send ready.
     sendWs({ type: 'next' })
 
-    // Request new match after a short delay to ensure cleanup is complete
-    setTimeout(() => {
+    // Safety: if next_ok never arrives, still rejoin the queue.
+    const nextGeneration = matchGenerationRef.current
+    requeueTimeoutRef.current = setTimeout(() => {
+      requeueTimeoutRef.current = null
+      if (nextGeneration !== matchGenerationRef.current) return
+      if (!isProcessingNextRef.current) return
+      console.warn('handleNext: next_ok timed out, sending ready anyway')
       isProcessingNextRef.current = false
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
-        console.log('handleNext: Sending ready request')
+      if (!isMatchedRef.current && !pendingMatchPeerIdRef.current) {
         sendReadyRequest()
       }
-    }, 500)
+    }, 3000)
   }
 
   handleNextRef.current = handleNext
@@ -1583,7 +1623,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }
 
-  // Called when the user picks a quality — requests the PEER to send at that quality
+  // Called when the user picks a quality � requests the PEER to send at that quality
   function changeVideoQuality(quality: VideoQuality) {
     videoQualityRef.current = quality
     setVideoQuality(quality)
@@ -2132,12 +2172,12 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           minHeight: 0,
         }}
       >
-        {/* ── Main white card ── */}
+        {/* ?? Main white card ?? */}
         <div
           className={`h-full flex flex-col overflow-hidden ${isLight ? 'bg-white shadow-md' : 'bg-[#020617] shadow-2xl border border-slate-800'
             }`}
         >
-          {/* ── Navigation bar (visibility controlled only by setting) ── */}
+          {/* ?? Navigation bar (visibility controlled only by setting) ?? */}
           {!hideNavBar && (
             <DashboardNav
               onlineCount={onlineCount}
@@ -2159,13 +2199,13 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             />
           )}
 
-          {/* ── Body: video + self-view/chat (stacked on mobile, side-by-side on desktop) ── */}
+          {/* ?? Body: video + self-view/chat (stacked on mobile, side-by-side on desktop) ?? */}
           <div
             ref={containerRef}
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
             <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 pt-2 px-2 pb-0 md:pt-3 md:px-3 md:pb-2 min-h-0 overflow-hidden relative">
-              {/* ── Left: main area (remote video when no game on main; game rendered here when game on main) ── */}
+              {/* ?? Left: main area (remote video when no game on main; game rendered here when game on main) ?? */}
               {(() => {
                 const activeGameForMain = gameOnMainScreen ? activeGameDescriptor : null
                 return (
@@ -2235,7 +2275,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                     className={`text-xl font-semibold mb-2 ${isLight ? 'text-gray-700' : 'text-gray-200'
                                       }`}
                                   >
-                                    Connecting to someone…
+                                    Connecting to someone�
                                   </p>
                                   <p className={`text-sm ${isLight ? 'text-gray-400' : 'text-gray-500'}`}>
                                     Please wait
@@ -2244,7 +2284,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               </div>
                             )}
 
-                            {/* ── Peer badge + mobile network speed (bottom-left) ── */}
+                            {/* ?? Peer badge + mobile network speed (bottom-left) ?? */}
                             {!hideUserInfo && (peerUsername || isConnected) && (
                               <div className="absolute bottom-3 left-3 z-10 flex flex-col items-start gap-1">
                                 {peerUsername && (
@@ -2269,7 +2309,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
                             {!hideUserInfo && (
                               <>
-                                {/* ── Flip remote video – moved to top-right ── */}
+                                {/* ?? Flip remote video � moved to top-right ?? */}
                                 <button
                                   type="button"
                                   onClick={() => setIsRemoteFlipped((prev) => !prev)}
@@ -2282,7 +2322,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                   <FlipHorizontal2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
                                 </button>
 
-                                {/* ── PiP button – remote video (overlap layout) ── */}
+                                {/* ?? PiP button � remote video (overlap layout) ?? */}
                                 {document.pictureInPictureEnabled && isConnected && (
                                   <button
                                     type="button"
@@ -2303,7 +2343,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               </>
                             )}
 
-                            {/* ── Peer muted indicator ── */}
+                            {/* ?? Peer muted indicator ?? */}
                             {peerAudioMuted && isConnected && (
                               <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-red-500/90 backdrop-blur-sm rounded-full px-3 py-1.5">
                                 <MicOff className="w-3.5 h-3.5 text-white" />
@@ -2391,7 +2431,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
                           </div>
                         ) : (
-                          /* ── Split layout: side-by-side or top-bottom ── */
+                          /* ?? Split layout: side-by-side or top-bottom ?? */
                           <div
                             ref={remoteVideoContainerRef}
                             className={`w-full flex-1 min-h-0 overflow-hidden flex ${videoLayout === 'side-by-side' ? 'flex-row' : 'flex-col'} rounded-2xl md:rounded-3xl p-1.5 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-200' : 'bg-[#0a0a1a]')} ${isDraggingSplitDivider ? (videoLayout === 'side-by-side' ? 'cursor-col-resize' : 'cursor-row-resize') : ''}`}
@@ -2423,7 +2463,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                 <div className="w-full h-full flex items-center justify-center">
                                   <div className="text-center">
                                     <div className={`w-10 h-10 border-4 rounded-full animate-spin mx-auto mb-3 ${isLight ? 'border-gray-200 border-t-[#1337ec]' : 'border-gray-700 border-t-blue-400'}`} />
-                                    <p className={`text-base font-semibold ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>Connecting…</p>
+                                    <p className={`text-base font-semibold ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>Connecting�</p>
                                   </div>
                                 </div>
                               )}
@@ -2482,7 +2522,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               )}
                             </div>
 
-                            {/* ── Draggable split divider ── */}
+                            {/* ?? Draggable split divider ?? */}
                             <div
                               className={`flex-shrink-0 flex items-center justify-center group transition-colors select-none touch-none z-10 ${videoLayout === 'side-by-side'
                                   ? 'w-2.5 cursor-col-resize hover:bg-[#1337ec]/15 active:bg-[#1337ec]/25'
@@ -2548,7 +2588,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           </div>
                         )}
 
-                        {/* ── Controls bar – below video (desktop only) ── */}
+                        {/* ?? Controls bar � below video (desktop only) ?? */}
                         <div className="hidden md:flex justify-center items-center gap-2 flex-shrink-0 py-1 px-1">
                           {(() => {
                             const pillLight =
@@ -2582,7 +2622,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                   {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
                                 </button>
 
-                                {/* Fullscreen – moved to bottom controls */}
+                                {/* Fullscreen � moved to bottom controls */}
                                 <button
                                   onClick={handleFullscreenClick}
                                   className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${pillOn}`}
@@ -2624,7 +2664,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 )
               })()}
 
-              {/* ── Draggable divider (mobile only): show only when panel is open ── */}
+              {/* ?? Draggable divider (mobile only): show only when panel is open ?? */}
               {!isDesktopLayout && mobilePanelOpen && (
                 <div
                   className="md:hidden flex-shrink-0 h-1 cursor-row-resize flex items-center justify-center group hover:bg-[#1337ec]/10 active:bg-[#1337ec]/20 transition-colors select-none touch-none"
@@ -2642,7 +2682,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </div>
               )}
 
-              {/* ── Draggable / collapsible divider (desktop only) ── */}
+              {/* ?? Draggable / collapsible divider (desktop only) ?? */}
               <div
                 className="hidden md:flex flex-shrink-0 w-2 items-center justify-center group cursor-col-resize hover:bg-[#1337ec]/10 active:bg-[#1337ec]/20 transition-colors select-none touch-none"
                 onMouseDown={() => setIsDraggingPanelDivider(true)}
@@ -2674,8 +2714,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </div>
               </div>
 
-              {/* ── Right column: chat/game (+ game-on-main PiP videos). Always mounted on mobile & desktop when closed/collapsed
-                  (zero-size clip) so games, ChatPanel, and video refs are not torn down. ── */}
+              {/* ?? Right column: chat/game (+ game-on-main PiP videos). Always mounted on mobile & desktop when closed/collapsed
+                  (zero-size clip) so games, ChatPanel, and video refs are not torn down. ?? */}
               <div
                 ref={sidePanelClipRef}
                 className={`flex w-full flex-col min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden ${!isDesktopLayout && !mobilePanelOpen
@@ -2838,7 +2878,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
               </div>
 
             </div>
-            {/* ── Mobile: control bar at bottom (hidden when mobile video fullscreen) ── */}
+            {/* ?? Mobile: control bar at bottom (hidden when mobile video fullscreen) ?? */}
             {(!isDesktopLayout && mobileVideoFullscreen) ? null : (
               <div className="md:hidden flex-shrink-0">
                 {/* Collapse toggle */}
@@ -2899,7 +2939,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                     <button
                       type="button"
                       onClick={() => {
-                        // Only open the sheet; keep last tab (from state / localStorage) — do not force Settings
+                        // Only open the sheet; keep last tab (from state / localStorage) � do not force Settings
                         setMobilePanelOpen(true)
                       }}
                       className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'settings'

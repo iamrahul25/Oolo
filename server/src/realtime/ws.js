@@ -29,6 +29,35 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry,
   const pairs = new Map() // wsId -> peerWsId
   const pushSubscriptions = new Map() // wsId -> subscription
   const pushSubscriptionOwners = new Map() // wsId -> dbUserId (if known)
+  /** After Next, briefly avoid rematching the same two wsIds (ms). */
+  const REMATCH_BLOCK_MS = 5000
+  const rematchBlocks = new Map() // wsId -> Map(peerWsId -> expiryMs)
+
+  function blockRematch(a, b) {
+    if (!a || !b) return
+    const expiry = Date.now() + REMATCH_BLOCK_MS
+    if (!rematchBlocks.has(a)) rematchBlocks.set(a, new Map())
+    if (!rematchBlocks.has(b)) rematchBlocks.set(b, new Map())
+    rematchBlocks.get(a).set(b, expiry)
+    rematchBlocks.get(b).set(a, expiry)
+  }
+
+  function isRematchBlocked(a, b) {
+    const now = Date.now()
+    const expiry = rematchBlocks.get(a)?.get(b)
+    if (!expiry) return false
+    if (expiry <= now) {
+      rematchBlocks.get(a)?.delete(b)
+      rematchBlocks.get(b)?.delete(a)
+      return false
+    }
+    return true
+  }
+
+  function removeFromQueue(userId) {
+    const idx = waitingQueue.indexOf(userId)
+    if (idx !== -1) waitingQueue.splice(idx, 1)
+  }
 
   function notifyDbUserById(dbUserId, payload) {
     if (!dbUserId) return
@@ -104,6 +133,7 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry,
 
           if (!clients.has(a) || !clients.has(b)) continue
           if (pairs.has(a) || pairs.has(b)) continue
+          if (isRematchBlocked(a, b)) continue
 
           const countryA = userCountries.get(a) || null
           const genderA = userGenders.get(a) || null
@@ -233,22 +263,15 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry,
         if (typeof matchCountry === 'string' && matchCountry.trim()) userMatchCountries.set(id, matchCountry.trim())
         else userMatchCountries.delete(id)
 
+        // Already in a call — ignore duplicate ready (do not tear down the pair).
+        // Use next/leave to end a match intentionally.
         if (pairs.has(id)) {
-          const peer = pairs.get(id)
-          pairs.delete(id)
-          if (peer) {
-            pairs.delete(peer)
-            const pws = clients.get(peer)
-            if (pws && pws.readyState === WebSocket.OPEN) {
-              pws.send(JSON.stringify({ type: 'partner_left' }))
-            }
-          }
+          return
         }
 
-        const queueIdx = waitingQueue.indexOf(id)
-        if (queueIdx !== -1) waitingQueue.splice(queueIdx, 1)
+        removeFromQueue(id)
 
-        if (!pairs.has(id) && clients.has(id)) {
+        if (clients.has(id)) {
           const dbUserId = dbUserIds.get(id) || null
           if (dbUserId) {
             try {
@@ -274,23 +297,25 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry,
         }
       }
 
+      // Ordered Next handshake: unpair + notify partner only.
+      // Do NOT requeue either side or tryPair here — each client sends ready when local cleanup is done.
       if (type === 'next') {
         const peer = pairs.get(id)
         if (pairs.has(id)) pairs.delete(id)
         if (peer) {
           pairs.delete(peer)
+          blockRematch(id, peer)
           const pws = clients.get(peer)
           if (pws && pws.readyState === WebSocket.OPEN) {
             pws.send(JSON.stringify({ type: 'partner_left' }))
-            if (!waitingQueue.includes(peer)) waitingQueue.push(peer)
           }
         }
 
-        const queueIdx = waitingQueue.indexOf(id)
-        if (queueIdx !== -1) waitingQueue.splice(queueIdx, 1)
-        waitingQueue.push(id)
+        removeFromQueue(id)
         broadcastQueueCount()
-        tryPair()
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'next_ok' }))
+        }
       }
 
       if (type === 'notifyLobbyWaiting') {
@@ -332,12 +357,10 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry,
           const pws = clients.get(peer)
           if (pws && pws.readyState === WebSocket.OPEN) {
             pws.send(JSON.stringify({ type: 'partner_left' }))
-            if (!waitingQueue.includes(peer)) waitingQueue.push(peer)
           }
         }
 
-        const idx = waitingQueue.indexOf(id)
-        if (idx !== -1) waitingQueue.splice(idx, 1)
+        removeFromQueue(id)
         broadcastQueueCount()
       }
     })
@@ -349,9 +372,9 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry,
       userGenders.delete(id)
       userMatchCountries.delete(id)
       userMatchGenders.delete(id)
+      rematchBlocks.delete(id)
 
-      const idx = waitingQueue.indexOf(id)
-      if (idx !== -1) waitingQueue.splice(idx, 1)
+      removeFromQueue(id)
 
       const peer = pairs.get(id)
       if (peer) {
@@ -360,7 +383,6 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry,
         const pws = clients.get(peer)
         if (pws && pws.readyState === WebSocket.OPEN) {
           pws.send(JSON.stringify({ type: 'partner_left' }))
-          if (!waitingQueue.includes(peer)) waitingQueue.push(peer)
         }
       }
 
