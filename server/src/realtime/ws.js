@@ -263,8 +263,8 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry,
         if (typeof matchCountry === 'string' && matchCountry.trim()) userMatchCountries.set(id, matchCountry.trim())
         else userMatchCountries.delete(id)
 
-        // Already in a call — ignore duplicate ready (do not tear down the pair).
-        // Use next/leave to end a match intentionally.
+        // Already in a call: ignore duplicate ready. Do not tear the pair down.
+        // Use next/leave to end a match on purpose.
         if (pairs.has(id)) {
           return
         }
@@ -297,8 +297,8 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry,
         }
       }
 
-      // Ordered Next handshake: unpair + notify partner only.
-      // Do NOT requeue either side or tryPair here — each client sends ready when local cleanup is done.
+      // Ordered Next handshake: unpair and notify the partner only.
+      // Do not requeue either side or tryPair here. Each client sends ready after local cleanup.
       if (type === 'next') {
         const peer = pairs.get(id)
         if (pairs.has(id)) pairs.delete(id)
@@ -395,4 +395,3 @@ function attachWebSocketServer({ server, verifyOrigin, log, prisma, withDbRetry,
 }
 
 module.exports = { attachWebSocketServer }
-

@@ -183,7 +183,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const remoteVideoRef = useRef(null)
   const remoteStreamRef = useRef(null) // keep stream so we can reattach when video element moves (e.g. to right column)
 
-  // Stable callback refs � using useCallback so the function identity never changes between renders.
+  // Stable callback refs — using useCallback so the function identity never changes between renders.
   // If inline arrow functions were used instead, React would call the old ref with null and the new ref
   // with the element on every re-render, causing srcObject to be reassigned and the video to flicker.
   const remoteVideoCallbackRef = useCallback((el: HTMLVideoElement | null) => {
@@ -201,7 +201,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const wsRef = useRef(ws)
   const pendingCandidatesRef = useRef<unknown[]>([])
   const isProcessingNextRef = useRef(false)
-  /** When true, data channel `onclose` must not auto�Next (intentional cleanup / new call). */
+  /** When true, data channel `onclose` must not auto–Next (intentional cleanup / new call). */
   const intentionalPeerCleanupRef = useRef(false)
   const handleNextRef = useRef<() => void>(() => { })
   const peerUsernameRef = useRef<string | null>(null)
@@ -417,7 +417,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [activeGameDescriptor, setActiveGameDescriptor] = useState<ActiveGameDescriptor | null>(null)
   const leftColumnRef = useRef(null)
 
-  const emojis = ['??', '??', '??', '??', '??', '??', '??', '??', '?', '??', '??', '??', '??', '??', '??', '??']
+  const emojis = ['😊', '😂', '❤️', '👍', '👋', '🎉', '😎', '🔥', '✨', '💯', '😍', '🤔', '😢', '😮', '👏', '🙌']
 
   // Fallback: reattach streams after layout switch in case callback ref fired before stream was ready
   useEffect(() => {
@@ -638,7 +638,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       const msg = JSON.parse(ev.data)
 
       if (msg.type === 'next_ok') {
-        // Server finished unpairing; local cleanup already done in handleNext � join queue now.
+        // Server finished unpairing. Local cleanup already happened in handleNext.
         isProcessingNextRef.current = false
         cancelPendingRequeue()
         if (!isMatchedRef.current && !pendingMatchPeerIdRef.current) {
@@ -649,10 +649,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       }
 
       if (msg.type === 'matched') {
-        // Accept match only when we are eligible (not mid-Next before next_ok).
-        // After Fix A, matched should only arrive after we sent ready post-next_ok.
+        // Ignore a match that arrives before next_ok. We are not in the queue yet.
         if (isProcessingNextRef.current) {
-          console.warn('Ignoring matched � still waiting for next_ok')
+          console.warn('Ignoring matched while waiting for next_ok')
           return
         }
 
@@ -736,8 +735,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         // Clean up the peer connection
         cleanupPeer()
 
-        // Requeue after local cleanup; generation guard prevents stale timers from
-        // sending ready while a newer match setup is already in progress.
+        // Requeue after local cleanup. The generation guard drops stale timers.
         scheduleRequeue(100)
       }
 
@@ -874,7 +872,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       throw new MatchSetupCancelledError()
     }
 
-    // Clean up any existing connection first (suppress data-channel onclose ? auto-next)
+    // Clean up any existing connection first (suppress data-channel onclose → auto-next)
     intentionalPeerCleanupRef.current = true
     try {
       if (dataChannelRef.current) {
@@ -1190,7 +1188,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           }
           return
         }
-        // Parsed JSON but unknown type � do not append as chat (avoids duplicates / noise)
+        // Parsed JSON but unknown type — do not append as chat (avoids duplicates / noise)
         return
       } catch {
         const senderName = peerUsernameRef.current || 'Partner'
@@ -1222,7 +1220,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         return
       }
 
-      appendSystem('Partner disconnected � finding someone new.')
+      appendSystem('Partner disconnected — finding someone new.')
       queueMicrotask(() => {
         if (intentionalPeerCleanupRef.current || !isMatchedRef.current || isProcessingNextRef.current) {
           return
@@ -1460,7 +1458,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       console.log('Peer disconnected:', previousPeerName, previousPeerId, previousPeerDbId ? `(db: ${previousPeerDbId})` : '')
     }
 
-    // Ordered handshake: server unpairs + sends next_ok; only then do we send ready.
+    // Ordered handshake: server unpairs and sends next_ok. Only then do we send ready.
     sendWs({ type: 'next' })
 
     // Safety: if next_ok never arrives, still rejoin the queue.
@@ -1623,7 +1621,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     }
   }
 
-  // Called when the user picks a quality � requests the PEER to send at that quality
+  // Called when the user picks a quality — requests the PEER to send at that quality
   function changeVideoQuality(quality: VideoQuality) {
     videoQualityRef.current = quality
     setVideoQuality(quality)
@@ -2172,12 +2170,12 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           minHeight: 0,
         }}
       >
-        {/* ?? Main white card ?? */}
+        {/* ── Main white card ── */}
         <div
           className={`h-full flex flex-col overflow-hidden ${isLight ? 'bg-white shadow-md' : 'bg-[#020617] shadow-2xl border border-slate-800'
             }`}
         >
-          {/* ?? Navigation bar (visibility controlled only by setting) ?? */}
+          {/* ── Navigation bar (visibility controlled only by setting) ── */}
           {!hideNavBar && (
             <DashboardNav
               onlineCount={onlineCount}
@@ -2199,13 +2197,13 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             />
           )}
 
-          {/* ?? Body: video + self-view/chat (stacked on mobile, side-by-side on desktop) ?? */}
+          {/* ── Body: video + self-view/chat (stacked on mobile, side-by-side on desktop) ── */}
           <div
             ref={containerRef}
             className="flex-1 flex flex-col min-h-0 overflow-hidden"
           >
             <div className="flex-1 flex flex-col md:flex-row gap-3 md:gap-0 pt-2 px-2 pb-0 md:pt-3 md:px-3 md:pb-2 min-h-0 overflow-hidden relative">
-              {/* ?? Left: main area (remote video when no game on main; game rendered here when game on main) ?? */}
+              {/* ── Left: main area (remote video when no game on main; game rendered here when game on main) ── */}
               {(() => {
                 const activeGameForMain = gameOnMainScreen ? activeGameDescriptor : null
                 return (
@@ -2275,7 +2273,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                     className={`text-xl font-semibold mb-2 ${isLight ? 'text-gray-700' : 'text-gray-200'
                                       }`}
                                   >
-                                    Connecting to someone�
+                                    Connecting to someone…
                                   </p>
                                   <p className={`text-sm ${isLight ? 'text-gray-400' : 'text-gray-500'}`}>
                                     Please wait
@@ -2284,7 +2282,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               </div>
                             )}
 
-                            {/* ?? Peer badge + mobile network speed (bottom-left) ?? */}
+                            {/* ── Peer badge + mobile network speed (bottom-left) ── */}
                             {!hideUserInfo && (peerUsername || isConnected) && (
                               <div className="absolute bottom-3 left-3 z-10 flex flex-col items-start gap-1">
                                 {peerUsername && (
@@ -2309,7 +2307,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
                             {!hideUserInfo && (
                               <>
-                                {/* ?? Flip remote video � moved to top-right ?? */}
+                                {/* ── Flip remote video – moved to top-right ── */}
                                 <button
                                   type="button"
                                   onClick={() => setIsRemoteFlipped((prev) => !prev)}
@@ -2322,7 +2320,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                   <FlipHorizontal2 className={`w-4 h-4 ${isLight ? 'text-gray-700' : 'text-gray-200'}`} />
                                 </button>
 
-                                {/* ?? PiP button � remote video (overlap layout) ?? */}
+                                {/* ── PiP button – remote video (overlap layout) ── */}
                                 {document.pictureInPictureEnabled && isConnected && (
                                   <button
                                     type="button"
@@ -2343,7 +2341,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               </>
                             )}
 
-                            {/* ?? Peer muted indicator ?? */}
+                            {/* ── Peer muted indicator ── */}
                             {peerAudioMuted && isConnected && (
                               <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 bg-red-500/90 backdrop-blur-sm rounded-full px-3 py-1.5">
                                 <MicOff className="w-3.5 h-3.5 text-white" />
@@ -2431,7 +2429,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
                           </div>
                         ) : (
-                          /* ?? Split layout: side-by-side or top-bottom ?? */
+                          /* ── Split layout: side-by-side or top-bottom ── */
                           <div
                             ref={remoteVideoContainerRef}
                             className={`w-full flex-1 min-h-0 overflow-hidden flex ${videoLayout === 'side-by-side' ? 'flex-row' : 'flex-col'} rounded-2xl md:rounded-3xl p-1.5 ${maintainAspectRatio ? 'bg-black' : (isLight ? 'bg-gray-200' : 'bg-[#0a0a1a]')} ${isDraggingSplitDivider ? (videoLayout === 'side-by-side' ? 'cursor-col-resize' : 'cursor-row-resize') : ''}`}
@@ -2463,7 +2461,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                 <div className="w-full h-full flex items-center justify-center">
                                   <div className="text-center">
                                     <div className={`w-10 h-10 border-4 rounded-full animate-spin mx-auto mb-3 ${isLight ? 'border-gray-200 border-t-[#1337ec]' : 'border-gray-700 border-t-blue-400'}`} />
-                                    <p className={`text-base font-semibold ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>Connecting�</p>
+                                    <p className={`text-base font-semibold ${isLight ? 'text-gray-700' : 'text-gray-200'}`}>Connecting…</p>
                                   </div>
                                 </div>
                               )}
@@ -2522,7 +2520,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               )}
                             </div>
 
-                            {/* ?? Draggable split divider ?? */}
+                            {/* ── Draggable split divider ── */}
                             <div
                               className={`flex-shrink-0 flex items-center justify-center group transition-colors select-none touch-none z-10 ${videoLayout === 'side-by-side'
                                   ? 'w-2.5 cursor-col-resize hover:bg-[#1337ec]/15 active:bg-[#1337ec]/25'
@@ -2588,7 +2586,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                           </div>
                         )}
 
-                        {/* ?? Controls bar � below video (desktop only) ?? */}
+                        {/* ── Controls bar – below video (desktop only) ── */}
                         <div className="hidden md:flex justify-center items-center gap-2 flex-shrink-0 py-1 px-1">
                           {(() => {
                             const pillLight =
@@ -2622,7 +2620,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                   {videoEnabled ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
                                 </button>
 
-                                {/* Fullscreen � moved to bottom controls */}
+                                {/* Fullscreen – moved to bottom controls */}
                                 <button
                                   onClick={handleFullscreenClick}
                                   className={`w-10 h-10 rounded-full flex items-center justify-center shadow-md transition-colors cursor-pointer ${pillOn}`}
@@ -2664,7 +2662,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 )
               })()}
 
-              {/* ?? Draggable divider (mobile only): show only when panel is open ?? */}
+              {/* ── Draggable divider (mobile only): show only when panel is open ── */}
               {!isDesktopLayout && mobilePanelOpen && (
                 <div
                   className="md:hidden flex-shrink-0 h-1 cursor-row-resize flex items-center justify-center group hover:bg-[#1337ec]/10 active:bg-[#1337ec]/20 transition-colors select-none touch-none"
@@ -2682,7 +2680,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </div>
               )}
 
-              {/* ?? Draggable / collapsible divider (desktop only) ?? */}
+              {/* ── Draggable / collapsible divider (desktop only) ── */}
               <div
                 className="hidden md:flex flex-shrink-0 w-2 items-center justify-center group cursor-col-resize hover:bg-[#1337ec]/10 active:bg-[#1337ec]/20 transition-colors select-none touch-none"
                 onMouseDown={() => setIsDraggingPanelDivider(true)}
@@ -2714,8 +2712,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                 </div>
               </div>
 
-              {/* ?? Right column: chat/game (+ game-on-main PiP videos). Always mounted on mobile & desktop when closed/collapsed
-                  (zero-size clip) so games, ChatPanel, and video refs are not torn down. ?? */}
+              {/* ── Right column: chat/game (+ game-on-main PiP videos). Always mounted on mobile & desktop when closed/collapsed
+                  (zero-size clip) so games, ChatPanel, and video refs are not torn down. ── */}
               <div
                 ref={sidePanelClipRef}
                 className={`flex w-full flex-col min-h-0 md:flex-shrink-0 md:ml-0 md:overflow-hidden ${!isDesktopLayout && !mobilePanelOpen
@@ -2878,7 +2876,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
               </div>
 
             </div>
-            {/* ?? Mobile: control bar at bottom (hidden when mobile video fullscreen) ?? */}
+            {/* ── Mobile: control bar at bottom (hidden when mobile video fullscreen) ── */}
             {(!isDesktopLayout && mobileVideoFullscreen) ? null : (
               <div className="md:hidden flex-shrink-0">
                 {/* Collapse toggle */}
@@ -2939,7 +2937,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                     <button
                       type="button"
                       onClick={() => {
-                        // Only open the sheet; keep last tab (from state / localStorage) � do not force Settings
+                        // Only open the sheet; keep last tab (from state / localStorage) — do not force Settings
                         setMobilePanelOpen(true)
                       }}
                       className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors cursor-pointer ${!isDesktopLayout && mobilePanelOpen && sidePanelTab === 'settings'
