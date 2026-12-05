@@ -1,5 +1,4 @@
 import { createContext, useContext } from 'react'
-import type { AuthUser } from '../lib/authApi'
 
 export interface LobbyNotification {
   userName: string
@@ -7,32 +6,19 @@ export interface LobbyNotification {
   shownAt: number
 }
 
-/** Live connected users per country (from signaling server). */
-export interface LiveCountryBreakdownEntry {
-  country: string
-  count: number
-}
-
 export interface AppContextValue {
   ws: WebSocket | null
-  onlineCount: number
-  queueCount: number
-  countryCount: number
-  liveCountryBreakdown: LiveCountryBreakdownEntry[]
+  /** This browser tab's signaling session id (assigned by the server on connect). */
   userId: string | null
   userName: string
   notificationPermission: NotificationPermission | null
   pushEnabled: boolean
   setUserName: (name: string) => void
-  isSignedIn: boolean
-  isOnboarded: boolean
   isInCall: boolean
   lobbyNotification: LobbyNotification | null
+  /** Set the nickname (optional) and go to the call page. */
   startCall: (nameOverride?: string) => void
   handleEndCall: () => void
-  handleLogout: () => void
-  handleSignIn: (user?: AuthUser) => void
-  handleOnboardingComplete: (data?: unknown) => void
   enablePushNotifications: () => Promise<void>
   disablePushNotifications: () => Promise<void>
   requestNotificationPermission: () => Promise<NotificationPermission | null>

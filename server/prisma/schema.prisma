@@ -9,104 +9,16 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  googleId       String    @unique @map("google_id") @db.VarChar(255)
-  email          String    @db.VarChar(255)
-  name           String?   @db.VarChar(255)
-  picture        String?   @db.Text
-  emailVerified  Boolean   @default(false) @map("email_verified")
-  gender         String?   @db.VarChar(50)
-  country        String?   @db.VarChar(100)
-  onboardedAt    DateTime? @map("onboarded_at") @db.Timestamptz(6)
-  reportsCount     Int       @default(0) @map("reports_count")
-  reportedCount    Int       @default(0) @map("reported_count")
-  ratedSum         Int       @default(0) @map("rated_sum")
-  noOfUserRated    Int       @default(0) @map("no_of_user_rated")
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-  refreshToken     String?   @map("refresh_token") @db.Text
-
-  reportsMade       Report[]          @relation("ReporterRelation")
-  reportsAgainst    Report[]          @relation("ReportedRelation")
-  suggestions       Suggestion[]
-  suggestionVotes   SuggestionVote[]
-  peerRatingsGiven  PeerRating[]      @relation("PeerRatingRater")
-  peerRatingsGot    PeerRating[]      @relation("PeerRatingRated")
-
-  @@index([googleId], map: "idx_users_google_id")
-  @@index([email], map: "idx_users_email")
-  @@map("users")
-}
-
 model Report {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userReporterId   String?  @map("user_reporter_id") @db.Uuid
-  userReportedId   String?  @map("user_reported_id") @db.Uuid
-  issueType        String   @map("issue_type") @db.VarChar(100)
-  issueDetail      String?  @map("issue_detail") @db.Text
-  severity         String   @default("low") @db.VarChar(20)
-  status           String   @default("pending") @db.VarChar(50)
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  issueType   String   @map("issue_type") @db.VarChar(100)
+  issueDetail String?  @map("issue_detail") @db.Text
+  severity    String   @default("low") @db.VarChar(20)
+  status      String   @default("pending") @db.VarChar(50)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  reporter         User?    @relation("ReporterRelation", fields: [userReporterId], references: [id], onDelete: SetNull)
-  reported         User?    @relation("ReportedRelation", fields: [userReportedId], references: [id], onDelete: SetNull)
-
-  @@index([userReporterId], map: "idx_reports_user_reporter_id")
-  @@index([userReportedId], map: "idx_reports_user_reported_id")
   @@index([status], map: "idx_reports_status")
   @@index([createdAt], map: "idx_reports_created_at")
   @@map("reports")
-}
-
-model Suggestion {
-  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  title          String   @db.VarChar(500)
-  category       String   @db.VarChar(100)
-  details        String   @default("") @db.Text
-  authorId       String   @map("author_id") @db.Uuid
-  authorName     String   @default("Anonymous") @map("author_name") @db.VarChar(255)
-  authorImageUrl String   @default("") @map("author_image_url") @db.Text
-  upvotes        Int      @default(0)
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  author User             @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  votes  SuggestionVote[]
-
-  @@index([authorId], map: "idx_suggestions_author_id")
-  @@index([createdAt(sort: Desc)], map: "idx_suggestions_created_at")
-  @@index([upvotes(sort: Desc)], map: "idx_suggestions_upvotes")
-  @@map("suggestions")
-}
-
-model SuggestionVote {
-  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  suggestionId String   @map("suggestion_id") @db.Uuid
-  userId       String   @map("user_id") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-
-  suggestion Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
-  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([suggestionId, userId], map: "uq_suggestion_votes_suggestion_user")
-  @@index([userId], map: "idx_suggestion_votes_user_id")
-  @@map("suggestion_votes")
-}
-
-model PeerRating {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  raterId   String   @map("rater_id") @db.Uuid
-  ratedId   String   @map("rated_id") @db.Uuid
-  rating    Int
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  rater User @relation("PeerRatingRater", fields: [raterId], references: [id], onDelete: Cascade)
-  rated User @relation("PeerRatingRated", fields: [ratedId], references: [id], onDelete: Cascade)
-
-  @@unique([raterId, ratedId], map: "uq_peer_ratings_rater_rated")
-  @@index([ratedId], map: "idx_peer_ratings_rated_id")
-  @@map("peer_ratings")
 }

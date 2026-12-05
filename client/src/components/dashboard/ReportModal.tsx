@@ -1,22 +1,24 @@
 import React, { useCallback, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
-import { getApiBaseUrl } from '../../lib/authApi'
+import { getApiBaseUrl } from '../../lib/api'
 import Toast, { type ToastType } from '../Toast'
 
 type ReportModalProps = {
   isOpen: boolean
   onClose: () => void
   theme: 'light' | 'dark'
-  userReportedId?: string | null
-  userReporterId?: string | null
+  /** Your signaling session id; lets the server check you're really in a call with the reported person. */
+  reporterSessionId?: string | null
+  /** The peer's signaling session id. */
+  reportedSessionId?: string | null
 }
 
 export default function ReportModal({
   isOpen,
   onClose,
   theme,
-  userReportedId,
-  userReporterId,
+  reporterSessionId,
+  reportedSessionId,
 }: ReportModalProps) {
   const isLight = theme === 'light'
 
@@ -43,6 +45,7 @@ export default function ReportModal({
     'Nudity or sexual content',
     'Hate or threats',
     'Spam or scam',
+    'Underage user',
     'Other',
   ] as const
 
@@ -55,12 +58,11 @@ export default function ReportModal({
     }
 
     const payload = {
-      user_reported_id: userReportedId ?? null,
-      user_reporter_id: userReporterId ?? null,
+      reporter_session_id: reporterSessionId ?? null,
+      reported_session_id: reportedSessionId ?? null,
       issue_type: selectedReason ?? 'Other',
       issue_detail: details.trim() || null,
       severity: selectedSeverity,
-      status: 'pending' as const,
     }
 
     try {

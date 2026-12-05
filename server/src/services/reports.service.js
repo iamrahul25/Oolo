@@ -1,29 +1,12 @@
-const {
-  prisma,
-  withDbRetry,
-  defaultInteractiveTransactionOptions,
-} = require('../db/prisma')
-
-function normalizeStringId(v) {
-  return typeof v === 'string' && v.trim() ? v.trim() : null
-}
+const { prisma, withDbRetry } = require('../db/prisma')
 
 function normalizeEnum(v, allowed, fallback) {
   const val = typeof v === 'string' ? v.toLowerCase() : ''
   return allowed.includes(val) ? val : fallback
 }
 
-async function createReportAndUpdateCounts({
-  userReportedId,
-  userReporterId,
-  issueType,
-  issueDetail,
-  severity,
-  status,
-}) {
-  const safeUserReportedId = normalizeStringId(userReportedId)
-  const safeUserReporterId = normalizeStringId(userReporterId)
-
+/** Reports are an anonymous log: there are no user accounts to link them to. */
+async function createReport({ issueType, issueDetail, severity }) {
   if (!issueType || typeof issueType !== 'string') {
     const err = new Error('issue_type is required')
     err.statusCode = 400
@@ -35,42 +18,21 @@ async function createReportAndUpdateCounts({
   }
 
   const safeSeverity = normalizeEnum(severity, ['very low', 'low', 'medium', 'high', 'very high'], 'low')
-  const safeStatus = normalizeEnum(status, ['pending', 'under_review', 'resolved', 'dismissed'], 'pending')
+  const detail = typeof issueDetail === 'string' && issueDetail.trim() ? issueDetail.trim().slice(0, 2000) : null
 
   const report = await withDbRetry(() =>
-    prisma.$transaction(async (tx) => {
-      const created = await tx.report.create({
-        data: {
-          userReportedId: safeUserReportedId,
-          userReporterId: safeUserReporterId,
-          issueType,
-          issueDetail: issueDetail || null,
-          severity: safeSeverity,
-          status: safeStatus,
-        },
-        select: { id: true, createdAt: true, status: true, severity: true },
-      })
-
-      if (safeUserReporterId) {
-        await tx.user.update({
-          where: { id: safeUserReporterId },
-          data: { reportsCount: { increment: 1 } },
-        })
-      }
-
-      if (safeUserReportedId) {
-        await tx.user.update({
-          where: { id: safeUserReportedId },
-          data: { reportedCount: { increment: 1 } },
-        })
-      }
-
-      return created
-    }, defaultInteractiveTransactionOptions)
+    prisma.report.create({
+      data: {
+        issueType: issueType.slice(0, 100),
+        issueDetail: detail,
+        severity: safeSeverity,
+        status: 'pending',
+      },
+      select: { id: true, createdAt: true, status: true, severity: true },
+    })
   )
 
   return { saved: true, report }
 }
 
-module.exports = { createReportAndUpdateCounts }
-
+module.exports = { createReport }

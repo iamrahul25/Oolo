@@ -11,7 +11,7 @@ const SAFETY_TIPS = [
   {
     icon: Lock,
     title: 'Protect Your Personal Info',
-    desc: 'Never share passwords, financial information, home addresses, phone numbers, or government IDs with anyone you meet on Oolo.',
+    desc: 'There are no profiles on Oolo, so the only things a stranger learns about you are what you show and say. Never share passwords, money details, your address, phone number or ID.',
     color: 'from-indigo-500 to-blue-500',
   },
   {
@@ -47,19 +47,19 @@ const SAFETY_TIPS = [
 ]
 
 const ALLOWED = [
-  'Friendly conversations and making new connections',
+  'Friendly conversations with whoever you are matched with',
   'Playing in-call games with your match',
   'Sharing interests, hobbies, and experiences',
   'Using the chat feature to communicate',
+  'Skipping to the next person whenever you like',
   'Reporting inappropriate behavior through our tools',
-  'Providing feedback to help improve the platform',
 ]
 
 const PROHIBITED = [
   'Nudity, sexual acts, or sexually explicit content',
   'Harassment, bullying, threats, or hate speech',
   'Sharing or requesting personal contact information aggressively',
-  'Impersonating another person or creating fake profiles',
+  'Impersonating another person or pretending to be someone you are not',
   'Any content involving minors in a sexual context (zero tolerance)',
   'Promoting violence, self-harm, or dangerous activities',
   'Spam, scamming, or commercial solicitation',
@@ -67,10 +67,10 @@ const PROHIBITED = [
 ]
 
 const HOW_TO_REPORT = [
-  { step: '01', title: 'During a Call', desc: 'Tap the flag icon in the call toolbar. A report form will appear with categories to choose from.' },
-  { step: '02', title: 'Select a Reason', desc: 'Choose the most relevant reason: harassment, inappropriate content, spam, underage user, or other.' },
-  { step: '03', title: 'Submit Report', desc: 'Optionally add a description, then submit. The report is sent to our moderation team immediately.' },
-  { step: '04', title: 'We Take Action', desc: 'Our team reviews every report. Violations result in warnings, temporary bans, or permanent removal.' },
+  { step: '01', title: 'During a Call', desc: 'Open the Peer tab in the side panel and tap the red shield (Report user) button.' },
+  { step: '02', title: 'Select a Reason', desc: 'Choose the closest reason — harassment, nudity or sexual content, hate or threats, spam or scam, underage user, or other — and how serious it is.' },
+  { step: '03', title: 'Submit Report', desc: "Optionally add details, then submit. The other person's call with you ends straight away." },
+  { step: '04', title: 'We Review It', desc: 'Reports are saved for our team to review. No account or profile details are attached — just what you tell us.' },
 ]
 
 export default function SafetyPage() {
@@ -129,13 +129,13 @@ export default function SafetyPage() {
           </div>
           <div>
             <h1 className={`text-3xl md:text-4xl font-black tracking-tight ${isLight ? 'text-gray-900' : ''}`}>Safety & Community Guidelines</h1>
-            <p className={`text-sm mt-0.5 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>Last updated: March 12, 2026</p>
+            <p className={`text-sm mt-0.5 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>Last updated: December 5, 2026</p>
           </div>
         </div>
 
         <div className="glass-card rounded-2xl p-6 mb-10">
           <p className={`leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-300'}`}>
-            Oolo is built on the idea that connecting with strangers can be fun, safe, and positive. These guidelines exist to make that real. Every member of our community is responsible for maintaining a respectful and welcoming environment.
+            Oolo is built on the idea that connecting with strangers can be fun, safe, and positive. There are no accounts and no filters — anyone can be matched with anyone — so these guidelines matter for every single call. Everyone is responsible for keeping Oolo respectful and welcoming.
           </p>
         </div>
 
@@ -147,7 +147,7 @@ export default function SafetyPage() {
           <div>
             <h3 className={`font-bold mb-1 ${isLight ? 'text-amber-700' : 'text-amber-300'}`}>Age Requirement: 18+</h3>
             <p className={`text-sm leading-relaxed ${isLight ? 'text-amber-800/90' : 'text-amber-200/70'}`}>
-              Oolo is strictly for adults aged 18 and older. If you encounter anyone who appears to be under 18, please report them immediately using the flag icon. We have zero tolerance for the exploitation of minors.
+              Oolo is strictly for adults aged 18 and older. If you encounter anyone who appears to be under 18, please end the call and report them immediately (choose &quot;Underage user&quot;). We have zero tolerance for the exploitation of minors.
             </p>
           </div>
         </div>
@@ -249,13 +249,13 @@ export default function SafetyPage() {
             </div>
             <div className={`space-y-3 text-sm ${isLight ? 'text-gray-600' : 'text-gray-400'}`}>
               <p className="leading-relaxed">
-                We take violations of our community guidelines seriously. Depending on the severity and frequency of violations, we may take the following actions:
+                We take violations of these guidelines seriously. Depending on how serious they are, the following can happen:
               </p>
               <div className="grid sm:grid-cols-3 gap-3 mt-4">
                 {[
-                  { level: 'Warning', desc: 'First-time or minor violations may receive a formal warning and educational notice.', color: 'border-yellow-500/30 bg-yellow-500/5' },
-                  { level: 'Temporary Ban', desc: 'Repeated or moderate violations result in a temporary suspension from the platform.', color: 'border-orange-500/30 bg-orange-500/5' },
-                  { level: 'Permanent Ban', desc: 'Severe violations — especially CSAM — result in immediate and permanent removal plus law enforcement referral.', color: 'border-red-500/30 bg-red-500/5' },
+                  { level: 'Call Ended', desc: 'Reporting someone ends their call with you immediately, and anyone can skip to the next person at any time.', color: 'border-yellow-500/30 bg-yellow-500/5' },
+                  { level: 'Access Blocked', desc: 'We may block access to Oolo for anyone who repeatedly or seriously breaks these guidelines.', color: 'border-orange-500/30 bg-orange-500/5' },
+                  { level: 'Law Enforcement', desc: 'Illegal content — especially anything involving minors — may be reported to the authorities.', color: 'border-red-500/30 bg-red-500/5' },
                 ].map((e, i) => (
                   <div key={i} className={`rounded-xl p-4 border ${e.color}`}>
                     <div className={`font-bold text-sm mb-1.5 ${isLight ? 'text-gray-900' : 'text-white'}`}>{e.level}</div>

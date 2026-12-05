@@ -3,7 +3,7 @@ const cors = require('cors')
 const requestLogger = require('./middleware/requestLogger')
 const { mountRoutes } = require('./routes')
 
-function createApp({ allowedOrigins, verifyOrigin, log, notifyDbUserById }) {
+function createApp({ allowedOrigins, verifyOrigin, log, endCallForReport }) {
   const app = express()
 
   app.use(
@@ -26,7 +26,7 @@ function createApp({ allowedOrigins, verifyOrigin, log, notifyDbUserById }) {
     })
   )
 
-  mountRoutes(app, { log, notifyDbUserById })
+  mountRoutes(app, { log, endCallForReport })
 
   return app
 }

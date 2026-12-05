@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import {
   Activity,
   ArrowLeft,
@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { useTheme } from '../../context/ThemeContext'
 import { ROUTES } from '../../routes'
-import { fetchWithAuth, getStoredToken } from '../../lib/authApi'
+import { getApiBaseUrl } from '../../lib/api'
 import { MetricsCharts } from './MetricsCharts'
 import { sumLinuxRxTx, type ChartHistoryPoint } from './metricsChartUtils'
 
@@ -119,8 +119,17 @@ function Row({ label, value }: { label: string; value: string }) {
   )
 }
 
+const METRICS_SECRET_KEY = 'oolo_metrics_secret'
+
+function readMetricsSecret(): string {
+  try {
+    return sessionStorage.getItem(METRICS_SECRET_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
 export default function MetricsPage() {
-  const navigate = useNavigate()
   const { theme } = useTheme()
   const isLight = theme === 'light'
 
@@ -134,11 +143,24 @@ export default function MetricsPage() {
   const [chartHistory, setChartHistory] = useState<ChartHistoryPoint[]>([])
   const lastCollectedAtRef = useRef<string | null>(null)
 
-  useEffect(() => {
-    if (!getStoredToken()) {
-      navigate(ROUTES.SIGN_IN, { replace: true })
+  /** Ops secret (server's METRICS_SECRET), kept for this tab only. */
+  const [secret, setSecret] = useState(readMetricsSecret)
+  const [secretDraft, setSecretDraft] = useState('')
+  const secretRef = useRef(secret)
+  secretRef.current = secret
+
+  const saveSecret = (e: React.FormEvent) => {
+    e.preventDefault()
+    const v = secretDraft.trim()
+    if (!v) return
+    try {
+      sessionStorage.setItem(METRICS_SECRET_KEY, v)
+    } catch {
+      // ignore storage failures
     }
-  }, [navigate])
+    setSecret(v)
+    setSecretDraft('')
+  }
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (loadBusyRef.current) return
@@ -147,9 +169,21 @@ export default function MetricsPage() {
     setError(null)
     if (!silent) setRefreshing(true)
     try {
-      const res = await fetchWithAuth('/api/metrics')
+      if (!secretRef.current) {
+        setData(null)
+        return
+      }
+      const res = await fetch(`${getApiBaseUrl()}/api/metrics`, {
+        headers: { 'X-Metrics-Secret': secretRef.current },
+      })
       if (res.status === 401) {
-        setError('Sign in again to view metrics (or set METRICS_SECRET on the server and use the API with X-Metrics-Secret).')
+        try {
+          sessionStorage.removeItem(METRICS_SECRET_KEY)
+        } catch {
+          // ignore
+        }
+        setSecret('')
+        setError("Wrong metrics secret. Enter the server's METRICS_SECRET to view metrics.")
         setData(null)
         return
       }
@@ -177,7 +211,7 @@ export default function MetricsPage() {
 
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, secret])
 
   useEffect(() => {
     if (!autoRefresh) return
@@ -251,7 +285,7 @@ export default function MetricsPage() {
                   }`}
                 >
                   Live snapshot of the Oolo backend process: CPU, memory, host load, and network
-                  interfaces. Requires a signed-in session unless the API is configured with{' '}
+                  interfaces. Needs the server&apos;s{' '}
                   <code className="text-xs px-1 rounded bg-neutral-200/80 dark:bg-neutral-800">METRICS_SECRET</code>.
                 </p>
               </div>
@@ -323,7 +357,25 @@ export default function MetricsPage() {
             </div>
         </div>
 
-        {loading && !data && (
+        {!secret && (
+          <form onSubmit={saveSecret} className="flex flex-col sm:flex-row gap-2 mb-6 max-w-md">
+            <input
+              type="password"
+              value={secretDraft}
+              onChange={(e) => setSecretDraft(e.target.value)}
+              placeholder="Metrics secret"
+              autoComplete="off"
+              className={`flex-1 rounded-xl border px-3 py-2 text-sm ${
+                isLight ? 'border-neutral-300 bg-white' : 'border-neutral-600 bg-neutral-900 text-white'
+              }`}
+            />
+            <button type="submit" className="rounded-xl px-4 py-2 text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-500">
+              View metrics
+            </button>
+          </form>
+        )}
+
+        {secret && loading && !data && (
           <p className={isLight ? 'text-neutral-500' : 'text-neutral-400'}>Loading metrics…</p>
         )}
 

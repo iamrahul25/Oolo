@@ -5,11 +5,8 @@ import { useTheme } from '../../context/ThemeContext'
 import { useFullscreen } from '../../context/FullscreenContext'
 import DashboardNav from './DashboardNav'
 import ChatPanel from './ChatPanel'
-import SettingsModal from '../settings/SettingsModal'
 import ReportModal from './ReportModal'
 import MainGameContainer from './MainGameContainer'
-import { getStoredUser } from '../../lib/authApi'
-import { getMatchFilters } from '../../lib/matchFilters'
 
 const ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -118,7 +115,7 @@ const DEFAULT_CALL_SETTINGS: {
 }
 
 /** Format video label with optional "(You)" for self. */
-function formatUserVideoLabel(name: string, isYou: boolean, _userDbId: string | null): string {
+function formatUserVideoLabel(name: string, isYou: boolean): string {
   const displayName = name || (isYou ? 'You' : 'Guest')
   const youSuffix = isYou ? ' (You)' : ''
   return `${displayName}${youSuffix}`
@@ -128,18 +125,13 @@ export interface CallPageProps {
   ws: WebSocket | null
   userId: string | null
   userName: string
-  queueCount: number
-  onlineCount: number
   onEndCall: () => void
 }
 
-export default function CallPage({ ws, userName, queueCount: _queueCount, onlineCount, onEndCall }: CallPageProps) {
+export default function CallPage({ ws, userId, userName, onEndCall }: CallPageProps) {
   const [matched, setMatched] = useState(false)
   const [peerId, setPeerId] = useState<string | null>(null)
-  const [peerDbId, setPeerDbId] = useState<string | null>(null)
   const [peerUsername, setPeerUsername] = useState<string | null>(null)
-  const [peerCountry, setPeerCountry] = useState<string | null>(null)
-  const [peerGender, setPeerGender] = useState<string | null>(null)
   const [_initiator, setInitiator] = useState(false)
   const [messages, setMessages] = useState<{
     from: string
@@ -216,14 +208,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
   const [sidePanelTab, setSidePanelTab] = useState<SidePanelTab>(() => readStoredPanelUi().sidePanelTab)
   const [notifyCooldownRemaining, setNotifyCooldownRemaining] = useState(0) // seconds left before "Notify others" can be used again
   const gameTabHandlersRef = useRef<GameTabContentRef | null>(null)
-  const { theme, setTheme, toggleTheme } = useTheme()
+  const { theme, toggleTheme } = useTheme()
   const { isFullscreen, toggleBrowserFullscreen } = useFullscreen()
-  const _storedUser = getStoredUser()
-  const localDbId = _storedUser?.id ?? null
-
   function getReadyPayload() {
-    const { matchGender, matchCountry } = getMatchFilters()
-    return { type: 'ready', matchGender, matchCountry }
+    return { type: 'ready' }
   }
 
   function sendReadyRequest() {
@@ -231,8 +219,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
       wsRef.current.send(JSON.stringify(getReadyPayload()))
     }
   }
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const [initialSettingsTab, setInitialSettingsTab] = useState('account')
   const [isReportOpen, setIsReportOpen] = useState(false)
   const [videoQuality, setVideoQuality] = useState<VideoQuality>(DEFAULT_CALL_SETTINGS.videoQuality)
   const videoQualityRef = useRef<VideoQuality>(DEFAULT_CALL_SETTINGS.videoQuality)
@@ -596,9 +582,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     wsRef.current = ws
     if (ws && ws.readyState === WebSocket.OPEN && !isMatchedRef.current) {
       // Request to be matched (only if not already matched)
-      if (localDbId) {
-        ws.send(JSON.stringify({ type: 'setDbUserId', dbUserId: localDbId }))
-      }
       sendReadyRequest()
       setIsConnecting(true)
     }
@@ -634,12 +617,9 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             }
             isMatchedRef.current = true
             setPeerId(msg.peerId)
-            setPeerDbId(msg.peerUserId ?? msg.peerDbId ?? null)
             const peerName = msg.peerUsername || 'Guest'
             setPeerUsername(peerName)
             peerUsernameRef.current = peerName
-            setPeerCountry(msg.peerCountry ?? null)
-            setPeerGender(msg.peerGender ?? null)
             setInitiator(!!msg.initiator)
             setMatched(true)
             setIsConnecting(false)
@@ -650,12 +630,10 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
             }
             console.error('Match setup failed:', err)
             const domErr = err instanceof DOMException ? err : null
+            // Leave the queue and wait for the user (the modal's "Try again" re-joins).
+            // Re-queueing here would loop: match → camera fails → drop partner → match again.
             if (pendingMatchPeerIdRef.current === msg.peerId) {
-              if (domErr?.name === 'NotReadableError') {
-                releaseDeviceInUseStopCall()
-              } else {
-                releaseFailedMatchAndRequeue()
-              }
+              releaseFailedMatchStopCall()
             }
             if (domErr?.name === 'NotReadableError') {
               setMediaAccessModalKind('in_use')
@@ -678,10 +656,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         isMatchedRef.current = false
         setMatched(false)
         setPeerId(null)
-        setPeerDbId(null)
         setPeerUsername(null)
-        setPeerCountry(null)
-        setPeerGender(null)
         peerUsernameRef.current = null
         gameTabHandlersRef.current?.reset?.()
         setGameInvitePending(null)
@@ -708,7 +683,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
       if (msg.type === 'force_end_call') {
         // Server tells us to end the call (e.g. user got reported).
-        appendSystem('Call ended because your account was reported.')
+        appendSystem('Call ended because you were reported.')
         handleEndCall()
       }
     }
@@ -764,39 +739,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     throw new MatchSetupCancelledError()
   }
 
-  function releaseFailedMatchAndRequeue() {
-    pendingMatchPeerIdRef.current = null
-    cleanupPeer()
-    pendingSignalsRef.current = []
-    pendingCandidatesRef.current = []
-    receivedPartnerChatIdsRef.current.clear()
-    isMatchedRef.current = false
-    setMatched(false)
-    setPeerId(null)
-    setPeerDbId(null)
-    setPeerUsername(null)
-    setPeerCountry(null)
-    setPeerGender(null)
-    peerUsernameRef.current = null
-    gameTabHandlersRef.current?.reset?.()
-    setGameInvitePending(null)
-    setGameOnMainScreen(false)
-    setActiveGameDescriptor(null)
-    setInitiator(false)
-    setIsConnecting(true)
-    setPeerAudioMuted(false)
-    setPeerVideoEnabled(true)
-    setAudioEnabled(true)
-    setVideoEnabled(true)
-    setTimeout(() => {
-      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN && !isMatchedRef.current) {
-        sendReadyRequest()
-      }
-    }, 500)
-  }
-
-  /** End match + leave queue without re-`ready` (avoids getUserMedia loop when camera is stuck busy). */
-  function releaseDeviceInUseStopCall() {
+  /** End match + leave queue without re-`ready` (avoids a match/fail loop when camera or mic can't be used). */
+  function releaseFailedMatchStopCall() {
     pendingMatchPeerIdRef.current = null
     sendWs({ type: 'leave' })
     cleanupPeer()
@@ -806,10 +750,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     isMatchedRef.current = false
     setMatched(false)
     setPeerId(null)
-    setPeerDbId(null)
     setPeerUsername(null)
-    setPeerCountry(null)
-    setPeerGender(null)
     peerUsernameRef.current = null
     gameTabHandlersRef.current?.reset?.()
     setGameInvitePending(null)
@@ -823,7 +764,22 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     setVideoEnabled(true)
   }
 
-  function handleMediaAccessModalTryAgain() {
+  async function handleMediaAccessModalTryAgain() {
+    // Check camera + mic first, so a still-blocked device doesn't cost someone else a match.
+    try {
+      const probe = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+      probe.getTracks().forEach((t) => t.stop())
+    } catch (err) {
+      const name = err instanceof DOMException ? err.name : ''
+      setMediaAccessModalKind(
+        name === 'NotReadableError'
+          ? 'in_use'
+          : name === 'NotAllowedError' || name === 'PermissionDeniedError'
+            ? 'permission'
+            : 'generic'
+      )
+      return
+    }
     setMediaAccessModalKind(null)
     setIsConnecting(true)
     sendReadyRequest()
@@ -1379,16 +1335,12 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
     // Store peer info before cleanup for disconnect message
     const previousPeerName = peerUsername || 'Partner'
     const previousPeerId = peerId
-    const previousPeerDbId = peerDbId
 
     // Reset state immediately to show "Connecting to someone..."
     isMatchedRef.current = false
     setMatched(false)
     setPeerId(null)
-    setPeerDbId(null)
     setPeerUsername(null)
-    setPeerCountry(null)
-    setPeerGender(null)
     peerUsernameRef.current = null
     setInitiator(false)
     setIsConnecting(true)
@@ -1421,7 +1373,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
 
     // Optionally log disconnect to console, but avoid noisy chat messages
     if (previousPeerId) {
-      console.log('Peer disconnected:', previousPeerName, previousPeerId, previousPeerDbId ? `(db: ${previousPeerDbId})` : '')
+      console.log('Peer disconnected:', previousPeerName, previousPeerId)
     }
 
     // Send next request to server
@@ -2057,16 +2009,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
         isOpen={isReportOpen}
         onClose={() => setIsReportOpen(false)}
         theme={theme}
-        userReportedId={peerDbId}
-        userReporterId={localDbId}
-      />
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        theme={theme}
-        onThemeChange={(newTheme: 'light' | 'dark') => setTheme(newTheme)}
-        userName={userName}
-        initialTab={initialSettingsTab}
+        reporterSessionId={userId}
+        reportedSessionId={peerId}
       />
       {mediaAccessModalKind ? (
         <div
@@ -2140,14 +2084,8 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
           {/* ── Navigation bar (visibility controlled only by setting) ── */}
           {!hideNavBar && (
             <DashboardNav
-              onlineCount={onlineCount}
               theme={theme}
               onThemeChange={toggleTheme}
-              onEndCall={handleEndCall}
-              onOpenSettings={(tab) => {
-                setInitialSettingsTab(tab || 'account')
-                setIsSettingsOpen(true)
-              }}
               notifyCooldownRemaining={notifyCooldownRemaining}
               onNotify={() => {
                 if (notifyCooldownRemaining > 0) return
@@ -2257,7 +2195,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                     <span
                                       className={`text-sm font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}
                                     >
-                                      {formatUserVideoLabel(peerUsername ?? 'Guest', false, peerDbId)}
+                                      {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
                                     </span>
                                   </div>
                                 )}
@@ -2341,7 +2279,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                 {!hideUserInfo && (
                                   <>
                                     <div className="absolute bottom-1 left-1 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[80%] pointer-events-none">
-                                      {formatUserVideoLabel(userName, true, localDbId)}
+                                      {formatUserVideoLabel(userName, true)}
                                     </div>
                                     <button
                                       type="button"
@@ -2435,7 +2373,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                                     }`}
                                 >
                                   <span className={`text-xs font-medium ${isLight ? 'text-gray-800' : 'text-gray-200'}`}>
-                                    {formatUserVideoLabel(peerUsername ?? 'Guest', false, peerDbId)}
+                                    {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
                                   </span>
                                 </div>
                               )}
@@ -2520,7 +2458,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                               {!hideUserInfo && (
                                 <>
                                   <div className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] font-medium px-2 py-0.5 rounded-full backdrop-blur-sm truncate max-w-[70%]">
-                                    {formatUserVideoLabel(userName, true, localDbId)}
+                                    {formatUserVideoLabel(userName, true)}
                                   </div>
                                   {/* network speed badges removed */}
                                   <button
@@ -2728,7 +2666,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         )}
                         {peerUsername && (
                           <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
-                            {formatUserVideoLabel(peerUsername ?? 'Guest', false, peerDbId)}
+                            {formatUserVideoLabel(peerUsername ?? 'Guest', false)}
                           </div>
                         )}
                         {document.pictureInPictureEnabled && (
@@ -2765,7 +2703,7 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                         {!hideUserInfo && (
                           <>
                             <div className="absolute bottom-1 left-1 md:bottom-2 md:left-2 bg-black/60 text-white text-[10px] md:text-xs font-medium px-1.5 py-0.5 md:px-2.5 md:py-1 rounded-full backdrop-blur-sm truncate max-w-[80%]">
-                              {formatUserVideoLabel(userName, true, localDbId)}
+                              {formatUserVideoLabel(userName, true)}
                             </div>
                             {document.pictureInPictureEnabled && (
                               <button
@@ -2792,9 +2730,6 @@ export default function CallPage({ ws, userName, queueCount: _queueCount, online
                       disabled={!matched}
                       theme={theme}
                       peerUsername={peerUsername}
-                      peerCountry={peerCountry}
-                      peerGender={peerGender}
-                      peerDbId={peerDbId}
                       userName={userName}
                       peerIsTyping={peerIsTyping}
                       onTyping={sendChatTyping}
