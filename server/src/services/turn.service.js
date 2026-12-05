@@ -10,6 +10,10 @@ const DEFAULT_TTL_SECONDS = 3600
  * `<expiry-unix-seconds>:<label>` and the password is base64(HMAC-SHA1(TURN_SECRET, username)).
  * The secret never leaves the server, and each credential expires after TURN_TTL_SECONDS.
  *
+ * The label is random per request, so every credential is a distinct coturn user. coturn's
+ * `user-quota` then caps how many relay ports one credential can hold, and one leaked or
+ * abused credential cannot drain the whole relay port pool.
+ *
  * Env:
  *   TURN_SECRET        shared secret configured in coturn (static-auth-secret / use-auth-secret)
  *   TURN_URLS          comma-separated, e.g. turn:turn.example.com:3478?transport=udp,turns:turn.example.com:5349
@@ -31,7 +35,7 @@ function buildIceServers({ env = process.env, now = Date.now() } = {}) {
   const configuredTtl = Number(env.TURN_TTL_SECONDS)
   const ttl = Number.isFinite(configuredTtl) && configuredTtl > 0 ? configuredTtl : DEFAULT_TTL_SECONDS
   const expiry = Math.floor(now / 1000) + ttl
-  const username = `${expiry}:oolo`
+  const username = `${expiry}:${crypto.randomBytes(8).toString('hex')}`
   const credential = crypto.createHmac('sha1', secret).update(username).digest('base64')
 
   iceServers.push({ urls: turnUrls, username, credential })

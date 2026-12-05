@@ -1,0 +1,33 @@
+# coturn config for Oolo. Real file lives on the VPS at /data/coolify/turn/turnserver.conf (root:65534, mode 640).
+listening-port=3478
+fingerprint
+use-auth-secret
+static-auth-secret=CHANGE_ME_same_value_as_backend_TURN_SECRET
+realm=oolo.live
+external-ip=187.127.138.115
+min-port=49152
+max-port=65535
+# Each credential (unique per request) may hold at most this many relay ports.
+user-quota=12
+# WebRTC only relays UDP; RFC 6062 TCP relay would let clients open TCP to arbitrary hosts.
+no-tcp-relay
+no-tls
+no-multicast-peers
+log-file=stdout
+simple-log
+# Peers the relay must never send to (loopback, private, link-local, CGNAT, reserved).
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.0.0.0-192.0.0.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=198.18.0.0-198.19.255.255
+denied-peer-ip=224.0.0.0-255.255.255.255
+denied-peer-ip=::1
+denied-peer-ip=::ffff:0.0.0.0-::ffff:255.255.255.255
+denied-peer-ip=64:ff9b::-64:ff9b::ffff:ffff
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
