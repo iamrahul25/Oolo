@@ -7,11 +7,8 @@ import DashboardNav from './DashboardNav'
 import ChatPanel from './ChatPanel'
 import ReportModal from './ReportModal'
 import MainGameContainer from './MainGameContainer'
-
-const ICE_SERVERS = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: 'stun:stun1.l.google.com:19302' }
-]
+import { capturePostHogEvent } from '../../lib/posthog'
+import { fetchIceServers, iceServersHaveTurn } from '../../lib/iceServers'
 
 /** Thrown when `partner_left` or cancel invalidates an in-flight `startCall`. */
 class MatchSetupCancelledError extends Error {
@@ -855,7 +852,11 @@ export default function CallPage({ ws, userId, userName, onEndCall }: CallPagePr
 
       throwIfMatchStale(remotePeerId)
 
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS })
+      // Fetch TURN credentials per call; falls back to STUN-only if the server is unreachable.
+      const iceServers = await fetchIceServers()
+      throwIfMatchStale(remotePeerId)
+
+      const pc = new RTCPeerConnection({ iceServers })
       pcRef.current = pc
 
       // Add local tracks
@@ -908,6 +909,13 @@ export default function CallPage({ ws, userId, userName, onEndCall }: CallPagePr
       pc.onconnectionstatechange = () => {
         const state = pc.connectionState
         console.log('WebRTC connection state:', state)
+        if (state === 'failed') {
+          capturePostHogEvent('call_connect_failed', {
+            ice_connection_state: pc.iceConnectionState,
+            turn_enabled: iceServersHaveTurn(iceServers),
+          })
+          appendSystem('Could not connect media to this partner. Press Next to try someone else.')
+        }
       }
 
       // Setup data channel for chat - IMPORTANT: Set up handler BEFORE creating/processing offer
