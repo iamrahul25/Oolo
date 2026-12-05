@@ -7,59 +7,59 @@ import { ROUTES } from '../../routes'
 const SECTIONS = [
   {
     title: '1. Acceptance of Terms',
-    content: `By accessing or using Oolo ("Service", "Platform"), you agree to be bound by these Terms of Service ("Terms"). If you disagree with any part of these terms, you may not access the Service. These Terms apply to all visitors, users, and others who access or use the Service. Your continued use of the platform constitutes ongoing acceptance of these Terms.`,
+    content: `By using Oolo ("Service"), you agree to these Terms of Service ("Terms"). If you don't agree, please don't use the Service. Oolo has no sign-up and no accounts: you agree to these Terms each time you tick the 18+ box and press Start.`,
   },
   {
-    title: '2. Eligibility',
-    content: `You must be at least 18 years of age to use Oolo. By using this Service, you represent and warrant that you are 18 years of age or older, and that you have the legal capacity to enter into a binding agreement. If you are under 18, you are strictly prohibited from accessing or using this Service. We reserve the right to verify age and terminate accounts that do not meet this requirement.`,
+    title: '2. Eligibility (18+ only)',
+    content: `You must be at least 18 years old to use Oolo. By using the Service you confirm that you are 18 or older and legally able to agree to these Terms. If you are under 18, you may not use Oolo.`,
   },
   {
-    title: '3. User Accounts',
-    content: `When you create an account using Google Sign-In, you must provide accurate and complete information. You are responsible for maintaining the confidentiality and security of your account credentials. You agree to notify us immediately of any unauthorized access or use of your account. We cannot be liable for any loss or damage arising from your failure to comply with this security obligation. You may not transfer your account to another person.`,
+    title: '3. No Accounts',
+    content: `Oolo does not ask you to sign in or create an account, and does not ask for your gender, country, email or any other profile details. You may choose an optional nickname; it is shown only to the people you are connected with and is saved only in your own browser. Anyone using Oolo can be connected with anyone else who is waiting — there are no filters.`,
   },
   {
     title: '4. Acceptable Use',
-    content: `You agree to use Oolo only for lawful purposes and in a way that does not infringe the rights of others. You may not use the Service to: transmit unsolicited advertising or promotional material; impersonate any person or entity; engage in conduct that restricts or inhibits anyone's use of the Service; upload or transmit malicious code; collect or harvest user data without consent; engage in data scraping; or take part in any activity that violates applicable local, national, or international law or regulation.`,
+    content: `Use Oolo only for lawful purposes and treat other people with respect. You may not: harass, threaten or bully anyone; impersonate another person; send spam, advertising or scams; record or share other people's video, audio or messages without their consent; try to identify, track or collect information about other users; upload malicious code; or interfere with the Service or its servers.`,
   },
   {
     title: '5. Prohibited Content',
-    content: `The following content is strictly prohibited on Oolo: nudity, sexually explicit material, child sexual abuse material (CSAM), graphic violence, hate speech based on race, gender, religion, or sexual orientation, harassment, bullying, threats, self-harm promotion, illegal activities, spam, and any content that violates the rights of third parties. Violations will result in immediate account termination and may be reported to the appropriate law enforcement authorities.`,
+    content: `The following is strictly prohibited: nudity or sexual content, any content involving minors, graphic violence, hate speech, harassment, threats, promotion of self-harm, illegal activity, and anything that violates other people's rights. We may cut off connections that break these rules and, where the law requires, report illegal content to the authorities.`,
   },
   {
-    title: '6. Privacy & Data',
-    content: `Your use of the Service is also governed by our Privacy Policy, which is incorporated into these Terms by reference. By using Oolo, you consent to the collection and use of information as described in our Privacy Policy. We implement industry-standard security measures to protect your data. We do not sell your personal data to third parties for advertising purposes.`,
+    title: '6. Reporting',
+    content: `You can report the person you're talking to at any time from the call screen. A report ends their current call with you and is saved for review without any account details attached. Please only report genuine problems — misusing reports is itself a breach of these Terms.`,
   },
   {
-    title: '7. Intellectual Property',
-    content: `The Service and its original content, features, and functionality are and will remain the exclusive property of Oolo and its licensors. Our trademarks and trade dress may not be used in connection with any product or service without prior written consent. User-generated content — including video streams, messages, and in-call interactions — remains the property of the respective users. By using the Service, you grant Oolo a limited, non-exclusive license to operate and display your content as necessary to provide the Service.`,
+    title: '7. Privacy',
+    content: `Our Privacy Policy explains what little data Oolo handles and is part of these Terms. In short: calls are peer-to-peer, we don't record video, audio or chat, and we don't keep user profiles.`,
   },
   {
     title: '8. In-Call Games & Features',
-    content: `Oolo provides in-call multiplayer games and features for entertainment purposes. Game outcomes, scores, and results are for entertainment only and carry no monetary value. We reserve the right to modify, suspend, or remove any game or feature at any time without notice. Premium features may be subject to additional terms and billing conditions as described in our Billing and Subscription policies.`,
+    content: `In-call games and features are for entertainment only; scores and results have no monetary value. We may change, pause or remove any game or feature at any time.`,
   },
   {
-    title: '9. Disclaimers',
-    content: `The Service is provided on an "AS IS" and "AS AVAILABLE" basis without any warranties of any kind, express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, or non-infringement. Oolo does not warrant that the Service will be uninterrupted, timely, secure, or error-free. We do not endorse any user-generated content and are not responsible for the actions of other users on the platform. Random matching is provided without guarantees of connection quality or outcome.`,
+    title: '9. Other Users',
+    content: `You are connected with strangers at random. We don't verify who other users are and we aren't responsible for what they say or do. End the call and report anyone who makes you uncomfortable, and never share personal, financial or location details.`,
   },
   {
-    title: '10. Limitation of Liability',
-    content: `To the maximum extent permitted by applicable law, Oolo and its officers, directors, employees, and agents shall not be liable for any indirect, incidental, special, consequential, or punitive damages, including but not limited to loss of profits, data, or goodwill, resulting from your use of or inability to use the Service. Our total cumulative liability to you for any claims arising from these Terms shall not exceed the greater of $100 USD or the amounts paid by you to us in the twelve months prior to the claim.`,
+    title: '10. Disclaimers',
+    content: `The Service is provided "as is" and "as available", without warranties of any kind. We don't guarantee that the Service will be uninterrupted, secure or error-free, or that you'll always be matched with someone.`,
   },
   {
-    title: '11. Termination',
-    content: `We may terminate or suspend your account and access to the Service immediately, without prior notice or liability, for any reason, including if you breach these Terms. Upon termination, your right to use the Service will immediately cease. You may also terminate your account at any time by contacting us. All provisions of these Terms which by their nature should survive termination shall survive, including intellectual property provisions, warranty disclaimers, indemnity, and limitations of liability.`,
+    title: '11. Limitation of Liability',
+    content: `To the maximum extent permitted by law, Oolo and its team are not liable for any indirect, incidental, special or consequential damages arising from your use of, or inability to use, the Service, or from the conduct of other users.`,
   },
   {
-    title: '12. Governing Law',
-    content: `These Terms shall be governed and construed in accordance with applicable laws, without regard to conflict of law provisions. Any disputes arising from these Terms or your use of the Service shall be resolved through binding arbitration, except where prohibited by law. You waive any right to a jury trial or to participate in a class action lawsuit against Oolo.`,
+    title: '12. Ending Access',
+    content: `We may block or cut off access to the Service at any time, without notice, if we believe these Terms are being broken or to keep the Service safe. You can stop using Oolo at any time by closing the page.`,
   },
   {
-    title: '13. Changes to Terms',
-    content: `We reserve the right to modify or replace these Terms at any time. We will provide notice of material changes by updating the "Last Updated" date at the top of this page and, where appropriate, by sending an email notification. Your continued use of the Service after any such changes constitutes your acceptance of the new Terms. If you do not agree to the modified terms, please discontinue use of the Service.`,
+    title: '13. Changes to These Terms',
+    content: `We may update these Terms from time to time. When we do, we'll change the "Last updated" date at the top of this page. Continuing to use Oolo after a change means you accept the updated Terms.`,
   },
   {
     title: '14. Contact Us',
-    content: `If you have any questions, concerns, or requests regarding these Terms of Service, please contact our legal team at legal@oolo.app. For general support inquiries, please visit our Help Center. We aim to respond to all formal legal inquiries within 5 business days.`,
+    content: `Questions about these Terms? Email legal@oolo.app. For general help, visit the Help Center.`,
   },
 ]
 
@@ -138,13 +138,13 @@ export default function TermsPage() {
           </div>
           <div>
             <h1 className={`text-3xl md:text-4xl font-black tracking-tight ${isLight ? 'text-gray-900' : ''}`}>Terms of Service</h1>
-            <p className={`text-sm mt-0.5 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>Last updated: March 12, 2026</p>
+            <p className={`text-sm mt-0.5 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>Last updated: December 5, 2026</p>
           </div>
         </div>
 
         <div className="glass-card rounded-2xl p-6 mb-10">
           <p className={`leading-relaxed ${isLight ? 'text-gray-600' : 'text-gray-300'}`}>
-            Welcome to Oolo. These Terms of Service govern your use of our platform and services. Please read them carefully before using Oolo. By creating an account or accessing our platform, you agree to be legally bound by these terms.
+            Welcome to Oolo. These Terms of Service govern your use of our platform and services. Please read them carefully before using Oolo. There are no accounts on Oolo — by using the platform, you agree to these terms.
           </p>
         </div>
 

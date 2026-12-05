@@ -74,15 +74,15 @@ async function ensureDatabaseConnection() {
 async function start() {
   await ensureDatabaseConnection()
 
-  // notify function is wired after WS attaches; keep a stable wrapper for routes.
-  let notifyDbUserById = () => {}
-  const notifyWrapper = (...args) => notifyDbUserById(...args)
+  // endCallForReport is wired after WS attaches; keep a stable wrapper for routes.
+  let endCallForReport = () => false
+  const endCallWrapper = (...args) => endCallForReport(...args)
 
   const app = createApp({
     allowedOrigins: ALLOWED_ORIGINS,
     verifyOrigin,
     log,
-    notifyDbUserById: notifyWrapper,
+    endCallForReport: endCallWrapper,
   })
 
   const server = http.createServer(app)
@@ -91,16 +91,14 @@ async function start() {
     server,
     verifyOrigin,
     log,
-    prisma,
-    withDbRetry,
     vapidPublicKey,
     webpush,
   })
-  notifyDbUserById = ws.notifyDbUserById
+  endCallForReport = ws.endCallForReport
 
   server.listen(PORT, () => {
     log(`🚀 HTTP + WebSocket server on port ${PORT}`, 'success')
-    log(`   REST: GET /health  GET /api/health  POST /auth/google  GET /api/me (Bearer JWT)`, 'info')
+    log(`   REST: GET /health  GET /api/health  POST /api/reports  GET /api/metrics (X-Metrics-Secret)`, 'info')
     log(`   WS:   ws://0.0.0.0:${PORT}`, 'info')
     log(`🌐 Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`, 'info')
     setupKeypressToggle()

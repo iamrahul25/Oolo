@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useTheme } from '../context/ThemeContext'
 import { useFullscreen } from '../context/FullscreenContext'
-import { useApp } from '../context/AppContext'
 import { ROUTES } from '../routes'
 import {
     Video,
@@ -35,9 +34,6 @@ import {
     Menu,
     Sparkles,
     ShieldAlert,
-    Users,
-    Globe2,
-    BarChart3,
     Crown,
 } from 'lucide-react'
 
@@ -144,26 +140,6 @@ function useOnScreen(options?: IntersectionObserverInit) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Animated counter                                                   */
-/* ------------------------------------------------------------------ */
-function AnimatedCounter({ end, duration = 2000, suffix = '' }: { end: number; duration?: number; suffix?: string }) {
-    const [count, setCount] = useState(0)
-    const { ref, visible } = useOnScreen()
-    useEffect(() => {
-        if (!visible) return
-        let start = 0
-        const step = Math.ceil(end / (duration / 16))
-        const id = setInterval(() => {
-            start += step
-            if (start >= end) { setCount(end); clearInterval(id) }
-            else setCount(start)
-        }, 16)
-        return () => clearInterval(id)
-    }, [visible, end, duration])
-    return <span ref={ref}>{count.toLocaleString()}{suffix}</span>
-}
-
-/* ------------------------------------------------------------------ */
 /*  Data                                                               */
 /* ------------------------------------------------------------------ */
 const FEATURES = [
@@ -188,7 +164,7 @@ const FEATURES = [
     {
         icon: Shield,
         title: 'Safety & Security',
-        desc: 'Google SSO, one-click reporting, built-in safety tips, and encrypted connections.',
+        desc: 'No account needed, one-click reporting, built-in safety tips, and encrypted connections.',
         gradient: 'from-emerald-500 to-green-400',
     },
     {
@@ -219,8 +195,8 @@ const GAMES = [
 ]
 
 const STEPS = [
-    { num: '01', title: 'Sign In', desc: 'Sign in with Google — it takes 2 seconds.' },
-    { num: '02', title: 'Set Up', desc: 'Allow camera & mic access and confirm you\'re 18+.' },
+    { num: '01', title: 'Open Oolo', desc: 'No sign-up, no account. Pick a nickname if you like.' },
+    { num: '02', title: 'Set Up', desc: 'Confirm you are 18+ and allow camera & mic access.' },
     { num: '03', title: 'Start Calling', desc: 'Hit "Start Calling" and we\'ll match you with someone instantly.' },
     { num: '04', title: 'Chat, Play & Enjoy', desc: 'Video chat, send messages, or challenge them to a game!' },
 ]
@@ -234,27 +210,9 @@ const UPCOMING = [
         gradient: 'from-rose-500 to-orange-500',
     },
     {
-        icon: Users,
-        title: 'Gender Filter',
-        desc: 'Choose who you want to be matched with.',
-        gradient: 'from-sky-500 to-blue-500',
-    },
-    {
-        icon: Globe2,
-        title: 'Country Selection',
-        desc: 'Connect with people from specific regions.',
-        gradient: 'from-teal-500 to-emerald-500',
-    },
-    {
-        icon: BarChart3,
-        title: 'User Reputation',
-        desc: 'Community-driven trust and safety scores.',
-        gradient: 'from-blue-600 to-blue-500',
-    },
-    {
         icon: Crown,
         title: 'Premium Features',
-        desc: 'Ad-free experience with advanced filters.',
+        desc: 'Ad-free experience and extra perks.',
         gradient: 'from-amber-500 to-yellow-400',
     },
 ]
@@ -264,7 +222,6 @@ const UPCOMING = [
 /* ------------------------------------------------------------------ */
 export default function LandingPage() {
     const navigate = useNavigate()
-    const { onlineCount = 0 } = useApp()
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
     const [scrolled, setScrolled] = useState(false)
     const [pwaDeferredPrompt, setPwaDeferredPrompt] = useState<BeforeInstallPromptLike | null>(null)
@@ -395,7 +352,6 @@ export default function LandingPage() {
     const pwaRef      = useOnScreen()
     const whatsNewRef = useOnScreen()
     const safetyRef   = useOnScreen()
-    const statsRef    = useOnScreen()
 
     return (
         <div className={`fixed inset-0 w-full overflow-x-hidden overflow-y-auto font-['Inter',sans-serif] z-[100] transition-colors duration-300 ${th.root}`}>
@@ -590,16 +546,6 @@ export default function LandingPage() {
 
                     {/* Desktop CTA */}
                     <div className="hidden min-[850px]:flex items-center gap-3">
-                        {onlineCount > 0 && (
-                            <div className={`flex items-center gap-2 text-sm mr-2 ${th.textSec}`}>
-                                <span className="relative flex h-2.5 w-2.5">
-                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
-                                </span>
-                                {onlineCount.toLocaleString()} online
-                            </div>
-                        )}
-
                         <button
                             type="button"
                             onClick={() => void toggleBrowserFullscreen()}
@@ -625,7 +571,7 @@ export default function LandingPage() {
                         </button>
 
                         <button
-                            onClick={() => navigate(ROUTES.SIGN_IN)}
+                            onClick={() => navigate(ROUTES.START)}
                             className="bg-blue-600 text-white font-semibold text-sm px-6 py-2.5 rounded-xl cursor-pointer"
                         >
                             Get Started
@@ -676,7 +622,7 @@ export default function LandingPage() {
                         <a href="#install"   className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>Install</a>
                         <a href="#whats-new" className={`block py-2 ${th.mobileLink}`} onClick={() => setMobileMenuOpen(false)}>What&apos;s new</a>
                         <button
-                            onClick={() => { setMobileMenuOpen(false); navigate(ROUTES.SIGN_IN) }}
+                            onClick={() => { setMobileMenuOpen(false); navigate(ROUTES.START) }}
                             className="w-full bg-blue-600 text-white font-semibold py-3 rounded-xl cursor-pointer"
                         >
                             Get Started
@@ -717,7 +663,7 @@ export default function LandingPage() {
 
                         <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
                             <button
-                                onClick={() => navigate(ROUTES.SIGN_IN)}
+                                onClick={() => navigate(ROUTES.START)}
                                 className="inline-flex items-center gap-3 bg-blue-600 text-white font-bold text-lg px-8 py-4 rounded-2xl cursor-pointer"
                             >
                                 <Play size={20} className="fill-white" />
@@ -737,7 +683,7 @@ export default function LandingPage() {
                         <div className="flex flex-wrap items-center gap-3 justify-center lg:justify-start pt-4 mb-6 md:mb-8 text-sm">
                             <div className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 ${th.glass} ${th.textSec}`}>
                                 <Globe size={16} className="text-blue-400 shrink-0" aria-hidden />
-                                <span>50+ countries</span>
+                                <span>No sign-up needed</span>
                             </div>
                             <div className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 ${th.glass} ${th.textSec}`}>
                                 <Lock size={16} className="text-emerald-400 shrink-0" aria-hidden />
@@ -783,7 +729,7 @@ export default function LandingPage() {
                             </div>
                             <div>
                                 <div className="text-xs font-bold">Secure</div>
-                                <div className={`text-[10px] ${th.textSec}`}>Google SSO</div>
+                                <div className={`text-[10px] ${th.textSec}`}>Peer-to-peer</div>
                             </div>
                         </div>
 
@@ -796,27 +742,6 @@ export default function LandingPage() {
                                 <div className={`text-[10px] ${th.textSec}`}>In-call fun</div>
                             </div>
                         </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* ============== STATS BAR ============== */}
-            <section ref={statsRef.ref}>
-                <div className="max-w-5xl mx-auto px-6">
-                    <div className={`${th.glass} rounded-3xl p-8 md:p-12 grid grid-cols-2 md:grid-cols-4 gap-8 text-center transition-all duration-700 ${statsRef.visible ? 'anim-slide-up' : 'opacity-0 translate-y-10'}`}>
-                        {[
-                            { value: onlineCount || 150, label: 'Online Now', color: 'text-green-400' },
-                            { value: 50,  label: 'Countries', suffix: '+', color: 'text-blue-400' },
-                            { value: 10,  label: 'Games',     suffix: '+', color: 'text-orange-400' },
-                            { value: 99,  label: 'Uptime',    suffix: '%', color: 'text-cyan-400' },
-                        ].map((s, i) => (
-                            <div key={i}>
-                                <div className={`text-3xl md:text-4xl font-black ${s.color}`}>
-                                    <AnimatedCounter end={s.value} suffix={s.suffix} />
-                                </div>
-                                <div className={`text-sm mt-1 ${th.textMut}`}>{s.label}</div>
-                            </div>
-                        ))}
                     </div>
                 </div>
             </section>
@@ -1150,7 +1075,7 @@ export default function LandingPage() {
                     </p>
                     <button
                         type="button"
-                        onClick={() => navigate(ROUTES.SIGN_IN)}
+                        onClick={() => navigate(ROUTES.START)}
                         className="inline-flex items-center justify-center gap-2 sm:gap-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm sm:text-base px-6 py-3 sm:px-7 sm:py-3.5 rounded-xl cursor-pointer transition-colors shadow-md shadow-blue-600/20"
                     >
                         <Play size={18} className="fill-white shrink-0" />
@@ -1224,11 +1149,6 @@ export default function LandingPage() {
                                     <li>
                                         <Link to={ROUTES.HELP} className={`footer-nav-link text-sm ${isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-600 hover:text-gray-950'}`}>
                                             Help center
-                                        </Link>
-                                    </li>
-                                    <li>
-                                        <Link to={ROUTES.SUGGESTIONS} className={`footer-nav-link text-sm ${isDark ? 'text-gray-400 hover:text-gray-100' : 'text-gray-600 hover:text-gray-950'}`}>
-                                            Suggestions
                                         </Link>
                                     </li>
                                     <li>

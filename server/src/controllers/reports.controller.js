@@ -1,37 +1,28 @@
-const { createReportAndUpdateCounts } = require('../services/reports.service')
+const { createReport } = require('../services/reports.service')
 
-async function postReport(req, res, { log, notifyDbUserById } = {}) {
-  const {
-    user_reported_id,
-    user_reporter_id,
-    issue_type,
-    issue_detail,
-    severity,
-    status,
-  } = req.body || {}
+async function postReport(req, res, { log, endCallForReport } = {}) {
+  const { reporter_session_id, reported_session_id, issue_type, issue_detail, severity } = req.body || {}
 
   try {
-    const { saved, report } = await createReportAndUpdateCounts({
-      userReportedId: user_reported_id,
-      userReporterId: user_reporter_id,
+    const { saved, report } = await createReport({
       issueType: issue_type,
       issueDetail: issue_detail,
       severity,
-      status,
     })
+
+    // End the reported call. The server only does this when the two sessions are
+    // currently paired, so a session id alone can't be used to end someone else's call.
+    try {
+      if (typeof endCallForReport === 'function') {
+        endCallForReport(reporter_session_id, reported_session_id)
+      }
+    } catch (_notifyErr) {
+      // ignore
+    }
 
     if (!saved) {
       if (log) log('⚠️ Received report but DATABASE_URL is not set; skipping DB save', 'warning')
       return res.json({ ok: true, saved: false })
-    }
-
-    // Best-effort: tell the reported user to end call immediately (if connected)
-    try {
-      if (typeof notifyDbUserById === 'function' && user_reported_id) {
-        notifyDbUserById(user_reported_id, { type: 'force_end_call', reason: 'reported' })
-      }
-    } catch (_notifyErr) {
-      // ignore
     }
 
     if (log && report) {
@@ -50,4 +41,3 @@ async function postReport(req, res, { log, notifyDbUserById } = {}) {
 }
 
 module.exports = { postReport }
-

@@ -42,19 +42,6 @@ export function initPostHog(): typeof posthog | null {
   return posthog
 }
 
-export function identifyPostHogUser(distinctId: string, props?: { email?: string; name?: string }): void {
-  if (!initialized || !isPostHogEnabled()) return
-  posthog.identify(distinctId, {
-    ...(props?.email != null && props.email !== '' ? { email: props.email } : {}),
-    ...(props?.name != null && props.name !== '' ? { name: props.name } : {}),
-  })
-}
-
-export function resetPostHogUser(): void {
-  if (!initialized || !apiKey) return
-  posthog.reset()
-}
-
 /** Custom product events (e.g. capturePostHogEvent('call_started', { queue: 3 })). */
 export function capturePostHogEvent(event: string, properties?: Record<string, unknown>): void {
   if (!initialized || !isPostHogEnabled()) return

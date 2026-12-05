@@ -2,14 +2,12 @@ import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 
 const LandingPage = lazy(() => import('./components/LandingPage'))
-const SignInPage = lazy(() => import('./components/auth/SignInPage'))
-const OnboardingPage = lazy(() => import('./components/auth/OnboardingPage'))
+const StartPage = lazy(() => import('./components/StartPage'))
 const CallPage = lazy(() => import('./components/dashboard/CallPage'))
 const TermsPage = lazy(() => import('./components/legal/TermsPage'))
 const PrivacyPolicyPage = lazy(() => import('./components/legal/PrivacyPolicyPage'))
 const SafetyPage = lazy(() => import('./components/legal/SafetyPage'))
 const HelpCenterPage = lazy(() => import('./components/legal/HelpCenterPage'))
-const SuggestionsPage = lazy(() => import('./components/suggestions/SuggestionsPage'))
 const MetricsPage = lazy(() => import('./components/metrics/MetricsPage'))
 
 function RouteFallback() {
@@ -19,22 +17,11 @@ function RouteFallback() {
     </div>
   )
 }
-import { AppContext, type AppContextValue, type LiveCountryBreakdownEntry } from './context/AppContext'
-import type { AuthUser } from './lib/authApi'
-import { fetchMe, getStoredUser, updateStoredUser } from './lib/authApi'
+import { AppContext, type AppContextValue } from './context/AppContext'
+import { getSignalingWsUrl } from './lib/api'
 import { ROUTES } from './routes'
-import { identifyPostHogUser, isPostHogEnabled, resetPostHogUser } from './lib/posthog'
 
-function syncPostHogFromSession(): void {
-  if (!isPostHogEnabled()) return
-  const u = getStoredUser()
-  if (u?.id) {
-    identifyPostHogUser(u.id, { email: u.email, name: u.name })
-  }
-}
-
-const _serverUrl = (import.meta.env.VITE_SIGNALING_SERVER_URL as string) || 'http://localhost:4001'
-const SIGNALING_SERVER = _serverUrl.replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://')
+const SIGNALING_SERVER = getSignalingWsUrl()
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
@@ -67,20 +54,25 @@ async function registerPushSubscription(socket: WebSocket, vapidPublicKey: strin
 }
 
 const GUEST_NAME = 'Guest'
-const REPORT_BLOCKED_MESSAGE_KEY = 'oolo_report_blocked_message'
+const NICKNAME_KEY = 'oolo_nickname'
+
+function readStoredNickname(): string {
+  try {
+    const v = localStorage.getItem(NICKNAME_KEY)
+    return v && v.trim() ? v.trim() : ''
+  } catch {
+    return ''
+  }
+}
 
 /** Only these routes need the signaling socket. Keeping `/` and legal pages off the socket avoids blocking bfcache (open WebSocket disqualifies the page in Chromium). */
-const PATHS_NEED_SIGNALING = new Set<string>([ROUTES.SIGN_IN, ROUTES.ONBOARDING, ROUTES.CALL])
+const PATHS_NEED_SIGNALING = new Set<string>([ROUTES.START, ROUTES.CALL])
 
 export default function App() {
   const navigate = useNavigate()
   const location = useLocation()
   const needsSignaling = PATHS_NEED_SIGNALING.has(location.pathname)
   const [ws, setWs] = useState<WebSocket | null>(null)
-  const [onlineCount, setOnlineCount] = useState(0)
-  const [queueCount, setQueueCount] = useState(0)
-  const [countryCount, setCountryCount] = useState(0)
-  const [liveCountryBreakdown, setLiveCountryBreakdown] = useState<LiveCountryBreakdownEntry[]>([])
   const [isInCall, setIsInCall] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [vapidPublicKey, setVapidPublicKey] = useState<string | null>(null)
@@ -93,27 +85,21 @@ export default function App() {
   useEffect(() => {
     pushEnabledRef.current = pushEnabled
   }, [pushEnabled])
-  const [userName, setUserName] = useState<string>(() => {
-    const stored = getStoredUser()
-    if (stored?.name) {
-      const first = stored.name.trim().split(/\s+/)[0]
-      if (first) return first
-    }
-    return GUEST_NAME
-  })
+  const [userName, setUserNameState] = useState<string>(() => readStoredNickname() || GUEST_NAME)
+  const userNameRef = useRef(userName)
   const [lobbyNotification, setLobbyNotification] = useState<{ userName: string; message: string; shownAt: number } | null>(null)
-  const [isSignedIn, setIsSignedIn] = useState(false)
-  const [isOnboarded, setIsOnboarded] = useState(false)
-  const ooloEmail = (import.meta.env.VITE_OOLO_EMAIL as string)
 
-  useEffect(() => {
-    if (!isPostHogEnabled()) return
-    if (!isSignedIn) {
-      resetPostHogUser()
-      return
+  const setUserName = useCallback((name: string) => {
+    const finalName = name.trim() || GUEST_NAME
+    userNameRef.current = finalName
+    setUserNameState(finalName)
+    try {
+      if (finalName === GUEST_NAME) localStorage.removeItem(NICKNAME_KEY)
+      else localStorage.setItem(NICKNAME_KEY, finalName)
+    } catch {
+      // ignore storage failures
     }
-    syncPostHogFromSession()
-  }, [isSignedIn, isOnboarded])
+  }, [])
 
   const refreshPushEnabled = useCallback(async () => {
     try {
@@ -212,28 +198,13 @@ export default function App() {
         type: string
         id?: string
         vapidPublicKey?: string
-        count?: number
-        queueCount?: number
-        countryCount?: number
-        countryBreakdown?: unknown
         userName?: string
         message?: string
       }
       if (msg.type === 'id') {
         setUserId(msg.id ?? null)
         if (msg.vapidPublicKey) setVapidPublicKey(msg.vapidPublicKey)
-        setUserName((prev) => {
-          if (prev) {
-            const stored = getStoredUser()
-            socket.send(JSON.stringify({
-              type: 'setUsername',
-              username: prev,
-              country: stored?.country ?? null,
-              gender: stored?.gender ?? null,
-            }))
-          }
-          return prev
-        })
+        socket.send(JSON.stringify({ type: 'setUsername', username: userNameRef.current }))
         void refreshPushEnabled()
         if (msg.vapidPublicKey && 'PushManager' in window && 'serviceWorker' in navigator) {
           // Subscribe only if the permission is already granted.
@@ -241,30 +212,6 @@ export default function App() {
             void refreshPushEnabled()
           })
         }
-      }
-      if (msg.type === 'onlineCount') {
-        setOnlineCount(msg.count ?? 0)
-        if (msg.queueCount !== undefined) setQueueCount(msg.queueCount)
-        setCountryCount(msg.countryCount ?? 0)
-        const raw = msg.countryBreakdown
-        const next: LiveCountryBreakdownEntry[] = []
-        if (Array.isArray(raw)) {
-          for (const row of raw) {
-            if (!row || typeof row !== 'object') continue
-            const o = row as { country?: unknown; count?: unknown }
-            if (typeof o.country !== 'string') continue
-            const c = o.country.trim()
-            if (!c) continue
-            const n =
-              typeof o.count === 'number' && Number.isFinite(o.count) ? Math.max(0, Math.floor(o.count)) : 0
-            if (n > 0) next.push({ country: c, count: n })
-          }
-        }
-        next.sort((a, b) => b.count - a.count || a.country.localeCompare(b.country))
-        setLiveCountryBreakdown(next)
-      }
-      if (msg.type === 'queueCount') {
-        setQueueCount(msg.count ?? 0)
       }
       if (msg.type === 'lobbyWaitingNotification' && msg.userName != null && msg.message != null) {
         setLobbyNotification({ userName: msg.userName, message: msg.message, shownAt: Date.now() })
@@ -282,25 +229,6 @@ export default function App() {
             }
           }
         }
-      }
-
-      if (msg.type === 'report_blocked') {
-        const reportedCount = Number((msg as { reported_count?: number }).reported_count ?? 0)
-        const message =
-          `You are reported more than 3 times. Kindly mail the team at ${ooloEmail} to get unblocked.`
-
-        try {
-          localStorage.setItem(REPORT_BLOCKED_MESSAGE_KEY, message)
-        } catch {
-          // ignore storage failures
-        }
-
-        // Ensure the user does not remain in /call routes.
-        setIsInCall(false)
-        setIsOnboarded(false)
-        setIsSignedIn(false)
-        navigate(ROUTES.SIGN_IN)
-        void reportedCount
       }
     }
 
@@ -322,147 +250,36 @@ export default function App() {
       setWs(null)
       setUserId(null)
       setVapidPublicKey(null)
-      setOnlineCount(0)
-      setQueueCount(0)
-      setCountryCount(0)
-      setLiveCountryBreakdown([])
       setLobbyNotification(null)
     }
   }, [needsSignaling])
 
-  // Let the signaling server know the DB UUID for this authenticated user,
-  // so it can include the peer's DB id in the `matched` payload.
-  useEffect(() => {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return
-    if (!isSignedIn) return
-    const stored = getStoredUser()
-    const dbUserId = stored?.id ?? null
-    if (!dbUserId) return
-    ws.send(JSON.stringify({ type: 'setDbUserId', dbUserId }))
-  }, [ws, isSignedIn])
-
   const startCall = useCallback((nameOverride?: string) => {
-    setUserName((prev) => {
-      const finalName = nameOverride || prev || GUEST_NAME
-      if (ws && ws.readyState === WebSocket.OPEN && finalName) {
-        const stored = getStoredUser()
-        ws.send(JSON.stringify({
-          type: 'setUsername',
-          username: finalName,
-          country: stored?.country ?? null,
-          gender: stored?.gender ?? null,
-        }))
-      }
-      return finalName
-    })
+    if (nameOverride !== undefined) setUserName(nameOverride)
+    const finalName = userNameRef.current
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'setUsername', username: finalName }))
+    }
     setIsInCall(true)
-  }, [ws])
+    navigate(ROUTES.CALL)
+  }, [navigate, setUserName, ws])
 
   const handleEndCall = useCallback(() => {
     setIsInCall(false)
-    setIsOnboarded(false)
-    setIsSignedIn(false)
     navigate(ROUTES.HOME)
   }, [navigate])
-
-  const handleLogout = useCallback(() => {
-    setIsInCall(false)
-    setIsOnboarded(false)
-    setIsSignedIn(false)
-    navigate(ROUTES.HOME)
-  }, [navigate])
-
-  const handleSignIn = useCallback(async (user?: AuthUser) => {
-    if (user?.name) {
-      const first = user.name.trim().split(/\s+/)[0]
-      if (first) {
-        setUserName(first)
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          const stored = getStoredUser()
-          ws.send(JSON.stringify({
-            type: 'setUsername',
-            username: first,
-            country: stored?.country ?? null,
-            gender: stored?.gender ?? null,
-          }))
-        }
-      }
-    }
-    setIsSignedIn(true)
-
-    // Check if this user has already completed onboarding in the DB
-    try {
-      const me = await fetchMe()
-      if (me?.onboarded_at) {
-        updateStoredUser(me)
-        setIsOnboarded(true)
-        setIsInCall(true)
-        if (me.name) {
-          const first = me.name.trim().split(/\s+/)[0]
-          if (first) {
-            setUserName(first)
-            if (ws && ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({
-                type: 'setUsername',
-                username: first,
-                country: me.country ?? null,
-                gender: me.gender ?? null,
-              }))
-            }
-          }
-        }
-        syncPostHogFromSession()
-        navigate(ROUTES.CALL)
-        return
-      }
-    } catch {
-      // DB unavailable — fall through to onboarding
-    }
-
-    syncPostHogFromSession()
-    navigate(ROUTES.ONBOARDING)
-  }, [navigate, ws])
-
-  const handleOnboardingComplete = useCallback(async (data?: unknown) => {
-    void data
-    setIsOnboarded(true)
-    setUserName((prev) => {
-      const finalName = prev || GUEST_NAME
-      if (ws && ws.readyState === WebSocket.OPEN && finalName) {
-        const stored = getStoredUser()
-        ws.send(JSON.stringify({
-          type: 'setUsername',
-          username: finalName,
-          country: stored?.country ?? null,
-          gender: stored?.gender ?? null,
-        }))
-      }
-      return finalName
-    })
-    setIsInCall(true)
-    navigate(ROUTES.CALL)
-  }, [navigate, ws])
 
   const contextValue: AppContextValue = {
     ws,
-    onlineCount,
-    queueCount,
-    countryCount,
-    liveCountryBreakdown,
     userId,
     userName,
     notificationPermission,
     pushEnabled,
     setUserName,
-    isSignedIn,
-    isOnboarded,
     isInCall,
     lobbyNotification,
     startCall,
     handleEndCall,
-    handleLogout,
-    handleSignIn,
-    handleOnboardingComplete,
     enablePushNotifications,
     disablePushNotifications,
     requestNotificationPermission,
@@ -473,38 +290,24 @@ export default function App() {
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path={ROUTES.HOME} element={<LandingPage />} />
-          <Route path={ROUTES.SIGN_IN} element={<SignInPage />} />
-          <Route
-            path={ROUTES.ONBOARDING}
-            element={
-              isSignedIn ? (
-                <OnboardingPage />
-              ) : (
-                <Navigate to={ROUTES.SIGN_IN} replace />
-              )
-            }
-          />
+          <Route path={ROUTES.START} element={<StartPage />} />
+          {/* Old sign-in / onboarding links go to the start page. */}
+          <Route path="/sign-in" element={<Navigate to={ROUTES.START} replace />} />
+          <Route path="/onboarding" element={<Navigate to={ROUTES.START} replace />} />
           <Route
             path={ROUTES.CALL}
             element={
-              isInCall && isSignedIn && isOnboarded ? (
+              isInCall ? (
                 <div className="app">
                   {lobbyNotification && (
                     <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-3 bg-amber-600 text-white rounded-lg shadow-lg max-w-[90vw]">
                       <span>{lobbyNotification.message}</span>
                     </div>
                   )}
-                  <CallPage
-                    ws={ws}
-                    userId={userId}
-                    userName={userName}
-                    queueCount={queueCount}
-                    onlineCount={onlineCount}
-                    onEndCall={handleEndCall}
-                  />
+                  <CallPage ws={ws} userId={userId} userName={userName} onEndCall={handleEndCall} />
                 </div>
               ) : (
-                <Navigate to={isSignedIn ? ROUTES.ONBOARDING : ROUTES.SIGN_IN} replace />
+                <Navigate to={ROUTES.START} replace />
               )
             }
           />
@@ -512,7 +315,6 @@ export default function App() {
           <Route path={ROUTES.PRIVACY} element={<PrivacyPolicyPage />} />
           <Route path={ROUTES.SAFETY} element={<SafetyPage />} />
           <Route path={ROUTES.HELP} element={<HelpCenterPage />} />
-          <Route path={ROUTES.SUGGESTIONS} element={<SuggestionsPage />} />
           <Route path={ROUTES.METRICS} element={<MetricsPage />} />
           <Route path="*" element={<Navigate to={ROUTES.HOME} replace />} />
         </Routes>

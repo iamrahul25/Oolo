@@ -5,79 +5,76 @@ import { useTheme } from '../../context/ThemeContext'
 import { ROUTES } from '../../routes'
 
 const HIGHLIGHTS = [
-  { icon: Database, title: 'Minimal Data', desc: 'We collect only what\'s necessary to operate the service.', color: 'from-violet-500 to-purple-500' },
-  { icon: Share2, title: 'No Data Selling', desc: 'We never sell your personal data to advertisers or third parties.', color: 'from-indigo-500 to-blue-500' },
-  { icon: Shield, title: 'Encrypted', desc: 'All connections are end-to-end encrypted via WebRTC.', color: 'from-emerald-500 to-green-500' },
-  { icon: Trash2, title: 'Right to Delete', desc: 'You can request full deletion of your data at any time.', color: 'from-orange-500 to-amber-500' },
+  { icon: Database, title: 'No Accounts', desc: 'No sign-in, no email, no profile. We don\'t ask for your gender or country.', color: 'from-violet-500 to-purple-500' },
+  { icon: Share2, title: 'No Data Selling', desc: 'We never sell your data to advertisers or third parties.', color: 'from-indigo-500 to-blue-500' },
+  { icon: Shield, title: 'Peer-to-Peer', desc: 'Video, audio and chat go directly between you and your match, encrypted by WebRTC.', color: 'from-emerald-500 to-green-500' },
+  { icon: Trash2, title: 'Nothing Recorded', desc: 'We don\'t record or store your calls or chat messages.', color: 'from-orange-500 to-amber-500' },
 ]
 
 const SECTIONS = [
   {
     icon: Eye,
-    title: 'Information We Collect',
+    title: 'Information We Handle',
     color: 'text-violet-400',
     items: [
-      { label: 'Account Information', text: 'When you sign in with Google, we receive your name, email address, and profile picture from your Google account. This information is used to create and maintain your Oolo account.' },
-      { label: 'Usage Data', text: 'We collect information about how you interact with the Service, including session duration, features used, games played, and connection quality metrics. This data helps us improve the platform.' },
-      { label: 'Technical Data', text: 'We automatically collect certain technical information, including your IP address, browser type, device type, operating system, and approximate geographic location (country/region level). This is used for security, analytics, and service optimization.' },
-      { label: 'Communications', text: 'Chat messages and in-call interactions are transmitted in real-time via WebRTC and are not stored on our servers after a session ends. We do not record video or audio calls.' },
-      { label: 'Push Notification Tokens', text: 'If you opt in to push notifications, we store a device push subscription token to deliver notifications. You can revoke this at any time in your browser or OS settings.' },
+      { label: 'No Account Data', text: 'Oolo has no sign-in and no user accounts. We don\'t collect your name, email address, profile picture, gender or country, and we don\'t keep a user profile about you.' },
+      { label: 'Nickname', text: 'You can choose an optional nickname. It is sent to the person you are connected with so they can see it, and it is saved only in your own browser so it\'s filled in next time. We don\'t store it on our servers.' },
+      { label: 'Connection Data', text: 'To connect you with someone, our server gives your browser a random session id that lasts only while the page is open. Like any website, our servers also see technical details such as your IP address and browser type; these may appear briefly in server logs used to keep the service running and secure.' },
+      { label: 'Calls & Chat', text: 'Video, audio, chat messages and games are sent directly between you and the other person (peer-to-peer) using WebRTC. We do not record or store them.' },
+      { label: 'Reports', text: 'If you report someone, we store the reason, the severity you chose and any details you typed, with the time of the report. No account or profile information is attached.' },
+      { label: 'Push Notifications', text: 'If you turn on notifications, your browser gives us a push subscription so we can notify you when someone is waiting. It is kept only while you are connected, and you can turn it off at any time.' },
     ],
   },
   {
     icon: Database,
-    title: 'How We Use Your Information',
+    title: 'How We Use It',
     color: 'text-indigo-400',
     items: [
-      { label: 'Service Delivery', text: 'To provide, maintain, and improve the Oolo platform, including user matching, in-call features, and games.' },
-      { label: 'Safety & Moderation', text: 'To detect and prevent fraud, abuse, harassment, and violations of our Terms of Service. This includes automated systems and, where necessary, human review of reported content.' },
-      { label: 'Communication', text: 'To send important service updates, security alerts, and, where you have opted in, marketing communications. You may unsubscribe from marketing emails at any time.' },
-      { label: 'Analytics & Research', text: 'To understand how users interact with the Service and to conduct research that helps us build better products. We use aggregated and anonymized data where possible.' },
-      { label: 'Legal Compliance', text: 'To comply with applicable laws, respond to legal process, and enforce our terms and policies.' },
+      { label: 'Connecting People', text: 'To match you with the next person who is waiting and pass connection details between your two browsers.' },
+      { label: 'Safety', text: 'To review reports and keep Oolo safe, and to stop abuse of the service.' },
+      { label: 'Improving Oolo', text: 'To understand, in aggregate, how the site is used (for example which pages are visited) so we can make it better.' },
+      { label: 'Legal Compliance', text: 'To comply with the law and respond to valid legal requests.' },
     ],
   },
   {
     icon: Share2,
-    title: 'Information Sharing',
+    title: 'Who Can See What',
     color: 'text-blue-400',
     items: [
-      { label: 'Service Providers', text: 'We share data with trusted third-party providers who help us operate the Service, such as cloud hosting (e.g., AWS, Google Cloud), analytics providers, and payment processors. These providers are contractually obligated to protect your data.' },
-      { label: 'Legal Requirements', text: 'We may disclose your information if required to do so by law or in response to valid requests by public authorities (e.g., a court or government agency), particularly for child safety matters.' },
-      { label: 'Business Transfers', text: 'If Oolo is involved in a merger, acquisition, or asset sale, your personal data may be transferred. We will provide notice before your data is subject to a different privacy policy.' },
-      { label: 'No Advertising Sales', text: 'We do not sell, rent, or trade your personal information to third parties for their advertising or marketing purposes.' },
+      { label: 'The Person You Talk To', text: 'Your match sees your video, hears your audio and reads your messages and nickname. Because calls are peer-to-peer, their browser also connects directly to yours, which can reveal your IP address to them. Never share personal details you wouldn\'t want a stranger to have.' },
+      { label: 'Service Providers', text: 'We use hosting providers to run our servers, and analytics providers to measure site usage. They only process data to provide those services to us.' },
+      { label: 'Legal Requirements', text: 'We may disclose information if the law requires it, particularly in matters involving child safety.' },
+      { label: 'No Advertising Sales', text: 'We do not sell, rent or trade your information to anyone for advertising or marketing.' },
     ],
   },
   {
     icon: Shield,
-    title: 'Data Security',
+    title: 'Security',
     color: 'text-emerald-400',
     items: [
-      { label: 'Encryption in Transit', text: 'All data transmitted between your device and our servers is encrypted using TLS 1.3. Video and audio are transmitted peer-to-peer via WebRTC with DTLS/SRTP encryption.' },
-      { label: 'Access Controls', text: 'Access to user data is restricted to authorized personnel on a need-to-know basis. We conduct regular access reviews and implement least-privilege principles.' },
-      { label: 'Security Monitoring', text: 'We employ continuous security monitoring, vulnerability scanning, and penetration testing to identify and remediate potential threats.' },
-      { label: 'Breach Notification', text: 'In the event of a data breach that may affect your rights and freedoms, we will notify affected users and relevant authorities within the timeframes required by applicable law.' },
+      { label: 'Encryption', text: 'Traffic to our servers uses HTTPS/WSS. Video, audio and chat between you and your match are encrypted by WebRTC (DTLS/SRTP).' },
+      { label: 'Less Data, Less Risk', text: 'Because there are no accounts, we hold very little about anyone — the best protection is not having the data in the first place.' },
     ],
   },
   {
     icon: Globe,
-    title: 'Cookies & Tracking',
+    title: 'Cookies & Local Storage',
     color: 'text-cyan-400',
     items: [
-      { label: 'Essential Cookies', text: 'We use essential cookies to maintain your session, remember authentication state, and ensure the Service functions correctly. These cannot be disabled without breaking core functionality.' },
-      { label: 'Analytics Cookies', text: 'With your consent, we use analytics cookies to understand how users navigate the platform. You can opt out of analytics tracking in your browser settings.' },
-      { label: 'No Third-Party Ad Tracking', text: 'We do not use third-party advertising cookies or cross-site tracking technologies. Your browsing behavior on Oolo is not shared with ad networks.' },
+      { label: 'Your Browser', text: 'We use your browser\'s local storage to remember things like your theme, call settings and optional nickname. This stays on your device; clearing your browser data removes it.' },
+      { label: 'Analytics', text: 'On the live site we use analytics tools that may set cookies to count visits and page views. You can block these with your browser\'s privacy settings or an ad/tracker blocker.' },
+      { label: 'No Ad Tracking', text: 'We don\'t use advertising cookies or share your browsing on Oolo with ad networks.' },
     ],
   },
   {
     icon: Bell,
-    title: 'Your Rights & Choices',
+    title: 'Your Choices',
     color: 'text-pink-400',
     items: [
-      { label: 'Access & Portability', text: 'You have the right to request a copy of the personal data we hold about you in a portable format. Contact us at privacy@oolo.app to make such a request.' },
-      { label: 'Correction', text: 'You may update your account information directly in the app settings. If you cannot update certain data yourself, contact us and we will assist.' },
-      { label: 'Deletion', text: 'You may request deletion of your account and all associated personal data. We will process deletion requests within 30 days. Note that some data may be retained for legal or safety purposes.' },
-      { label: 'Objection & Restriction', text: 'Where we process your data based on legitimate interests, you may object to such processing. You may also request that we restrict processing while a dispute is resolved.' },
-      { label: 'Withdraw Consent', text: 'Where processing is based on your consent (e.g., marketing emails, push notifications), you may withdraw consent at any time without affecting the lawfulness of prior processing.' },
+      { label: 'Stay Anonymous', text: 'You don\'t have to give a nickname — leave it empty and you\'ll show up as "Guest".' },
+      { label: 'Leave Any Time', text: 'Close the page and your session ends. There is no account to delete.' },
+      { label: 'Notifications', text: 'You can turn notifications on or off from the call screen or in your browser settings at any time.' },
+      { label: 'Questions or Requests', text: 'If you have a question about your data, email privacy@oolo.app.' },
     ],
   },
   {
@@ -85,7 +82,7 @@ const SECTIONS = [
     title: "Children's Privacy",
     color: 'text-red-400',
     items: [
-      { label: 'Age Restriction', text: 'Oolo is intended exclusively for users aged 18 and older. We do not knowingly collect personal data from individuals under 18. If you believe we have inadvertently collected data from a minor, please contact us immediately at privacy@oolo.app and we will take prompt action to delete such data.' },
+      { label: 'Age Restriction', text: 'Oolo is only for people aged 18 and older. We do not knowingly allow anyone under 18 to use it. If you believe a minor is using Oolo, contact privacy@oolo.app.' },
     ],
   },
   {
@@ -93,8 +90,8 @@ const SECTIONS = [
     title: 'Contact & Changes',
     color: 'text-gray-400',
     items: [
-      { label: 'Privacy Questions', text: 'For questions, concerns, or requests related to this Privacy Policy or your personal data, contact our Data Protection team at privacy@oolo.app. EU residents may also contact our designated EU representative.' },
-      { label: 'Policy Updates', text: 'We may update this Privacy Policy periodically. We will notify you of material changes by updating the "Last Updated" date and, for significant changes, via email or in-app notification. Continued use after changes constitutes acceptance.' },
+      { label: 'Privacy Questions', text: 'For questions about this Privacy Policy, email privacy@oolo.app.' },
+      { label: 'Policy Updates', text: 'We may update this Privacy Policy from time to time. When we do, we\'ll change the "Last updated" date on this page. Continuing to use Oolo after a change means you accept the updated policy.' },
     ],
   },
 ]
@@ -192,7 +189,7 @@ export default function PrivacyPolicyPage() {
           </div>
           <div>
             <h1 className={`text-3xl md:text-4xl font-black tracking-tight ${isLight ? 'text-gray-900' : ''}`}>Privacy Policy</h1>
-            <p className={`text-sm mt-0.5 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>Last updated: March 12, 2026</p>
+            <p className={`text-sm mt-0.5 ${isLight ? 'text-gray-500' : 'text-gray-500'}`}>Last updated: December 5, 2026</p>
           </div>
         </div>
 

@@ -12,7 +12,7 @@ const CATEGORIES = [
   { icon: Video, label: 'Video & Calling', color: 'from-blue-500 to-cyan-500', id: 'video' },
   { icon: Gamepad2, label: 'Games', color: 'from-orange-500 to-amber-500', id: 'games' },
   { icon: Shield, label: 'Safety', color: 'from-emerald-500 to-green-500', id: 'safety' },
-  { icon: Settings, label: 'Account', color: 'from-violet-500 to-purple-500', id: 'account' },
+  { icon: Settings, label: 'Getting Started', color: 'from-violet-500 to-purple-500', id: 'account' },
   { icon: CreditCard, label: 'Billing', color: 'from-pink-500 to-rose-500', id: 'billing' },
   { icon: Wifi, label: 'Technical', color: 'from-cyan-500 to-blue-500', id: 'technical' },
 ]
@@ -33,7 +33,7 @@ const FAQS: Record<string, { q: string; a: string }[]> = {
     },
     {
       q: 'How does random matching work?',
-      a: 'When you click "Start Calling", you\'re placed in a matchmaking queue. Oolo instantly matches you with another available user. If no one is available, you\'ll wait briefly until someone joins. You can see how many people are online and in queue on the sign-in screen.',
+      a: 'When you click "Start Calling", you\'re placed in a matchmaking queue. Oolo instantly matches you with another available user. If no one is available, you\'ll wait briefly until someone joins. There are no filters, so you can be matched with anyone who is waiting.',
     },
     {
       q: 'Can I skip to a different person during a call?',
@@ -61,43 +61,43 @@ const FAQS: Record<string, { q: string; a: string }[]> = {
   safety: [
     {
       q: 'How do I report someone?',
-      a: 'During a call, click the flag icon (⚑) in the call toolbar. A report form will appear. Select the reason for your report (harassment, inappropriate content, underage user, etc.), add any details, and submit. Our moderation team reviews every report, typically within 24 hours.',
+      a: 'During a call, open the Peer tab in the side panel and tap the red shield (Report user) button. Pick a reason (harassment, nudity or sexual content, hate or threats, spam or scam, underage user, or other), choose how serious it is, add details if you like, and submit.',
     },
     {
       q: 'What happens after I report someone?',
-      a: 'Our moderation team reviews the report and takes appropriate action, which may include a warning, temporary suspension, or permanent ban depending on severity. For serious violations like CSAM, we report to relevant law enforcement authorities. You won\'t be matched with a reported user while a review is in progress.',
+      a: 'Their call with you ends straight away and the report is saved for our team to review. Reports only contain what you choose to tell us — there are no accounts, so no profile details are attached. For serious violations, especially anything involving minors, we may contact law enforcement.',
     },
     {
       q: 'I encountered someone who seems underage. What should I do?',
-      a: 'End the call immediately and report the user using the flag icon. Select "Underage User" as the reason. We take this extremely seriously and investigate all such reports immediately. You can also email us at safety@oolo.app for urgent matters.',
+      a: 'End the call immediately and report them, choosing "Underage user" as the reason. We take this extremely seriously. You can also email safety@oolo.app for urgent matters.',
     },
     {
-      q: 'Can I block someone?',
-      a: 'Yes. After a call ends, you can block a user from the call summary screen. Blocked users will not be matched with you again. You can manage your block list in Account Settings → Privacy & Safety.',
+      q: "Can I avoid someone I don't want to talk to?",
+      a: 'Yes — skip to the next person or end the call at any time. Matching is random, so you are very unlikely to meet the same person again right away.',
     },
   ],
   account: [
     {
-      q: 'How do I sign in to Oolo?',
-      a: 'Oolo uses Google Sign-In. Click "Sign in with Google" and authorize Oolo to access your Google profile to get started.',
-    },
-    {
-      q: 'How do I delete my account?',
-      a: 'Go to Settings (gear icon) → Account → Danger Zone → Delete Account. You\'ll be asked to confirm. Account deletion is permanent and will remove all your data from our systems within 30 days. Some data may be retained for legal compliance purposes.',
+      q: 'Do I need an account to use Oolo?',
+      a: 'No. Oolo has no sign-up and no sign-in. Open the start page, confirm you are 18 or older, and press Start.',
     },
     {
       q: 'How do I change my display name?',
-      a: 'Your display name is set during the onboarding process and can be changed in Account Settings. A random name is assigned by default. Note that Google Sign-In users\' profile names are pulled from their Google account.',
+      a: 'Type a nickname on the start page before you press Start. It is optional — if you leave it empty you show up as "Guest". The nickname is saved only in your browser.',
     },
     {
-      q: 'Can I use Oolo without an account?',
-      a: 'No. You need to sign in with Google to use Oolo. This helps us maintain a secure and trusted community.',
+      q: 'Can I choose who I am matched with?',
+      a: 'No. To keep things simple, there are no gender or country filters — anyone can be connected with anyone else who is waiting.',
+    },
+    {
+      q: 'What data does Oolo keep about me?',
+      a: 'Very little. There are no accounts or profiles, and calls and chat go directly between you and your match without being recorded. See the Privacy Policy for the details.',
     },
   ],
   billing: [
     {
       q: 'Is Oolo free to use?',
-      a: 'Yes, Oolo\'s core features — video calling, in-call chat, and games — are completely free. We offer optional premium subscriptions that unlock additional features like ad-free experience, advanced filters, and priority matching.',
+      a: 'Yes, Oolo\'s core features — video calling, in-call chat, and games — are completely free. We offer optional premium subscriptions that unlock additional features like an ad-free experience.',
     },
     {
       q: 'How do I manage my subscription?',
@@ -127,7 +127,7 @@ const FAQS: Record<string, { q: string; a: string }[]> = {
     },
     {
       q: 'I\'m not receiving push notifications. How do I enable them?',
-      a: 'In your browser, click the padlock/info icon in the address bar → Notifications → Allow. On mobile, go to your device Settings → Notifications → find your browser → enable notifications for Oolo. You may also need to enable notifications in your Oolo account preferences.',
+      a: 'In your browser, click the padlock/info icon in the address bar → Notifications → Allow. On mobile, go to your device Settings → Notifications → find your browser → enable notifications for Oolo. You can also turn notifications on from the Peer tab during a call.',
     },
   ],
 }

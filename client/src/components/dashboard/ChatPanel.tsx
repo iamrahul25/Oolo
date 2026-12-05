@@ -146,10 +146,6 @@ interface ChatPanelProps {
   sidePanelTab: string
   setSidePanelTab: React.Dispatch<React.SetStateAction<string>>
   matched: boolean
-  peerCountry: string | null
-  peerGender: string | null
-  /** DB UUID for the connected peer (for ratings, reports, etc.) */
-  peerDbId: string | null
   sendGameMessage: (msg: Record<string, unknown>) => void
   gameMessageHandlerRef: React.MutableRefObject<((msg: Record<string, unknown>) => void) | null>
   gameInvitePending: GameInvitePending | null
@@ -196,9 +192,6 @@ export default function ChatPanel({
   sidePanelTab,
   setSidePanelTab,
   matched,
-  peerCountry,
-  peerGender,
-  peerDbId,
   sendGameMessage,
   gameMessageHandlerRef,
   gameInvitePending,
@@ -580,9 +573,6 @@ export default function ChatPanel({
       {sidePanelTab === 'peer' && (
         <PeerTab
           peerUsername={peerUsername}
-          peerCountry={peerCountry}
-          peerGender={peerGender}
-          peerDbId={peerDbId}
           matched={matched}
           theme={theme}
           onReportPeer={onReportPeer}

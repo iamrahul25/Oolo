@@ -4,11 +4,8 @@ import { Moon, Sun, Bell } from 'lucide-react'
 import { ROUTES } from '../../routes'
 
 export default function DashboardNav({
-  onlineCount,
   theme,
   onThemeChange,
-  onEndCall: _onEndCall,
-  onOpenSettings,
   notifyCooldownRemaining,
   onNotify,
 }) {
@@ -40,40 +37,18 @@ export default function DashboardNav({
         >
           Home
         </Link>
-        <button
-          type="button"
-          onClick={() => onOpenSettings?.('billing')}
-          className={`text-sm font-medium transition-colors ${
-            isLight ? 'text-gray-500 hover:text-gray-900' : 'text-gray-400 hover:text-white'
-          }`}
-        >
-          Premium
-        </button>
-        <button
-          type="button"
-          onClick={() => onOpenSettings?.('privacy')}
+        <Link
+          to={ROUTES.SAFETY}
           className={`text-sm font-medium transition-colors ${
             isLight ? 'text-gray-500 hover:text-gray-900' : 'text-gray-400 hover:text-white'
           }`}
         >
           Safety
-        </button>
+        </Link>
       </div>
 
       {/* Right side */}
       <div className="flex items-center gap-2.5">
-        {/* Online count badge */}
-        <div
-          className={`hidden sm:flex items-center gap-1.5 rounded-full px-3 py-1.5 ${
-            isLight ? 'bg-gray-100' : 'bg-slate-800'
-          }`}
-        >
-          <span className="w-2 h-2 bg-green-500 rounded-full flex-shrink-0 animate-pulse" />
-          <span className={`text-xs font-medium whitespace-nowrap ${isLight ? 'text-gray-600' : 'text-gray-300'}`}>
-            {(onlineCount ?? 0).toLocaleString()} Online
-          </span>
-        </div>
-
         {/* Theme toggle */}
         <button
           onClick={onThemeChange}
