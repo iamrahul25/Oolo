@@ -1,0 +1,12 @@
+# Coolify "Docker Compose" service for the TURN relay (coturn).
+# Host networking: the relay range (49152-65535) is too large to publish through docker-proxy.
+# All settings, including the shared secret, come from the mounted config file, so nothing
+# secret appears in `docker inspect`, `ps`, or Coolify environment variables.
+services:
+  coturn:
+    image: coturn/coturn:latest
+    restart: unless-stopped
+    network_mode: host
+    command: ["-c", "/etc/coturn/turnserver.conf"]
+    volumes:
+      - /data/coolify/turn/turnserver.conf:/etc/coturn/turnserver.conf:ro

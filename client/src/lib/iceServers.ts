@@ -7,6 +7,22 @@ const STUN_SERVERS: RTCIceServer[] = [
 ]
 
 const FETCH_TIMEOUT_MS = 4000
+/** Reuse one TURN credential for a few calls, to stay well under the server's rate limit. */
+const MAX_CALLS_PER_CREDENTIAL = 3
+/** Fetch a new credential when the cached one expires within this margin. */
+const EXPIRY_MARGIN_MS = 10 * 60 * 1000
+
+let cached: { servers: RTCIceServer[]; expiresAt: number; uses: number } | null = null
+
+/** TURN usernames are `<expiry-unix-seconds>:<random>`; read the expiry from the first TURN entry. */
+function credentialExpiry(servers: RTCIceServer[]): number | null {
+  for (const server of servers) {
+    if (typeof server.username !== 'string') continue
+    const seconds = Number(server.username.split(':')[0])
+    if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000
+  }
+  return null
+}
 
 /**
  * ICE servers for a call. The server issues short-lived TURN credentials, so the
@@ -15,6 +31,19 @@ const FETCH_TIMEOUT_MS = 4000
  * we fall back to STUN only, which works on most networks but not all.
  */
 export async function fetchIceServers(): Promise<RTCIceServer[]> {
+  if (cached && cached.uses < MAX_CALLS_PER_CREDENTIAL && cached.expiresAt - Date.now() > EXPIRY_MARGIN_MS) {
+    cached.uses += 1
+    return cached.servers
+  }
+  cached = null
+  const servers = await requestIceServers()
+  const expiresAt = credentialExpiry(servers)
+  // Only TURN responses are cached; after a STUN fallback the next call retries the server.
+  if (expiresAt !== null) cached = { servers, expiresAt, uses: 1 }
+  return servers
+}
+
+async function requestIceServers(): Promise<RTCIceServer[]> {
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
   try {
